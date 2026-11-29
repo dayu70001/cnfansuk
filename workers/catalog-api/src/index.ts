@@ -8,6 +8,7 @@ import {
   type SitemapCatalogSnapshot,
 } from "../../../lib/sitemapSnapshot";
 import { buildSitemapEntries, SitemapProtocolError, validateSitemapXml } from "../../../lib/sitemap";
+import { cleanupExpiredMediaUploads, handleMediaRequest } from "./mediaLibrary";
 import {
   getCheckoutCurrency,
   getLastMileCarrier,
@@ -35,6 +36,9 @@ import {
 
 type WorkerEnv = Env & {
   ADMIN_TOKEN: string;
+  MEDIA_PRIVATE: R2Bucket;
+  MEDIA_PUBLIC_BASE_URL?: string;
+  MEDIA_LOCAL_ORIGIN?: string;
   LEGACY_CHECKOUT_COMPAT_UNTIL?: string;
   KIMI_API_KEY?: string;
   KIMI_MODEL?: string;
@@ -2969,6 +2973,10 @@ export default {
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (pathname === "/health" && request.method === "GET") return jsonResponse(request, { ok: true, service: SERVICE_NAME });
+      if (pathname.startsWith("/assets/") && (request.method === "GET" || request.method === "HEAD")) {
+        const mediaResponse = await handleMediaRequest(request, env, pathname);
+        if (mediaResponse) return mediaResponse;
+      }
       if (pathname === "/catalog" && request.method === "GET") return cachedCatalog(request, env, ctx);
       if (pathname === "/latest" && request.method === "GET") return cachedCatalog(request, env, ctx);
       if (pathname === "/filters" && request.method === "GET") return cachedFilters(request, env, ctx);
@@ -2998,6 +3006,8 @@ export default {
       if (pathname.startsWith("/admin/") && !(await verifyAdmin(request, env))) {
         return jsonResponse(request, { error: "未授权" }, 401);
       }
+      const mediaResponse = await handleMediaRequest(request, env, pathname);
+      if (mediaResponse) return mediaResponse;
       const adminWhatsappClickedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/whatsapp-clicked$/);
       if (adminWhatsappClickedMatch && request.method === "POST") {
         return handleWhatsappClicked(request, env, decodeURIComponent(adminWhatsappClickedMatch[1]));
@@ -3048,6 +3058,14 @@ export default {
     } catch (error) {
       console.error(JSON.stringify({ message: "request failed", path: pathname, error: error instanceof Error ? error.message : String(error) }));
       return jsonResponse(request, { error: "Internal server error" }, 500);
+    }
+  },
+  async scheduled(_controller: ScheduledController, env: WorkerEnv): Promise<void> {
+    try {
+      const cleaned = await cleanupExpiredMediaUploads(env);
+      console.log(JSON.stringify({ event: "media_expired_upload_cleanup", cleaned }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "media_expired_upload_cleanup_failed", reason: error instanceof Error ? error.message : "unknown" }));
     }
   },
 } satisfies ExportedHandler<WorkerEnv>;

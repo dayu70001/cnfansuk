@@ -3,14 +3,23 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { isSafeMediaLibraryPreviewConfig } from "@/lib/catalogApiBase";
 
 export const ADMIN_SESSION_COOKIE = "cnfans_admin_session";
 
+function mediaLibraryPreviewIsNotIsolated() {
+  return process.env.VERCEL_ENV === "preview"
+    && process.env.VERCEL_GIT_COMMIT_REF === "feature/media-library"
+    && !isSafeMediaLibraryPreviewConfig(process.env);
+}
+
 export function getAdminLoginSecret() {
+  if (mediaLibraryPreviewIsNotIsolated()) return "";
   return process.env.ADMIN_PASSWORD?.trim() || process.env.ADMIN_TOKEN?.trim() || "";
 }
 
 export function getAdminWorkerToken() {
+  if (mediaLibraryPreviewIsNotIsolated()) return "";
   return process.env.ADMIN_TOKEN?.trim() || process.env.ADMIN_PASSWORD?.trim() || "";
 }
 

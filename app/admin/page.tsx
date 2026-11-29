@@ -26,6 +26,10 @@ export default async function AdminPage() {
           <h2>首页设置</h2>
           <p>修改首页图片、文案和社交链接，保存后同步到线上。</p>
         </Link>
+        <Link href="/admin/media">
+          <h2>素材库</h2>
+          <p>集中管理图片与视频，分类、搜索并复制可公开使用的素材地址。</p>
+        </Link>
       </div>
     </section>
   );

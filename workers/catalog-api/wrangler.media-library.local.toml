@@ -1,0 +1,25 @@
+# Local-only Wrangler config for the isolated media-library worktree.
+# IDs are placeholders; Wrangler dev must always run with --local and a unique --persist-to path.
+name = "cnfans-media-library-local"
+main = "src/index.ts"
+compatibility_date = "2026-06-14"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[vars]
+LEGACY_CHECKOUT_COMPAT_UNTIL = "2026-11-28T00:00:00Z"
+MEDIA_PUBLIC_BASE_URL = "http://127.0.0.1:8789"
+MEDIA_LOCAL_ORIGIN = "http://127.0.0.1:4100"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cnfans-media-library-local"
+database_id = "11111111-1111-4111-8111-111111111111"
+
+[[r2_buckets]]
+binding = "PRODUCT_IMAGES"
+bucket_name = "cnfans-media-library-public-local"
+
+[[r2_buckets]]
+binding = "MEDIA_PRIVATE"
+bucket_name = "cnfans-media-library-private-local"

@@ -1,0 +1,32 @@
+# Dedicated Cloudflare staging environment for media-library acceptance.
+# No Production routes, D1, R2, or custom domain bindings are present here.
+name = "cnfansuk-media-staging"
+main = "src/index.ts"
+compatibility_date = "2026-06-14"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+LEGACY_CHECKOUT_COMPAT_UNTIL = "2026-11-28T00:00:00Z"
+MEDIA_STAGING = "true"
+MEDIA_PUBLIC_BASE_URL = "https://cnfansuk-media-staging.dayu70001.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cnfansuk-media-staging-db"
+database_id = "74f1459a-97ea-4846-b37e-e669487688ca"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PRODUCT_IMAGES"
+bucket_name = "cnfansuk-media-staging-public"
+
+[[r2_buckets]]
+binding = "MEDIA_PRIVATE"
+bucket_name = "cnfansuk-media-staging-private"
+
+[observability]
+enabled = true

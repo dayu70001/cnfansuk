@@ -17,7 +17,7 @@ vm.runInNewContext(compiled, {
   process: { env: {} },
   URL,
 });
-const { resolveCatalogApiBase } = resolverModule.exports;
+const { resolveCatalogApiBase, isSafeMediaLibraryPreviewConfig } = resolverModule.exports;
 
 test("development catalog isolation uses an explicitly configured local upstream", () => {
   assert.equal(resolveCatalogApiBase({
@@ -81,4 +81,34 @@ test("Production retains the existing private-before-public override order", () 
     CATALOG_API_BASE: "https://private.example.test///",
     NEXT_PUBLIC_CATALOG_API_BASE: "https://public.example.test",
   }), "https://private.example.test");
+});
+
+test("Media Library Preview refuses the Production fallback before branch Staging variables exist", () => {
+  assert.throws(() => resolveCatalogApiBase({
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "feature/media-library",
+  }), /Production catalogue.*blocked/);
+});
+
+test("Media Library Preview accepts only the exact isolated Staging Worker for both server and public bases", () => {
+  const staging = "https://cnfansuk-media-staging.dayu70001.workers.dev";
+  const env = {
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "feature/media-library",
+    MEDIA_STAGING: "true",
+    CATALOG_API_BASE: staging,
+    NEXT_PUBLIC_CATALOG_API_BASE: staging,
+  };
+  assert.equal(isSafeMediaLibraryPreviewConfig(env), true);
+  assert.equal(resolveCatalogApiBase(env), staging);
+});
+
+test("Media Library Preview blocks a mixed or Production catalogue target", () => {
+  assert.throws(() => resolveCatalogApiBase({
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "feature/media-library",
+    MEDIA_STAGING: "true",
+    CATALOG_API_BASE: "https://cnfansuk-media-staging.dayu70001.workers.dev",
+    NEXT_PUBLIC_CATALOG_API_BASE: "https://cnfansuk-catalog-api.dayu70001.workers.dev",
+  }), /Production catalogue.*blocked/);
 });

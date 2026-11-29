@@ -1,0 +1,33 @@
+# Production candidate configuration for the separately authorised Media Library release.
+# This file is for review and `wrangler deploy --dry-run` only in the current task.
+# Do not deploy until the private R2 bucket, MEDIA_PRIVATE binding, secret, and 0016
+# migration have each been created/applied under a separate explicit Production approval.
+name = "cnfansuk-catalog-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-14"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+LEGACY_CHECKOUT_COMPAT_UNTIL = "2026-11-28T00:00:00Z"
+CLOUDFLARE_ZONE_ID = "b096a28c2c269c18aa90ea50441197e2"
+
+[observability]
+enabled = true
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cnfansuk-db"
+database_id = "dad22dde-56d0-4ac9-a797-6e402fb6e19b"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PRODUCT_IMAGES"
+bucket_name = "cnfansuk-products"
+
+[[r2_buckets]]
+binding = "MEDIA_PRIVATE"
+bucket_name = "cnfansuk-media-private"
