@@ -126,7 +126,6 @@ test("Order Received keeps a compact unpaid receipt and WhatsApp payment guidanc
   assert.match(result, /<h2>Order Received<\/h2>/);
   assert.match(result, /Thank you\. Your order has been received\./);
   assert.match(result, /<span>TOTAL<\/span>/);
-  assert.match(result, /Before Black Friday discount/);
   assert.match(result, /Awaiting Payment/);
   assert.match(result, /order\.orderNumber/);
   assert.match(result, /order\.finalTotal/);
@@ -152,8 +151,8 @@ test("Order Received keeps a compact unpaid receipt and WhatsApp payment guidanc
   assert.match(flow, /result\.order\.items\?\.length/);
   assert.match(flow, /setStep\("payment"\)/);
   assert.match(flow, /setOrder\(\{ \.\.\.result\.order/);
-  assert.match(result, /<div className="checkout-payment-copy">\s*<section className="checkout-payment-info"[\s\S]*?<\/section>\s*<p className="checkout-payment-note">No payment has been taken yet\.<\/p>\s*<\/div>\s*\{!blackFridayEligible \|\| !whatsappHref \? \(\s*<div className="checkout-actions checkout-received-actions">/);
-  assert.ok(result.indexOf("<BlackFridayOrderOffer>") < result.indexOf('className="checkout-payment-copy"'), "campaign claim must precede payment instructions");
+  assert.match(result, /<div className="checkout-payment-copy">\s*<section className="checkout-payment-info"[\s\S]*?<\/section>\s*<p className="checkout-payment-note">No payment has been taken yet\.<\/p>\s*<\/div>\s*<div className="checkout-actions checkout-received-actions">/);
+  assert.doesNotMatch(result, /blackFriday|Black Friday|bf-/i);
   const receivedActions = result.slice(result.indexOf('className="checkout-actions checkout-received-actions"'));
   assert.doesNotMatch(receivedActions, /checkout-payment-note/);
   assert.doesNotMatch(collapsedReceipt, /<h4>Items Ordered|<h4>Delivery Address/);

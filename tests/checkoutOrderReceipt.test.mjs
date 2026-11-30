@@ -48,9 +48,7 @@ test("Order Received details render from the saved order snapshot, not the curre
   assert.match(checkoutStyles, /\.checkout-receipt-details\s*\{[\s\S]*?background:\s*transparent/);
   assert.match(checkoutStyles, /\.checkout-received-details-toggle::after\s*\{[\s\S]*?content:\s*["']["'][\s\S]*?rotate\(45deg\)/);
   assert.match(checkoutStyles, /\.checkout-received-details-toggle\[aria-expanded="true"\]::after\s*\{[\s\S]*?rotate\(225deg\)/);
-  const campaignStylesStart = checkoutStyles.indexOf("/* Black Friday Week:");
-  const beforeCampaignStyles = checkoutStyles.slice(0, campaignStylesStart);
-  const mobileWhatsAppStyles = beforeCampaignStyles.slice(beforeCampaignStyles.lastIndexOf("@media (max-width: 600px)"));
+  const mobileWhatsAppStyles = checkoutStyles.slice(checkoutStyles.lastIndexOf("@media (max-width: 600px)"));
   assert.match(mobileWhatsAppStyles, /\.checkout-order-received \.checkout-received-actions\s*\{[^}]*position:\s*static[^}]*padding:\s*0[^}]*border:\s*0[^}]*background:\s*transparent[^}]*box-shadow:\s*none/);
   assert.match(mobileWhatsAppStyles, /\.checkout-order-received \.checkout-received-actions \.btn\s*\{[\s\S]*?position:\s*fixed[\s\S]*?right:\s*max\(16px, env\(safe-area-inset-right[\s\S]*?bottom:\s*calc\(10px \+ env\(safe-area-inset-bottom[\s\S]*?left:\s*max\(16px, env\(safe-area-inset-left[\s\S]*?height:\s*56px[\s\S]*?border-radius:\s*12px[\s\S]*?background:\s*linear-gradient\(105deg, #59CC6D 0%, #409B83 100%\)[\s\S]*?color:\s*#FFFFFF[\s\S]*?box-shadow:\s*none[\s\S]*?font-size:\s*16px[\s\S]*?font-weight:\s*600[\s\S]*?letter-spacing:\s*0\.1px/);
   assert.match(mobileWhatsAppStyles, /\.checkout-order-received \.checkout-received-actions \.btn:hover,[\s\S]*?background:\s*linear-gradient\(105deg, #59CC6D 0%, #409B83 100%\);[\s\S]*?color:\s*#FFFFFF;/);
@@ -60,6 +58,12 @@ test("Order Received details render from the saved order snapshot, not the curre
   assert.match(receiptSource, /Our online checkout payment service is temporarily unavailable while we carry out maintenance\./);
   assert.match(receiptSource, /You can still complete your order by contacting us on WhatsApp\. We accept <strong>PayPal and bank transfer\.<\/strong>/);
   assert.match(receiptSource, /No payment has been taken yet\./);
+  const orderConfirmation = fs.readFileSync(path.join(root, "components/OrderConfirmationDetails.tsx"), "utf8");
+  assert.match(orderConfirmation, /order\.paymentStage[\s\S]*?orderPaymentStageLabel\(order\.paymentStage/);
+  assert.match(orderConfirmation, /orderPaymentStageLabel\(getOrderPaymentStage\(\{ status: order\.status \}\), "en"\)/);
+  assert.match(orderConfirmation, /Confirm order on WhatsApp/);
+  assert.match(orderConfirmation, /href="\/track-order"/);
+  assert.doesNotMatch(orderConfirmation, /Black Friday|blackFriday|bf-/i);
   assert.equal((receiptSource.match(/Continue on WhatsApp/g) || []).length, 1);
   assert.match(receiptSource, /className="checkout-whatsapp-icon" aria-hidden="true"[\s\S]*?<svg viewBox="0 0 24 24" fill="currentColor" focusable="false"[\s\S]*?<path d="M17\.472 14\.382/);
   assert.match(checkoutSource, /<span className="checkout-summary-item-name">\{item\.name\}<\/span>/);

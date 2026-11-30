@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MetaPixelEventLink } from "@/components/MetaPixelEventLink";
-import { BlackFridayOrderOffer } from "@/components/BlackFridayOrderOffer";
-import { blackFridayClaimMessage, isBlackFridayOrderEligible } from "@/lib/blackFriday";
 import { formatMoney } from "@/lib/formatMoney";
 import type { CurrencyCode } from "@/lib/currency";
 import { getOrderAccessTokenStorageKey } from "@/lib/orderAccessTokenKey";
@@ -13,7 +11,6 @@ import { buildPersonalWhatsAppLink } from "@/lib/personalWhatsAppLink";
 
 type ConfirmationOrder = {
   orderNumber: string;
-  createdAt?: string | null;
   status: string;
   paymentStage?: string | null;
   subtotal: number;
@@ -87,28 +84,27 @@ export function OrderConfirmationDetails({
     return () => { active = false; };
   }, [orderNumber, useLegacyConfirmationCookie]);
 
-  const eligible = order !== null && isBlackFridayOrderEligible(order);
-  const message = eligible
-    ? blackFridayClaimMessage(orderNumber)
-    : `Hi, I'd like to confirm my order #${orderNumber}.`;
-  const whatsappHref = buildPersonalWhatsAppLink({ personalWhatsappUrl }, message);
+  const whatsappHref = buildPersonalWhatsAppLink(
+    { personalWhatsappUrl },
+    `Hi, I'd like to confirm my order #${orderNumber}.`,
+  );
   const whatsappAction = whatsappHref ? (
     <MetaPixelEventLink
-      className={eligible ? "bf-claim-button" : "chan success-whatsapp"}
+      className="chan success-whatsapp"
       href={whatsappHref}
       target="_blank"
       rel="noopener noreferrer"
       eventName="CheckoutWhatsAppContact"
       eventParams={{
         source_page: "order_success",
-        placement: eligible ? "black_friday_discount_claim" : "order_success_whatsapp",
-        button_label: eligible ? "Claim My Discount" : "Confirm order on WhatsApp",
+        placement: "order_success_whatsapp",
+        button_label: "Confirm order on WhatsApp",
         destination: "whatsapp_personal",
         order_number: orderNumber,
       }}
       recordWhatsappClickForOrder={orderNumber}
     >
-      {eligible ? "Claim My Discount" : "Confirm order on WhatsApp"}
+      Confirm order on WhatsApp
     </MetaPixelEventLink>
   ) : null;
 
@@ -125,9 +121,8 @@ export function OrderConfirmationDetails({
       <p className="success-payment-status">{order.paymentStage
         ? orderPaymentStageLabel(order.paymentStage as ReturnType<typeof getOrderPaymentStage>, "en")
         : orderPaymentStageLabel(getOrderPaymentStage({ status: order.status }), "en")}</p>
-      {eligible ? <BlackFridayOrderOffer>{whatsappAction}</BlackFridayOrderOffer>
-        : <div className="success-actions">{whatsappAction}</div>}
-      <div className="success-actions bf-order-track"><Link className="chan success-track" href="/track-order">Track order →</Link></div>
+      <div className="success-actions">{whatsappAction}</div>
+      <div className="success-actions"><Link className="chan success-track" href="/track-order">Track order →</Link></div>
       <section className="confirmation-card" aria-label="Order summary">
         <p className="eyebrow">Order summary</p>
         {order.items.map((item) => (

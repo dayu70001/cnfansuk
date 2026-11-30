@@ -29,8 +29,6 @@ import type { RawOrderStatus } from "@/lib/orderStatus";
 import type { CartItem, CustomerDetails } from "@/lib/types";
 import { getOrderAccessTokenStorageKey } from "@/lib/orderAccessTokenKey";
 import { buildPersonalWhatsAppLink } from "@/lib/personalWhatsAppLink";
-import { blackFridayClaimMessage, isBlackFridayOrderEligible } from "@/lib/blackFriday";
-import { BlackFridayOrderOffer } from "@/components/BlackFridayOrderOffer";
 import {
   ORDER_ADDRESS_FIELD_LABELS,
   ORDER_CONTACT_FIELD_LABELS,
@@ -661,9 +659,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
 
   const orderItems = order?.items ?? items;
   const whatsappMessage = order
-    ? isBlackFridayOrderEligible(order)
-      ? blackFridayClaimMessage(order.orderNumber)
-      : `Hi CNFans UK, please confirm my order #${order.orderNumber}`
+    ? `Hi CNFans UK, please confirm my order #${order.orderNumber}`
     : "";
   const whatsappHref = buildPersonalWhatsAppLink(
     { personalWhatsappUrl, personalWhatsappNumber },
@@ -1171,7 +1167,6 @@ function PaymentStep({
   onWhatsAppClick: () => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const blackFridayEligible = isBlackFridayOrderEligible(order);
   const displaySnapshot: OrderDisplaySnapshot = {
     customerName: order.customer.name,
     email: order.customer.email,
@@ -1252,25 +1247,12 @@ function PaymentStep({
       </div>
       <p className="checkout-submit-note">Thank you. Your order has been received.</p>
       <div className="checkout-receipt-details">
-        <div className={blackFridayEligible ? "checkout-received-card checkout-received-card-bf" : "checkout-received-card"}>
+        <div className="checkout-received-card">
           <div><span>Order</span><strong>#{order.orderNumber}</strong></div>
-          <div><span>TOTAL</span><strong>{formatMoney(order.finalTotal, order.currency)}{blackFridayEligible ? <small className="checkout-bf-total-note">Before Black Friday discount</small> : null}</strong></div>
+          <div><span>TOTAL</span><strong>{formatMoney(order.finalTotal, order.currency)}</strong></div>
           <div><span>Status</span><strong>Awaiting Payment</strong></div>
         </div>
       </div>
-      {blackFridayEligible && whatsappHref ? (
-        <BlackFridayOrderOffer>
-          <a className="bf-claim-button bf-desktop-claim" href={whatsappHref} target="_blank" rel="noopener noreferrer" onClick={onWhatsAppClick}>
-            <WhatsappIcon />Claim Discount on WhatsApp
-          </a>
-        </BlackFridayOrderOffer>
-      ) : null}
-      {blackFridayEligible && whatsappHref ? (
-        <a className="btn btn-solid bf-mobile-fixed-claim" href={whatsappHref} target="_blank" rel="noopener noreferrer" onClick={onWhatsAppClick}>
-          <span className="checkout-whatsapp-icon" aria-hidden="true"><WhatsappIcon /></span>
-          <span className="checkout-whatsapp-label">Claim Discount on WhatsApp</span>
-        </a>
-      ) : null}
       <div className="checkout-payment-copy">
         <section className="checkout-payment-info" aria-labelledby="checkout-payment-info-heading">
           <h3 id="checkout-payment-info-heading">Payment Information</h3>
@@ -1279,7 +1261,6 @@ function PaymentStep({
         </section>
         <p className="checkout-payment-note">No payment has been taken yet.</p>
       </div>
-      {!blackFridayEligible || !whatsappHref ? (
       <div className="checkout-actions checkout-received-actions">
         {whatsappHref ? (
           <a className="btn btn-solid" href={whatsappHref} target="_blank" rel="noopener noreferrer" onClick={onWhatsAppClick}>
@@ -1294,7 +1275,6 @@ function PaymentStep({
           <span className="checkout-submit-note">WhatsApp contact is temporarily unavailable. Please contact customer support.</span>
         )}
       </div>
-      ) : null}
     </div>
   );
 }
@@ -1317,9 +1297,6 @@ function ReceiptOrderItem({ item }: { item: CheckoutOrderItem }) {
   );
 }
 
-function WhatsappIcon() {
-  return <svg viewBox="0 0 24 24" fill="currentColor" focusable="false" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.198-.347.223-.644.075-.297-.149-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.347-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.363z" /></svg>;
-}
 
 function OrderDetailFields({ rows }: { rows: Array<{ label: string; value?: string | null }> }) {
   const visibleRows = rows.filter((row) => Boolean(row.value?.trim()));

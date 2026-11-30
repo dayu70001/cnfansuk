@@ -7,7 +7,6 @@ type RouteContext = { params: Promise<{ orderNumber: string }> };
 function projectConfirmationOrder(order: AuthorizedWorkerOrder) {
   return {
     orderNumber: order.order_number,
-    createdAt: order.created_at || null,
     status: order.status,
     paymentStage: order.payment_stage,
     subtotal: order.subtotal,
