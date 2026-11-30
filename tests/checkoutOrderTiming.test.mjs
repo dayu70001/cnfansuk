@@ -46,7 +46,7 @@ test("cart cleanup runs only after a validated success and targets the submitted
 
 test("cart snapshot changes invalidate quote state, and completed-order totals stay fixed", () => {
   assert.match(flow, /const quoteItems = useMemo\(\(\) => items\.map\(\(item\) => \(\{[\s\S]*?productCode: item\.productCode \|\| item\.productId,[\s\S]*?size: item\.size \|\| "",[\s\S]*?quantity: item\.quantity/);
-  assert.match(flow, /const quoteKey = useMemo\(\(\) => JSON\.stringify\(\{\s*shippingMethodId,\s*eligibilityCurrency,\s*countryCode: shipping\.countryCode,\s*items: quoteItems,/);
+  assert.match(flow, /const quoteKey = useMemo\(\(\) => JSON\.stringify\(\{\s*shippingPlanVersion: 2,\s*shippingMethodId,\s*eligibilityCurrency,\s*countryCode: shipping\.countryCode,\s*items: quoteItems,/);
   assert.match(flow, /\[cartRestored, currencyReady, eligibilityCurrency, hasCompleteSizes, hydrated, items, order, quoteItems, quoteKey, quoteRetry, quoteScopeKey, shipping\.countryCode, shippingMethodId, step\]/);
   assert.match(flow, /const summarySubtotal = order \? order\.subtotal : subtotal/);
   assert.match(flow, /const summaryShippingPrice = order \? order\.shippingFee : shippingPrice/);
@@ -85,7 +85,7 @@ test("delivery selection preserves keyboard focus and does not trigger page scro
   const delivery = flow.slice(flow.indexOf("function DeliveryStep("), flow.indexOf("function PaymentStep("));
   const selectHandler = flow.slice(flow.indexOf("onSelect={(methodId) => {"), flow.indexOf("onBack={() => {", flow.indexOf("onSelect={(methodId) => {")));
   const focusRule = styles.slice(styles.indexOf(".ship-option:has(input:focus-visible)"), styles.indexOf(".ship-option input {"));
-  assert.match(delivery, /key=\{method\.id\}/);
+  assert.match(delivery, /key=\{option\.id\}/);
   assert.match(selectHandler, /setShippingMethodId\(methodId\)/);
   assert.doesNotMatch(selectHandler, /scroll|router|window/);
   assert.match(styles, /\.ship-option\.selected\s*\{\s*border-color: #33312E;\s*box-shadow: none;/);
@@ -104,9 +104,11 @@ test("the third progress step is Payment and order errors stay beside Confirm Or
   assert.match(delivery, /<div className="checkout-confirm-action">\s*\{submitError \? <p className="checkout-submit-error" role="alert">\{submitError\}<\/p> : null\}\s*<button[\s\S]*?Confirm Order/);
   assert.doesNotMatch(delivery, /<\/div>\s*\{submitError/);
   assert.match(flow, /onSelect=\{\(methodId\) => \{\s*setShippingMethodId\(methodId\);\s*setQuoteState\(null\);\s*setSubmitError\(""\);/);
+  const selectHandler = flow.slice(flow.indexOf("onSelect={(methodId) => {"), flow.indexOf("onBack={() => {", flow.indexOf("onSelect={(methodId) => {")));
+  assert.doesNotMatch(selectHandler, /setLastConfirmedPricingQuote\(null\)/);
   assert.match(flow, /onBack=\{\(\) => \{\s*setSubmitError\(""\);\s*setStep\("details"\);/);
   assert.match(delivery, /disabled=\{submitting \|\| !quoteReady\}/);
-  assert.match(delivery, /Amounts are estimates while we verify\./);
+  assert.doesNotMatch(delivery, /Verifying delivery|Checking delivery|Validating delivery|Confirming delivery|Updating quote|Selected delivery and total confirmed|checkout-quote-status/);
   assert.match(delivery, /canRetryQuote \? <button[^>]*>Try again/);
   assert.match(flow, /Your order total has changed\. Please review the updated amount before confirming\./);
   assert.match(flow, /setQuoteState\(\{ key: quoteKey, retry: quoteRetry, status: "ready", quote: result\.quote \}\)/);

@@ -15,12 +15,13 @@ test("delivery and total amounts remain numeric estimates until the quote is con
   const continueToDelivery = flow.slice(flow.indexOf("function continueToDelivery()"), flow.indexOf("async function confirmOrder()"));
   const quoteEffect = flow.slice(flow.indexOf("useEffect(() => {\n    if (!hydrated || !cartRestored || !currencyReady || step !== \"delivery\""), flow.indexOf("useEffect(() => {\n    if (!hydrated || !checkoutSessionId"));
 
-  assert.match(delivery, /formatDeliveryPrice\(method\.id === selectedMethodId && quoteReady\s*\?\s*shippingPrice\s*:\s*getShippingPrice\(method\.id, eligibilitySubtotal, eligibilityCurrency, countryCode\), currency\)/);
+  assert.match(delivery, /option\.id === selectedMethodId && quoteReady[\s\S]*?getDeliveryOptionPrice\(option\.id, eligibilitySubtotal, eligibilityCurrency, countryCode\)/);
   assert.doesNotMatch(delivery, /\?\s*"—"|Checking…|checkout-quote-updating/);
-  assert.match(delivery, /getShippingPrice\(method\.id, eligibilitySubtotal, eligibilityCurrency, countryCode\)/);
-  assert.match(delivery, /Amounts are estimates while we verify\./);
-  assert.match(delivery, /Amounts are estimates until confirmed\./);
-  assert.match(delivery, /Unable to verify; amounts remain estimates\./);
+  assert.match(delivery, /getDeliveryOptionPrice\(option\.id, eligibilitySubtotal, eligibilityCurrency, countryCode\)/);
+  assert.doesNotMatch(delivery, /Verifying delivery|Checking delivery|Validating delivery|Confirming delivery|Updating quote|Selected delivery and total confirmed|Amounts are estimates/);
+  assert.doesNotMatch(delivery, /checkout-quote-status|quoteStatusText/);
+  assert.match(delivery, /\{quoteError \? \(/);
+  assert.match(delivery, /className="checkout-quote-error" role="alert"/);
   assert.match(summary, /<strong>\{formatDeliveryPrice\(shippingPrice, currency\)\}<\/strong>/);
   assert.match(summary, /<strong aria-live="polite">\s*\{formatMoney\(total, currency\)\}\s*<\/strong>/);
   assert.doesNotMatch(summary, /Unable to confirm total|quoteFailed[^;]*\?|"—"|Checking…|checkout-quote-updating/);
@@ -30,15 +31,17 @@ test("delivery and total amounts remain numeric estimates until the quote is con
   assert.match(flow, /const activeQuote = quoteStateMatches && quoteState\.status === "ready" \? quoteState\.quote : undefined/);
   assert.match(continueToDelivery, /setQuoteState\(\{ key: quoteKey, retry: quoteRetry, status: "loading" \}\);\s*setStep\("delivery"\)/);
   assert.doesNotMatch(quoteEffect, /let active = true;\s*setQuoteState\(\{ key: quoteKey, retry: quoteRetry, status: "loading" \}\)/);
-  assert.match(flow, /setShippingMethodId\(methodId\);\s*setQuoteState\(null\);/);
-  assert.match(flow, /quoteFailed=\{quoteRequestFailed\}/);
+  const selectHandler = flow.slice(flow.indexOf("onSelect={(methodId) => {"), flow.indexOf("onBack={() => {", flow.indexOf("onSelect={(methodId) => {")));
+  assert.match(selectHandler, /setShippingMethodId\(methodId\);\s*setQuoteState\(null\);/);
+  assert.doesNotMatch(selectHandler, /setLastConfirmedPricingQuote\(null\)/);
+  assert.match(flow, /lastConfirmedPricingQuote\?\.scopeKey === quoteScopeKey\s*\? lastConfirmedPricingQuote\.quote/);
 });
 
 test("rapid delivery changes abort stale requests and cannot submit a stale quote", () => {
   const delivery = flow.slice(flow.indexOf("function DeliveryStep("), flow.indexOf("function PaymentStep("));
   const submitOrder = flow.slice(flow.indexOf("async function confirmOrder()"), flow.indexOf("function goToCompleted("));
 
-  assert.match(flow, /const quoteKey = useMemo\(\(\) => JSON\.stringify\(\{\s*shippingMethodId,/);
+  assert.match(flow, /const quoteKey = useMemo\(\(\) => JSON\.stringify\(\{\s*shippingPlanVersion: 2,\s*shippingMethodId,/);
   assert.match(flow, /const activeQuote = quoteStateMatches && quoteState\.status === "ready" \? quoteState\.quote : undefined/);
   assert.match(flow, /if \(!active \|\| controller\.signal\.aborted\) return/);
   assert.match(flow, /controller\.abort\(\)/);

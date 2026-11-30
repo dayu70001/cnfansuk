@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
+import CheckoutCountrySelector from "@/components/CheckoutCountrySelector";
 import { getCartItemPrice, getCartSubtotal, hasValidCartItemSize, type SubmittedCartItem } from "@/lib/cart";
+import { checkoutCountries, getCheckoutCountryName } from "@/lib/checkoutCountries";
 import { useCurrency } from "@/lib/useCurrency";
 import { currencySymbols, type CurrencyCode } from "@/lib/currency";
 import { formatMoney } from "@/lib/formatMoney";
@@ -16,14 +18,19 @@ import {
 import { trackContactWhatsApp, trackInitiateCheckout } from "@/lib/metaPixel";
 import {
   DEFAULT_SHIPPING_METHOD_ID,
+  getDefaultDeliveryOptionId,
+  getDeliveryOption,
+  getDeliveryOptionPrice,
+  getDeliveryOptionsForCountry,
+  getVisibleDeliveryOptions,
   getCheckoutCurrency,
-  getLastMileCarrier,
   getShippingMethod,
-  getShippingPrice,
   hasFreeShipping,
-  isFreeShippingApplied,
-  shippingMethods,
+  isDeliveryOptionAvailable,
+  type DeliveryOption,
+  type DeliveryOptionId,
   type ShippingMethodId,
+  type CourierProviderId,
 } from "@/lib/shipping";
 import type { RawOrderStatus } from "@/lib/orderStatus";
 import type { CartItem, CustomerDetails } from "@/lib/types";
@@ -89,41 +96,6 @@ const AddressAutofill = dynamic(
   { ssr: false },
 );
 
-const countries = [
-  ["GB", "United Kingdom"],
-  ["IE", "Ireland"],
-  ["FR", "France"],
-  ["DE", "Germany"],
-  ["IT", "Italy"],
-  ["ES", "Spain"],
-  ["NL", "Netherlands"],
-  ["BE", "Belgium"],
-  ["PT", "Portugal"],
-  ["EE", "Estonia"],
-  ["LT", "Lithuania"],
-  ["LV", "Latvia"],
-  ["CY", "Cyprus"],
-  ["HU", "Hungary"],
-  ["RO", "Romania"],
-  ["MT", "Malta"],
-  ["SI", "Slovenia"],
-  ["SK", "Slovakia"],
-  ["BG", "Bulgaria"],
-  ["HR", "Croatia"],
-  ["US", "United States"],
-  ["CH", "Switzerland"],
-  ["AT", "Austria"],
-  ["DK", "Denmark"],
-  ["SE", "Sweden"],
-  ["NO", "Norway"],
-  ["FI", "Finland"],
-  ["PL", "Poland"],
-  ["CZ", "Czechia"],
-  ["GR", "Greece"],
-  ["LU", "Luxembourg"],
-  ["MC", "Monaco"],
-] as const;
-
 const steps: { id: CheckoutStep; label: string }[] = [
   { id: "details", label: "Details" },
   { id: "delivery", label: "Delivery" },
@@ -172,7 +144,7 @@ type CheckoutOrder = {
   orderAccessToken?: string | null;
   items: CheckoutOrderItem[];
   customer: CheckoutOrderCustomer;
-  shippingMethodId: ShippingMethodId;
+  shippingMethodId: DeliveryOptionId;
   shippingMethodLabel: string;
   shippingEstimate: string;
   lastMileCarrier?: string | null;
@@ -182,6 +154,11 @@ type CheckoutOrder = {
 };
 
 type CheckoutQuote = {
+  shippingPlanVersion?: 2;
+  shippingMethodId: DeliveryOptionId;
+  shippingMethodLabel?: string;
+  shippingProviderId?: CourierProviderId;
+  serviceType?: string;
   subtotal: number;
   shippingFee: number;
   finalTotal: number;
@@ -212,7 +189,7 @@ type PersistedCheckout = {
   cartFingerprint?: string;
   contact?: ContactForm;
   shipping?: ShippingForm;
-  shippingMethodId: ShippingMethodId;
+  shippingMethodId: DeliveryOptionId;
   order: Partial<PersistedOrder> | null;
 };
 
@@ -234,7 +211,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [shippingMethodId, setShippingMethodId] = useState<ShippingMethodId>(DEFAULT_SHIPPING_METHOD_ID);
+  const [shippingMethodId, setShippingMethodId] = useState<DeliveryOptionId>(DEFAULT_SHIPPING_METHOD_ID);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [contact, setContact] = useState<ContactForm>({ email: "" });
   const [shipping, setShipping] = useState<ShippingForm>(createEmptyShippingForm);
@@ -268,6 +245,13 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
   }, [startNewCheckout, step]);
 
   const checkoutCurrency = getCheckoutCurrency(shipping.countryCode, selectedCurrency);
+  const deliveryOptions = useMemo(
+    () => getDeliveryOptionsForCountry(shipping.countryCode, selectedCurrency),
+    [selectedCurrency, shipping.countryCode],
+  );
+  const selectedDeliveryOption = getDeliveryOption(shippingMethodId, shipping.countryCode, selectedCurrency)
+    || getDeliveryOption(getDefaultDeliveryOptionId(shipping.countryCode), shipping.countryCode, selectedCurrency)
+    || deliveryOptions[0];
   const eligibilityCurrency = checkoutCurrency;
   const subtotalInEligibilityCurrency = useMemo(() => getCartSubtotal(items, eligibilityCurrency), [eligibilityCurrency, items]);
   const localSubtotalGbp = useMemo(() => getCartSubtotal(items, "GBP"), [items]);
@@ -279,6 +263,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     quantity: item.quantity,
   })), [items]);
   const quoteKey = useMemo(() => JSON.stringify({
+    shippingPlanVersion: 2,
     shippingMethodId,
     eligibilityCurrency,
     countryCode: shipping.countryCode,
@@ -299,7 +284,6 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
   const quoteStateMatches = quoteState?.key === quoteKey && quoteState.retry === quoteRetry;
   const hasCompleteSizes = items.length > 0 && items.every(hasValidCartItemSize);
   const activeQuote = quoteStateMatches && quoteState.status === "ready" ? quoteState.quote : undefined;
-  const quoteLoading = hasCompleteSizes && (!quoteStateMatches || quoteState.status === "loading");
   const quoteRequestFailed = quoteStateMatches && quoteState.status === "error";
   const quoteError = items.length > 0 && !hasCompleteSizes
     ? "Please select a size for every item before continuing."
@@ -311,8 +295,10 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     ? lastConfirmedPricingQuote.quote
     : undefined;
   const subtotal = activeQuote?.subtotal ?? lastQuoteForCurrentCart?.subtotal ?? localSubtotal;
-  const shippingPrice = activeQuote?.shippingFee
-    ?? getShippingPrice(shippingMethodId, subtotalInEligibilityCurrency, eligibilityCurrency, shipping.countryCode);
+  const estimatedShippingPrice = selectedDeliveryOption
+    ? getDeliveryOptionPrice(shippingMethodId, subtotalInEligibilityCurrency, eligibilityCurrency, shipping.countryCode) ?? selectedDeliveryOption.price
+    : 0;
+  const shippingPrice = activeQuote?.shippingFee ?? estimatedShippingPrice;
   const total = activeQuote?.finalTotal ?? subtotal + shippingPrice;
   const checkoutTracked = useRef(false);
 
@@ -321,10 +307,12 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     if (saved.step && steps.some((item) => item.id === saved.step)) setStep(saved.step);
     if (typeof saved.maxStep === "number") setMaxStep(Math.min(Math.max(saved.maxStep, 0), 2));
     if (saved.contact?.email !== undefined) setContact({ email: saved.contact.email });
+    const restoredShipping = { ...createEmptyShippingForm(), ...saved.shipping };
     if (saved.shipping) setShipping((current) => ({ ...current, ...saved.shipping }));
-    if (saved.shippingMethodId && shippingMethods.some((method) => method.id === saved.shippingMethodId)) {
-      setShippingMethodId(saved.shippingMethodId);
-    }
+    const restoredMethod = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, restoredShipping.countryCode)
+      ? saved.shippingMethodId
+      : getDefaultDeliveryOptionId(restoredShipping.countryCode);
+    setShippingMethodId(restoredMethod);
     if (hasCompletedOrderSnapshot(saved.order)) {
       const orderAccessToken = window.sessionStorage.getItem(getOrderAccessTokenStorageKey(saved.order.orderNumber));
       setOrder({ ...saved.order, orderAccessToken });
@@ -374,9 +362,6 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
 
       if (startFreshSession) {
         const nextSessionId = createCheckoutSessionId(saved.sessionId);
-        const nextMethodId = saved.shippingMethodId && shippingMethods.some((method) => method.id === saved.shippingMethodId)
-          ? saved.shippingMethodId
-          : DEFAULT_SHIPPING_METHOD_ID;
         const nextContact = hasCompletedOrder
           ? { email: "" }
           : saved.contact?.email !== undefined
@@ -385,6 +370,9 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         const nextShipping = hasCompletedOrder
           ? createEmptyShippingForm()
           : saved.shipping ?? shipping;
+        const nextMethodId = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, nextShipping.countryCode)
+          ? saved.shippingMethodId
+          : getDefaultDeliveryOptionId(nextShipping.countryCode);
         const freshSession: PersistedCheckout = {
           sessionId: nextSessionId,
           step: "details",
@@ -426,8 +414,25 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     };
   }, [cartRestored, contact, router, shipping, startNewCheckout]);
 
+  function handleShippingChange(nextShipping: ShippingForm) {
+    const previousCountryCode = shipping.countryCode.toUpperCase();
+    const nextCountryCode = nextShipping.countryCode.toUpperCase();
+    if (previousCountryCode && previousCountryCode !== nextCountryCode) {
+      setShippingMethodId(getDefaultDeliveryOptionId(nextCountryCode));
+      setQuoteState(null);
+      setLastConfirmedPricingQuote(null);
+      setSubmitError("");
+    } else if (!isDeliveryOptionAvailable(shippingMethodId, nextCountryCode)) {
+      setShippingMethodId(getDefaultDeliveryOptionId(nextCountryCode));
+      setQuoteState(null);
+      setLastConfirmedPricingQuote(null);
+    }
+    setShipping(nextShipping);
+  }
+
   useEffect(() => {
     if (!hydrated || !cartRestored || !currencyReady || step !== "delivery" || order || items.length === 0) return;
+    if (!isDeliveryOptionAvailable(shippingMethodId, shipping.countryCode)) return;
     if (!hasCompleteSizes) return;
 
     const controller = new AbortController();
@@ -435,7 +440,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     void fetch("/api/orders/quote", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ items: quoteItems, shippingMethodId, eligibilityCurrency, countryCode: shipping.countryCode }),
+      body: JSON.stringify({ shippingPlanVersion: 2, items: quoteItems, shippingMethodId, eligibilityCurrency, countryCode: shipping.countryCode }),
       cache: "no-store",
       signal: controller.signal,
     })
@@ -447,7 +452,13 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
           failure.code = result.code;
           throw failure;
         }
-        if (!isCheckoutQuote(result.quote)) throw new Error("Unable to verify the current order total.");
+        if (!isCheckoutQuote(result.quote)
+          || result.quote.shippingPlanVersion !== 2
+          || result.quote.shippingMethodId !== shippingMethodId
+          || result.quote.countryCode !== shipping.countryCode
+          || result.quote.currency !== eligibilityCurrency) {
+          throw new Error("Unable to verify the current order total.");
+        }
         setLastConfirmedPricingQuote({ scopeKey: quoteScopeKey, quote: result.quote });
         setQuoteState({ key: quoteKey, retry: quoteRetry, status: "ready", quote: result.quote });
       })
@@ -595,6 +606,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
             currency: checkoutCurrency,
           })),
           shippingMethodId,
+          shippingPlanVersion: 2,
           eligibilityCurrency,
           currency: checkoutCurrency,
           expectedQuote: activeQuote,
@@ -631,7 +643,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
       trackGoogleAnalyticsEvent("add_shipping_info", {
         currency: result.order.currency,
         value: result.order.total,
-        shipping_tier: getShippingMethod(shippingMethodId).label,
+        shipping_tier: selectedDeliveryOption?.label || getShippingMethod(shippingMethodId as ShippingMethodId).label,
         items: items.map((item) => cartItemToGoogleAnalyticsItem(item, getCartItemPrice(item, result.order!.currency))),
       });
       setMaxStep(2);
@@ -678,8 +690,8 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     ?? activeQuote?.eligibilitySubtotal
     ?? subtotalInEligibilityCurrency;
   const summaryFreeShippingApplied = order
-    ? order.freeShippingApplied ?? (order.shippingFee === 0 && shippingMethodId !== "fedex-priority")
-    : activeQuote?.freeShippingApplied;
+    ? order.freeShippingApplied ?? (order.shippingFee === 0 && order.shippingMethodId !== "fedex-priority")
+    : (activeQuote ?? lastQuoteForCurrentCart)?.freeShippingApplied;
 
   if (!hydrated || !cartRestored || !currencyReady) {
     return (
@@ -723,7 +735,6 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         eligibilitySubtotal={summaryEligibilitySubtotal}
         lineTotals={summaryLineTotals}
         freeShippingApplied={summaryFreeShippingApplied}
-        quoteReady={quoteReady}
       />
 
       <div className="checkout-layout">
@@ -735,23 +746,22 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
               errors={errors}
               submitError={submitError}
               onContactChange={setContact}
-              onChange={setShipping}
+              onChange={handleShippingChange}
               onContinue={continueToDelivery}
             />
           ) : null}
 
           {step === "delivery" ? (
             <DeliveryStep
+              key={shipping.countryCode}
               shippingPrice={shippingPrice}
               eligibilityCurrency={eligibilityCurrency}
               currency={checkoutCurrency}
               countryCode={shipping.countryCode}
-              lastMileCarrier={getLastMileCarrier(shipping.countryCode)?.label || null}
               eligibilitySubtotal={activeQuote?.eligibilitySubtotal ?? subtotalInEligibilityCurrency}
+              options={deliveryOptions}
               selectedMethodId={shippingMethodId}
-              quoteLoading={quoteLoading}
               quoteError={quoteError}
-              quoteFailed={quoteRequestFailed}
               quoteReady={quoteReady}
               canRetryQuote={quoteRequestFailed}
               onRetryQuote={() => {
@@ -814,7 +824,6 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
             eligibilitySubtotal={summaryEligibilitySubtotal}
             lineTotals={summaryLineTotals}
             freeShippingApplied={summaryFreeShippingApplied}
-            quoteReady={quoteReady}
           />
         </aside>
       </div>
@@ -894,7 +903,7 @@ function DetailsStep({
     if (!properties) return;
 
     const countryCode = (properties.country_code || properties.metadata?.iso_3166_1 || shipping.countryCode).toUpperCase();
-    if (countryCode !== shipping.countryCode.toUpperCase() || !countries.some(([code]) => code === countryCode)) {
+    if (countryCode !== shipping.countryCode.toUpperCase() || !checkoutCountries.some((country) => country.code === countryCode)) {
       setAddressQuery("");
       setAutofillUnavailable(true);
       return;
@@ -1016,17 +1025,11 @@ function DetailsStep({
         <CheckoutInput label="Postcode" required autoComplete="postal-code" value={shipping.postcode} error={errors.postcode} onChange={(value) => update("postcode", value)} />
         <div className={errors.countryCode ? "field error" : "field"}>
           <label htmlFor="checkout-country">Country</label>
-          <select
-            id="checkout-country"
-            autoComplete="country"
+          <CheckoutCountrySelector
             value={shipping.countryCode}
-            onChange={(event) => updateCountry(event.target.value)}
-            aria-invalid={errors.countryCode ? "true" : "false"}
-          >
-            {countries.map(([code, name]) => (
-              <option key={code} value={code}>{name}</option>
-            ))}
-          </select>
+            invalid={Boolean(errors.countryCode)}
+            onChange={updateCountry}
+          />
           {errors.countryCode ? <span className="err-msg">{errors.countryCode}</span> : null}
         </div>
       </div>
@@ -1045,12 +1048,10 @@ function DeliveryStep({
   eligibilityCurrency,
   currency,
   countryCode,
-  lastMileCarrier,
   eligibilitySubtotal,
+  options,
   selectedMethodId,
-  quoteLoading,
   quoteError,
-  quoteFailed,
   quoteReady,
   canRetryQuote,
   onRetryQuote,
@@ -1064,84 +1065,73 @@ function DeliveryStep({
   eligibilityCurrency: CurrencyCode;
   currency: CurrencyCode;
   countryCode: string;
-  lastMileCarrier: string | null;
   eligibilitySubtotal: number;
-  selectedMethodId: ShippingMethodId;
-  quoteLoading: boolean;
+  options: DeliveryOption[];
+  selectedMethodId: DeliveryOptionId;
   quoteError: string;
-  quoteFailed: boolean;
   quoteReady: boolean;
   canRetryQuote: boolean;
   onRetryQuote: () => void;
-  onSelect: (methodId: ShippingMethodId) => void;
+  onSelect: (methodId: DeliveryOptionId) => void;
   onBack: () => void;
   onConfirm: () => void;
   submitting: boolean;
   submitError: string;
 }) {
-  const freeShipping = isFreeShippingApplied(selectedMethodId, eligibilitySubtotal, eligibilityCurrency);
-
+  const [expanded, setExpanded] = useState(false);
+  const visibleOptions = getVisibleDeliveryOptions(options, selectedMethodId, expanded);
+  const freeStandardDeliveryAvailable = hasFreeShipping(eligibilitySubtotal, eligibilityCurrency);
   return (
     <div className="checkout-step-panel checkout-delivery-step-panel">
       <h2>Choose your delivery</h2>
+      <p className="checkout-delivery-recommendation">We&apos;ve recommended a delivery service based on your shipping address.</p>
       <div className="ship-options">
-        {shippingMethods.map((method) => (
-          <label className={method.id === selectedMethodId ? "ship-option selected" : "ship-option"} key={method.id}>
+        {visibleOptions.map((option) => {
+          const optionPrice = option.id === selectedMethodId && quoteReady
+            ? shippingPrice
+            : getDeliveryOptionPrice(option.id, eligibilitySubtotal, eligibilityCurrency, countryCode) ?? option.price;
+          return (
+          <label className={option.id === selectedMethodId ? "ship-option selected" : "ship-option"} key={option.id}>
             <input
               type="radio"
               name="shippingMethod"
-              value={method.id}
-              checked={method.id === selectedMethodId}
-              onChange={() => onSelect(method.id)}
+              value={option.id}
+              checked={option.id === selectedMethodId}
+              onChange={() => onSelect(option.id)}
             />
             <span className="ship-option-copy">
-              <strong>{method.label}</strong>
-              <small>{method.estimate}</small>
+              <strong>
+                {option.label}
+                {option.recommended ? <span className="ship-recommended">Recommended</span> : null}
+              </strong>
+              <small>{option.serviceType}</small>
             </span>
-            <strong aria-live={method.id === selectedMethodId ? "polite" : undefined}>
-              {formatDeliveryPrice(method.id === selectedMethodId && quoteReady
-                ? shippingPrice
-                : getShippingPrice(method.id, eligibilitySubtotal, eligibilityCurrency, countryCode), currency)}
+            <strong aria-live={option.id === selectedMethodId ? "polite" : undefined}>
+              {formatDeliveryPrice(optionPrice, currency)}
             </strong>
           </label>
-        ))}
+          );
+        })}
       </div>
-      <p className={`checkout-quote-status${freeShipping && quoteReady ? " free-shipping-applied" : ""}`} role="status" aria-live="polite">
-        {quoteLoading
-          ? "Amounts are estimates while we verify."
-          : quoteFailed
-            ? "Unable to verify; amounts remain estimates."
-          : freeShipping && quoteReady
-            ? "Free standard delivery applied"
-            : quoteReady
-              ? "Selected delivery and total confirmed."
-              : "Amounts are estimates until confirmed."}
-      </p>
+      {options.length > 3 ? (
+        <button type="button" className="checkout-delivery-options-toggle" onClick={() => setExpanded((value) => !value)}>
+          {expanded ? "View fewer delivery options" : "View more delivery options"}
+        </button>
+      ) : null}
       {quoteError ? (
         <div className="checkout-quote-error" role="alert">
           <span>{quoteError}</span>
           {canRetryQuote ? <button type="button" onClick={onRetryQuote}>Try again</button> : null}
         </div>
       ) : null}
-      <div className="checkout-review">
-        <div>
-          <span>Selected delivery</span>
-          <strong aria-live="polite">
-            {getShippingMethod(selectedMethodId).label} · {formatDeliveryPrice(quoteReady
-                ? shippingPrice
-                : getShippingPrice(selectedMethodId, eligibilitySubtotal, eligibilityCurrency, countryCode), currency)}
-          </strong>
-        </div>
-        {lastMileCarrier ? (
-          <div>
-            <span>Last-mile carrier</span>
-            <strong>{lastMileCarrier}</strong>
-          </div>
-        ) : null}
+      <div className="checkout-delivery-policy" aria-live="polite">
+        <p>All prices are shown in {currency}.</p>
+        {freeStandardDeliveryAvailable ? (
+          <p className="checkout-free-standard-note"><span aria-hidden="true">✓</span> Your order qualifies for free standard delivery.</p>
+        ) : (
+          <p>Free standard delivery on orders of {currencyThresholdLabel(eligibilityCurrency)} or more.</p>
+        )}
       </div>
-      <p className="checkout-currency-note">
-        Checkout totals are shown in {currency}. Free standard delivery eligibility uses {currencyThresholdLabel(eligibilityCurrency)}.
-      </p>
       <div className="checkout-actions">
         <button className="checkout-back" type="button" onClick={onBack}>
           Back to Details
@@ -1364,7 +1354,7 @@ function CheckoutInput({
 }
 
 function countryNameForCode(countryCode: string) {
-  return countries.find(([code]) => code === countryCode.toUpperCase())?.[1] || "";
+  return getCheckoutCountryName(countryCode);
 }
 
 function MobileSummary({
@@ -1379,7 +1369,6 @@ function MobileSummary({
   eligibilitySubtotal,
   lineTotals,
   freeShippingApplied,
-  quoteReady,
 }: {
   items: CartItem[];
   subtotal: number;
@@ -1392,7 +1381,6 @@ function MobileSummary({
   eligibilitySubtotal: number;
   lineTotals?: number[];
   freeShippingApplied?: boolean;
-  quoteReady: boolean;
 }) {
   return (
     <div className="checkout-summary-mobile">
@@ -1421,7 +1409,6 @@ function MobileSummary({
             eligibilitySubtotal={eligibilitySubtotal}
             lineTotals={lineTotals}
             freeShippingApplied={freeShippingApplied}
-            quoteReady={quoteReady}
             showHeading={false}
           />
         ) : null}
@@ -1440,7 +1427,6 @@ function OrderSummary({
   eligibilitySubtotal,
   lineTotals,
   freeShippingApplied,
-  quoteReady,
   showHeading = true,
 }: {
   items: CartItem[];
@@ -1452,7 +1438,6 @@ function OrderSummary({
   eligibilitySubtotal: number;
   lineTotals?: number[];
   freeShippingApplied?: boolean;
-  quoteReady: boolean;
   showHeading?: boolean;
 }) {
   return (
@@ -1485,14 +1470,12 @@ function OrderSummary({
           <span>Delivery</span>
           <strong>{formatDeliveryPrice(shippingPrice, currency)}</strong>
         </div>
-        {quoteReady && freeShippingApplied === true ? (
-          <p className="free-shipping-applied">Free standard delivery applied</p>
-        ) : hasFreeShipping(eligibilitySubtotal, eligibilityCurrency) ? (
-          <p className="free-shipping-hint">Free standard delivery available with standard delivery</p>
+        {freeShippingApplied === true || hasFreeShipping(eligibilitySubtotal, eligibilityCurrency) ? (
+          <p className="checkout-free-standard-note"><span aria-hidden="true">✓</span> Your order qualifies for free standard delivery.</p>
         ) : (
-          <p className="free-shipping-hint">Free standard delivery on orders {currencyThresholdLabel(eligibilityCurrency)}+</p>
+          <p className="free-shipping-hint">Free standard delivery on orders of {currencyThresholdLabel(eligibilityCurrency)} or more.</p>
         )}
-        <p className="checkout-currency-note">Order totals are shown in {currency}. Free standard delivery eligibility uses {currencyThresholdLabel(eligibilityCurrency)}.</p>
+        <p className="checkout-currency-note">All prices are shown in {currency}.</p>
         <div>
           <span>Total</span>
           <strong aria-live="polite">
@@ -1527,6 +1510,11 @@ function isCheckoutQuote(value: unknown): value is CheckoutQuote {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const quote = value as Partial<CheckoutQuote>;
   const isMoney = (amount: unknown) => typeof amount === "number" && Number.isFinite(amount);
+  const hasPlanSnapshot = quote.shippingPlanVersion === 2
+    && typeof quote.shippingMethodId === "string"
+    && typeof quote.shippingMethodLabel === "string"
+    && typeof quote.shippingProviderId === "string"
+    && typeof quote.serviceType === "string";
   return isMoney(quote.subtotal)
     && isMoney(quote.shippingFee)
     && isMoney(quote.finalTotal)
@@ -1534,6 +1522,7 @@ function isCheckoutQuote(value: unknown): value is CheckoutQuote {
     && (quote.eligibilityCurrency === "GBP" || quote.eligibilityCurrency === "EUR" || quote.eligibilityCurrency === "USD")
     && isMoney(quote.eligibilitySubtotal)
     && typeof quote.freeShippingApplied === "boolean"
+    && hasPlanSnapshot
     && typeof quote.countryCode === "string"
     && (typeof quote.lastMileCarrier === "string" || quote.lastMileCarrier === null)
     && Array.isArray(quote.lineItems)

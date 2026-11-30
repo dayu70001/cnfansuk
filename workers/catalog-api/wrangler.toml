@@ -5,7 +5,9 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [vars]
+SHIPPING_V1_COMPAT_UNTIL = "2026-12-07T18:40:00Z"
 LEGACY_CHECKOUT_COMPAT_UNTIL = "2026-11-28T00:00:00Z"
+CLOUDFLARE_ZONE_ID = "b096a28c2c269c18aa90ea50441197e2"
 
 [observability]
 enabled = true
@@ -18,3 +20,7 @@ database_id = "dad22dde-56d0-4ac9-a797-6e402fb6e19b"
 [[r2_buckets]]
 binding = "PRODUCT_IMAGES"
 bucket_name = "cnfansuk-products"
+
+[[r2_buckets]]
+binding = "MEDIA_PRIVATE"
+bucket_name = "cnfansuk-media-private"

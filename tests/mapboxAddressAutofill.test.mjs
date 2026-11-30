@@ -11,7 +11,7 @@ test("Mapbox suggestions remain restricted to the selected supported country", (
   const retrieve = flow.slice(flow.indexOf("function handleAddressRetrieve("), flow.indexOf("function updateCountry("));
   assert.match(flow, /options=\{\{ language: "en", limit: 5, country: shipping\.countryCode\.toLowerCase\(\) \}\}/);
   assert.match(retrieve, /countryCode !== shipping\.countryCode\.toUpperCase\(\)/);
-  assert.match(retrieve, /!countries\.some\(\(\[code\]\) => code === countryCode\)/);
+  assert.match(retrieve, /!checkoutCountries\.some\(\(country\) => country\.code === countryCode\)/);
   assert.match(retrieve, /setAutofillUnavailable\(true\)/);
 });
 

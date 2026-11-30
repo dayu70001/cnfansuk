@@ -42,7 +42,19 @@ test("a changed cart starts a new session, while an unchanged unfinished checkou
   assert.match(checkout, /if \(saved\.sessionId\) setCheckoutSessionId\(saved\.sessionId\)/);
   assert.match(checkout, /if \(saved\.contact\?\.email !== undefined\) setContact/);
   assert.match(checkout, /if \(saved\.shipping\) setShipping/);
-  assert.match(checkout, /if \(saved\.shippingMethodId && shippingMethods\.some/);
+  assert.match(checkout, /saved\.shippingMethodId && isDeliveryOptionAvailable\(saved\.shippingMethodId, restoredShipping\.countryCode\)/);
+  assert.match(checkout, /getDefaultDeliveryOptionId\(restoredShipping\.countryCode\)/);
+});
+
+test("restored delivery selections are validated against the address and changing country chooses a fresh recommendation", () => {
+  assert.match(checkout, /saved\.shippingMethodId && isDeliveryOptionAvailable\(saved\.shippingMethodId, restoredShipping\.countryCode\)/);
+  assert.match(checkout, /function handleShippingChange\(nextShipping: ShippingForm\)/);
+  assert.match(checkout, /previousCountryCode !== nextCountryCode/);
+  assert.match(checkout, /setShippingMethodId\(getDefaultDeliveryOptionId\(nextCountryCode\)\)/);
+  assert.match(checkout, /setQuoteState\(null\);\s*setLastConfirmedPricingQuote\(null\);\s*setSubmitError\(""\);/);
+  assert.match(checkout, /<DeliveryStep\s+key=\{shipping\.countryCode\}/);
+  assert.match(checkout, /shippingPlanVersion: 2/);
+  assert.match(checkout, /result\.quote\.countryCode !== shipping\.countryCode/);
 });
 
 test("restarting after a completed order clears old customer fields but retains incomplete checkout data", () => {

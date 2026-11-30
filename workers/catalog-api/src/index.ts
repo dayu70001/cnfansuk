@@ -10,11 +10,17 @@ import {
 import { buildSitemapEntries, SitemapProtocolError, validateSitemapXml } from "../../../lib/sitemap";
 import { cleanupExpiredMediaUploads, handleMediaRequest } from "./mediaLibrary";
 import {
+  getDeliveryOption,
+  getDeliveryOptionPrice,
   getCheckoutCurrency,
   getLastMileCarrier,
   getShippingMethod,
   getShippingPrice,
+  isDeliveryOptionAvailable,
   isShippingMethodId,
+  isShippingPlanId,
+  type CourierProviderId,
+  type DeliveryOptionId,
   type ShippingMethodId,
 } from "../../../lib/shipping";
 import {
@@ -40,6 +46,7 @@ type WorkerEnv = Env & {
   MEDIA_PUBLIC_BASE_URL?: string;
   MEDIA_LOCAL_ORIGIN?: string;
   LEGACY_CHECKOUT_COMPAT_UNTIL?: string;
+  SHIPPING_V1_COMPAT_UNTIL?: string;
   KIMI_API_KEY?: string;
   KIMI_MODEL?: string;
   DEEPSEEK_API_KEY?: string;
@@ -1238,6 +1245,7 @@ function getCurrencyPrice(product: ProductRow, currency: CurrencyCode): number {
 
 type RequestedOrderLine = { productCode: string; size: string; color: string; quantity: number };
 type OrderQuote = {
+  shippingMethodId: ShippingMethodId;
   subtotal: number;
   shippingFee: number;
   finalTotal: number;
@@ -1252,6 +1260,24 @@ type OrderQuote = {
 
 type LegacyOrderQuote = Omit<OrderQuote, "countryCode" | "lastMileCarrier"> & { currency: "GBP" };
 
+type ShippingPlanQuote = {
+  shippingPlanVersion: 2;
+  shippingMethodId: DeliveryOptionId;
+  shippingMethodLabel: string;
+  shippingProviderId: CourierProviderId;
+  serviceType: string;
+  subtotal: number;
+  shippingFee: number;
+  finalTotal: number;
+  currency: CurrencyCode;
+  eligibilityCurrency: CurrencyCode;
+  eligibilitySubtotal: number;
+  freeShippingApplied: boolean;
+  countryCode: string;
+  lastMileCarrier: null;
+  lineItems: Array<{ productCode: string; size: string; quantity: number; unitPrice: number; lineTotal: number }>;
+};
+
 function roundMoney(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -1263,6 +1289,11 @@ function resolveEligibilityCurrency(value: unknown): CurrencyCode | null {
 
 function isLegacyCheckoutCompatibilityActive(env: WorkerEnv) {
   const expiresAt = Date.parse(env.LEGACY_CHECKOUT_COMPAT_UNTIL || "");
+  return Number.isFinite(expiresAt) && Date.now() < expiresAt;
+}
+
+function isShippingV1CompatibilityActive(env: WorkerEnv) {
+  const expiresAt = Date.parse(env.SHIPPING_V1_COMPAT_UNTIL || "");
   return Number.isFinite(expiresAt) && Date.now() < expiresAt;
 }
 
@@ -1293,6 +1324,7 @@ function buildOrderQuote(
   const shippingFee = calculateShippingFee(shippingMethodId, eligibilitySubtotal, eligibilityCurrency, countryCode);
   const lastMileCarrier = getLastMileCarrier(countryCode)?.label || null;
   return {
+    shippingMethodId,
     subtotal,
     shippingFee,
     finalTotal: roundMoney(subtotal + shippingFee),
@@ -1325,6 +1357,7 @@ function buildLegacyOrderQuote(
   const subtotal = roundMoney(subtotalGbp);
   const shippingFee = calculateShippingFee(shippingMethodId, eligibilitySubtotal, eligibilityCurrency);
   return {
+    shippingMethodId,
     subtotal,
     shippingFee,
     finalTotal: roundMoney(subtotal + shippingFee),
@@ -1336,8 +1369,19 @@ function buildLegacyOrderQuote(
   };
 }
 
-function expectedQuoteMatches(expected: unknown, quote: OrderQuote | LegacyOrderQuote) {
+function expectedQuoteMatches(expected: unknown, quote: OrderQuote | LegacyOrderQuote | ShippingPlanQuote) {
   if (!isRecord(expected)) return false;
+  const quoteIsV2 = "shippingPlanVersion" in quote;
+  if (quoteIsV2) {
+    if (expected.shippingPlanVersion !== 2
+      || expected.shippingMethodId !== quote.shippingMethodId
+      || expected.shippingMethodLabel !== quote.shippingMethodLabel
+      || expected.shippingProviderId !== quote.shippingProviderId
+      || expected.serviceType !== quote.serviceType) return false;
+  } else {
+    if (expected.shippingPlanVersion !== undefined) return false;
+    if ("shippingMethodId" in quote && expected.shippingMethodId !== quote.shippingMethodId) return false;
+  }
   const expectedIsLegacy = isLegacyCheckoutQuote(expected);
   const quoteIsLegacy = !("countryCode" in quote) && !("lastMileCarrier" in quote);
   if (expectedIsLegacy !== quoteIsLegacy) return false;
@@ -1369,6 +1413,51 @@ function expectedQuoteMatches(expected: unknown, quote: OrderQuote | LegacyOrder
   });
 }
 
+function buildShippingPlanQuote(
+  requestedItems: RequestedOrderLine[],
+  productsByCode: Map<string, ProductRow>,
+  shippingMethodId: DeliveryOptionId,
+  eligibilityCurrency: CurrencyCode,
+  countryCode: string,
+): ShippingPlanQuote | null {
+  const option = getDeliveryOption(shippingMethodId, countryCode, eligibilityCurrency);
+  if (!option || option.currency !== eligibilityCurrency) return null;
+
+  let subtotalValue = 0;
+  let eligibilitySubtotal = 0;
+  const lineItems = requestedItems.map((item) => {
+    const product = productsByCode.get(item.productCode)!;
+    const unitPrice = getCurrencyPrice(product, eligibilityCurrency);
+    const lineTotal = unitPrice * item.quantity;
+    subtotalValue += lineTotal;
+    eligibilitySubtotal += getCurrencyPrice(product, eligibilityCurrency) * item.quantity;
+    return { productCode: item.productCode, size: item.size, quantity: item.quantity, unitPrice, lineTotal };
+  });
+  const subtotal = roundMoney(subtotalValue);
+  const finalShippingFee = getDeliveryOptionPrice(shippingMethodId, eligibilitySubtotal, eligibilityCurrency, countryCode);
+  if (finalShippingFee === null) return null;
+
+  return {
+    shippingPlanVersion: 2,
+    shippingMethodId,
+    shippingMethodLabel: option.label,
+    shippingProviderId: option.providerId,
+    serviceType: option.serviceType,
+    subtotal,
+    shippingFee: finalShippingFee,
+    finalTotal: roundMoney(subtotal + finalShippingFee),
+    currency: eligibilityCurrency,
+    eligibilityCurrency,
+    eligibilitySubtotal,
+    freeShippingApplied: option.freeShippingEligible && finalShippingFee === 0,
+    countryCode,
+    // The selected service is saved in the order snapshot. Actual fulfillment
+    // carrier is unknown until dispatch and must not be inferred from country.
+    lastMileCarrier: null,
+    lineItems,
+  };
+}
+
 async function handleOrderQuote(request: Request, env: WorkerEnv): Promise<Response> {
   const body = await readBoundedJson(request);
   if (!isRecord(body) || !Array.isArray(body.items)) {
@@ -1379,7 +1468,15 @@ async function handleOrderQuote(request: Request, env: WorkerEnv): Promise<Respo
   }
   const requestedCurrency = resolveEligibilityCurrency(body.eligibilityCurrency);
   if (!requestedCurrency) return jsonResponse(request, { error: "包邮资格币种无效" }, 400);
-  const legacyCheckout = !Object.hasOwn(body, "countryCode");
+  const shippingPlanVersion = body.shippingPlanVersion;
+  if (shippingPlanVersion !== undefined && shippingPlanVersion !== 2) {
+    return jsonResponse(request, {
+      error: "This delivery quote version is not supported. Please refresh checkout.",
+      code: "SHIPPING_PLAN_VERSION_UNSUPPORTED",
+    }, 409);
+  }
+  const shippingPlanCheckout = shippingPlanVersion === 2;
+  const legacyCheckout = !shippingPlanCheckout && !Object.hasOwn(body, "countryCode");
   if (legacyCheckout && !isLegacyCheckoutCompatibilityActive(env)) {
     return jsonResponse(request, {
       error: "This checkout is out of date. Please refresh the page to get current delivery pricing.",
@@ -1387,10 +1484,28 @@ async function handleOrderQuote(request: Request, env: WorkerEnv): Promise<Respo
     }, 409);
   }
   const countryCode = cleanText(body.countryCode, 3).toUpperCase();
+  if (!legacyCheckout && !shippingPlanCheckout && !isShippingV1CompatibilityActive(env)) {
+    return jsonResponse(request, {
+      error: "This checkout is out of date. Please refresh the page to get current delivery options.",
+      code: "CHECKOUT_VERSION_EXPIRED",
+    }, 409);
+  }
   const currency = legacyCheckout ? "GBP" : getCheckoutCurrency(countryCode, requestedCurrency);
   const shippingMethodValue = cleanText(body.shippingMethodId, 40);
-  if (!isShippingMethodId(shippingMethodValue)) return jsonResponse(request, { error: "配送方式无效" }, 400);
-  const shippingMethodId = shippingMethodValue;
+  let shippingMethodId: ShippingMethodId | DeliveryOptionId;
+  if (shippingPlanCheckout) {
+    if (!/^[A-Z]{2}$/.test(countryCode) || !isDeliveryOptionAvailable(shippingMethodValue, countryCode)) {
+      return jsonResponse(request, { error: "配送方式不支持当前收货国家" }, 400);
+    }
+    const option = getDeliveryOption(shippingMethodValue, countryCode, requestedCurrency);
+    if (!option || option.currency !== requestedCurrency || currency !== requestedCurrency) {
+      return jsonResponse(request, { error: "配送国家与报价币种不匹配" }, 400);
+    }
+    shippingMethodId = shippingMethodValue;
+  } else {
+    if (!isShippingMethodId(shippingMethodValue)) return jsonResponse(request, { error: "配送方式无效" }, 400);
+    shippingMethodId = shippingMethodValue;
+  }
 
   const requestedItems: RequestedOrderLine[] = [];
   for (const rawItem of body.items) {
@@ -1442,9 +1557,12 @@ async function handleOrderQuote(request: Request, env: WorkerEnv): Promise<Respo
   }
 
   const productsByCode = new Map(products.map((product) => [product.product_code, product]));
-  const quote = legacyCheckout
-    ? buildLegacyOrderQuote(requestedItems, productsByCode, shippingMethodId, requestedCurrency)
-    : buildOrderQuote(requestedItems, productsByCode, shippingMethodId, currency, countryCode);
+  const quote = shippingPlanCheckout
+    ? buildShippingPlanQuote(requestedItems, productsByCode, shippingMethodId as DeliveryOptionId, requestedCurrency, countryCode)
+    : legacyCheckout
+      ? buildLegacyOrderQuote(requestedItems, productsByCode, shippingMethodId as ShippingMethodId, requestedCurrency)
+      : buildOrderQuote(requestedItems, productsByCode, shippingMethodId as ShippingMethodId, currency, countryCode);
+  if (!quote) return jsonResponse(request, { error: "配送方式不支持当前收货国家" }, 400);
   return jsonResponse(request, { quote });
 }
 
@@ -1494,6 +1612,13 @@ type OrderCheckoutPayloadSource = Pick<OrderRow,
   | "country_name" | "shipping_method_id" | "shipping_method_label" | "shipping_estimate"
 > & { created_at?: string | null };
 
+function savedOrderLastMileCarrier(order: Pick<OrderRow, "shipping_method_id" | "country_code">) {
+  // A selected delivery plan is not proof of the carrier that will eventually
+  // fulfil the parcel. The dispatch carrier is unknown until fulfilment.
+  if (isShippingPlanId(order.shipping_method_id)) return null;
+  return getLastMileCarrier(order.country_code)?.label || null;
+}
+
 function checkoutOrderPayload(order: OrderCheckoutPayloadSource, items: OrderItemRow[]) {
   return {
     ...orderPayload(
@@ -1540,7 +1665,7 @@ function checkoutOrderPayload(order: OrderCheckoutPayloadSource, items: OrderIte
     shippingMethodId: order.shipping_method_id,
     shippingMethodLabel: order.shipping_method_label,
     shippingEstimate: order.shipping_estimate,
-    lastMileCarrier: getLastMileCarrier(order.country_code)?.label || null,
+    lastMileCarrier: savedOrderLastMileCarrier(order),
   };
 }
 
@@ -1619,6 +1744,20 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     }, 409);
   }
   const legacyCheckout = isLegacyCheckoutQuote(body.expectedQuote);
+  const shippingPlanCheckout = body.shippingPlanVersion === 2;
+  if (body.shippingPlanVersion !== undefined && body.shippingPlanVersion !== 2) {
+    return jsonResponse(request, {
+      error: "This delivery quote version is not supported. Please refresh checkout.",
+      code: "SHIPPING_PLAN_VERSION_UNSUPPORTED",
+    }, 409);
+  }
+  if ((shippingPlanCheckout && body.expectedQuote.shippingPlanVersion !== 2)
+    || (!shippingPlanCheckout && body.expectedQuote.shippingPlanVersion !== undefined)) {
+    return jsonResponse(request, {
+      error: "This checkout quote version does not match the selected delivery protocol. Please refresh checkout.",
+      code: "SHIPPING_PLAN_VERSION_MISMATCH",
+    }, 409);
+  }
   if (legacyCheckout && !isLegacyCheckoutCompatibilityActive(env)) {
     return jsonResponse(request, {
       error: "This checkout is out of date. Please refresh the page to get current delivery pricing.",
@@ -1628,9 +1767,15 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
   const requestedCurrency = resolveEligibilityCurrency(body.eligibilityCurrency);
   if (!requestedCurrency) return jsonResponse(request, { error: "包邮资格币种无效" }, 400);
   const shippingMethodValue = cleanText(body.shippingMethodId, 40);
-  if (!isShippingMethodId(shippingMethodValue)) return jsonResponse(request, { error: "配送方式无效" }, 400);
-  const shippingMethodId = shippingMethodValue;
-  const shippingMethod = getShippingMethod(shippingMethodId);
+  if (!shippingPlanCheckout) {
+    if (!isShippingV1CompatibilityActive(env)) {
+      return jsonResponse(request, {
+        error: "This checkout is out of date. Please refresh the page to get current delivery options.",
+        code: "CHECKOUT_VERSION_EXPIRED",
+      }, 409);
+    }
+    if (!isShippingMethodId(shippingMethodValue)) return jsonResponse(request, { error: "配送方式无效" }, 400);
+  }
   const paymentMethodId: keyof typeof PAYMENT_METHODS = "bank-transfer";
   const paymentMethod = PAYMENT_METHODS[paymentMethodId];
   if (body.items.length < 1 || body.items.length > 50) return jsonResponse(request, { error: "商品数量无效" }, 400);
@@ -1649,6 +1794,27 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
   }
   const currency = legacyCheckout ? "GBP" : getCheckoutCurrency(countryCode, requestedCurrency);
   const eligibilityCurrency = legacyCheckout ? requestedCurrency : currency;
+  if (shippingPlanCheckout && (
+    !/^[A-Z]{2}$/.test(countryCode)
+    || body.expectedQuote.countryCode !== countryCode
+    || !isDeliveryOptionAvailable(shippingMethodValue, countryCode)
+  )) {
+    return jsonResponse(request, { error: "配送方式不支持当前收货国家", code: "DELIVERY_OPTION_INVALID" }, 400);
+  }
+  const selectedOption = shippingPlanCheckout
+    ? getDeliveryOption(shippingMethodValue, countryCode, requestedCurrency)
+    : null;
+  if (shippingPlanCheckout && (!selectedOption
+    || selectedOption.currency !== requestedCurrency
+    || currency !== requestedCurrency)) {
+    return jsonResponse(request, { error: "配送国家与报价币种不匹配", code: "DELIVERY_CURRENCY_MISMATCH" }, 400);
+  }
+  const shippingMethodId: ShippingMethodId | DeliveryOptionId = shippingPlanCheckout
+    ? shippingMethodValue as DeliveryOptionId
+    : shippingMethodValue as ShippingMethodId;
+  const shippingMethodLabel = selectedOption?.label || getShippingMethod(shippingMethodId as ShippingMethodId).label;
+  // New options have no confirmed route-specific transit estimate yet.
+  const shippingEstimate = selectedOption?.estimate || (selectedOption ? "" : getShippingMethod(shippingMethodId as ShippingMethodId).estimate);
 
   const requestedItems: RequestedOrderLine[] = [];
   for (const rawItem of body.items) {
@@ -1745,12 +1911,15 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     return { item, product, unitPrice, lineTotal, imageUrl: images.get(item.productCode)?.[0]?.imageUrl || null };
   });
   subtotal = Math.round(subtotal * 100) / 100;
-  const shippingFee = calculateShippingFee(
-    shippingMethodId,
-    eligibilitySubtotal,
-    eligibilityCurrency,
-    legacyCheckout ? "" : countryCode,
-  );
+  const shippingFee = shippingPlanCheckout
+    ? getDeliveryOptionPrice(shippingMethodId, eligibilitySubtotal, eligibilityCurrency, countryCode)
+    : calculateShippingFee(
+      shippingMethodId as ShippingMethodId,
+      eligibilitySubtotal,
+      eligibilityCurrency,
+      legacyCheckout ? "" : countryCode,
+    );
+  if (shippingFee === null) return jsonResponse(request, { error: "配送方式不支持当前收货国家" }, 400);
   const paymentFee = Math.round((subtotal + shippingFee) * paymentMethod.feeRate * 100) / 100;
   const finalTotal = Math.round((subtotal + shippingFee + paymentFee) * 100) / 100;
   const quoteValues = {
@@ -1759,7 +1928,9 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     finalTotal,
     eligibilityCurrency,
     eligibilitySubtotal,
-    freeShippingApplied: shippingFee === 0 && shippingMethodId !== "fedex-priority",
+    freeShippingApplied: shippingPlanCheckout
+      ? Boolean(getDeliveryOption(shippingMethodId, countryCode, eligibilityCurrency)?.freeShippingEligible && shippingFee === 0)
+      : shippingFee === 0 && shippingMethodId !== "fedex-priority",
     lineItems: orderItems.map(({ item, unitPrice, lineTotal }) => ({
       productCode: item.productCode,
       size: item.size,
@@ -1768,10 +1939,23 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
       lineTotal,
     })),
   };
-  const currentQuote: OrderQuote | LegacyOrderQuote = legacyCheckout
-    ? { ...quoteValues, currency: "GBP" }
+  const currentQuote: OrderQuote | LegacyOrderQuote | ShippingPlanQuote = shippingPlanCheckout
+    ? {
+      ...quoteValues,
+      shippingPlanVersion: 2,
+      shippingMethodId,
+      shippingMethodLabel,
+      shippingProviderId: getDeliveryOption(shippingMethodId, countryCode, eligibilityCurrency)!.providerId,
+      serviceType: getDeliveryOption(shippingMethodId, countryCode, eligibilityCurrency)!.serviceType,
+      currency,
+      countryCode,
+      lastMileCarrier: null,
+    }
+    : legacyCheckout
+    ? { ...quoteValues, shippingMethodId: shippingMethodId as ShippingMethodId, currency: "GBP" }
     : {
       ...quoteValues,
+      shippingMethodId: shippingMethodId as ShippingMethodId,
       currency,
       countryCode,
       lastMileCarrier: getLastMileCarrier(countryCode)?.label || null,
@@ -1781,7 +1965,7 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     cleanText(customer.whatsapp, 100) || null, cleanText(customer.telegram, 100) || null,
     countryCode, countryName, addressLine1, cleanText(customer.addressLine2, 200) || null,
     city, cleanText(customer.county, 100) || null, postcode,
-    shippingMethodId, shippingMethod.label, shippingMethod.estimate, shippingFee,
+    shippingMethodId, shippingMethodLabel, shippingEstimate, shippingFee,
     subtotal, finalTotal, currency, paymentMethod.label, paymentFee, paymentMethod.feeRate, finalTotal,
   ] as D1Value[];
   const itemStatements = (orderId: string) => orderItems.map(({ item, product, unitPrice, lineTotal, imageUrl }) => env.DB.prepare(
@@ -1898,15 +2082,17 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     country_code: countryCode,
     country_name: countryName,
     shipping_method_id: shippingMethodId,
-    shipping_method_label: shippingMethod.label,
-    shipping_estimate: shippingMethod.estimate,
+    shipping_method_label: shippingMethodLabel,
+    shipping_estimate: shippingEstimate,
   };
   return jsonResponse(request, {
     order: {
       ...checkoutOrderPayload(responseOrder, responseItems),
       eligibilityCurrency,
       eligibilitySubtotal,
-      freeShippingApplied: shippingFee === 0 && shippingMethodId !== "fedex-priority",
+      freeShippingApplied: shippingPlanCheckout
+        ? Boolean(getDeliveryOption(shippingMethodId, countryCode, eligibilityCurrency)?.freeShippingEligible && shippingFee === 0)
+        : shippingFee === 0 && shippingMethodId !== "fedex-priority",
     },
   }, 201);
 }
@@ -2734,7 +2920,7 @@ function adminOrderPayload(order: OrderRow) {
     ...order,
     payment_stage: getOrderPaymentStage(order),
     whatsapp_clicked: Boolean(order.whatsapp_clicked_at),
-    last_mile_carrier: getLastMileCarrier(order.country_code)?.label || null,
+    last_mile_carrier: savedOrderLastMileCarrier(order),
   };
 }
 
@@ -2795,7 +2981,7 @@ function publicOrderPayload(order: OrderRow, items: OrderItemRow[]) {
     currency: order.currency,
     shippingMethod: order.shipping_method_label,
     shippingEstimate: order.shipping_estimate,
-    lastMileCarrier: getLastMileCarrier(order.country_code)?.label || null,
+    lastMileCarrier: savedOrderLastMileCarrier(order),
     items: items.map((item) => ({
       productCode: item.product_code,
       title: item.title,
