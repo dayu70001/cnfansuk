@@ -13,13 +13,14 @@ export function OrderSuccessLead({ order }: { order: string }) {
   useEffect(() => {
     if (fired.current) return;
     fired.current = true;
+    const orderAnalytics = takeSubmittedOrderAnalytics(order);
     trackLead({
       source_page: "order_success",
       placement: "order_success_load",
       content_name: order,
-      currency: "GBP",
+      currency: orderAnalytics?.currency || "GBP",
+      ...(orderAnalytics ? { value: orderAnalytics.value } : {}),
     });
-    const orderAnalytics = takeSubmittedOrderAnalytics(order);
     trackGoogleAnalyticsEvent("generate_lead", {
       currency: orderAnalytics?.currency || "GBP",
       ...(orderAnalytics ? { value: orderAnalytics.value } : {}),

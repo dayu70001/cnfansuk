@@ -259,8 +259,8 @@ export function ProductDetailClient({ product }: { product: Product }) {
       product_code: product.id,
       content_category: product.category,
       content_type: "product",
-      currency: "GBP",
-      value: product.priceGBP,
+      currency,
+      value: currentPrice,
     });
     trackGoogleAnalyticsEvent("view_item", {
       currency,

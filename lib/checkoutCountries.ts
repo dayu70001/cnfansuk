@@ -79,15 +79,19 @@ function countrySearchRank(country: CheckoutCountry, query: string): number | nu
   return null;
 }
 
-export function searchCheckoutCountries(value: string): CheckoutCountry[] {
+export function searchCountries<TCountry extends CheckoutCountry>(countries: readonly TCountry[], value: string): TCountry[] {
   const query = normaliseCountrySearch(value);
-  if (!query) return [...checkoutCountries];
+  if (!query) return [...countries];
 
-  return checkoutCountries
+  return countries
     .map((country) => ({ country, rank: countrySearchRank(country, query) }))
-    .filter((entry): entry is { country: CheckoutCountry; rank: number } => entry.rank !== null)
+    .filter((entry): entry is { country: TCountry; rank: number } => entry.rank !== null)
     .sort((left, right) => left.rank - right.rank || left.country.name.localeCompare(right.country.name))
     .map(({ country }) => country);
+}
+
+export function searchCheckoutCountries(value: string): CheckoutCountry[] {
+  return searchCountries(checkoutCountries, value);
 }
 
 export function getCheckoutCountryName(countryCode: string): string {

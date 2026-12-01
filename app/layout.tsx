@@ -11,6 +11,7 @@ import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { fetchSiteSettings } from "@/lib/siteSettings";
 import { WhatsAppChannelPopup } from "@/components/WhatsAppChannelPopup";
+import { CountryCurrencyController } from "@/components/CountryCurrencyPreferences";
 import "./globals.css";
 
 const inter = Inter({
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <Footer />
           <CartDrawer />
           <WhatsAppChannelPopup channelUrl={links.whatsappChannelUrl} />
+          <CountryCurrencyController />
         </CartProvider>
         <Suspense fallback={null}>
           <GoogleAnalytics />

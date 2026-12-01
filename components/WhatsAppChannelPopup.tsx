@@ -96,7 +96,9 @@ function getProductSlug(pathname: string): string | null {
 
 function hasOpenBlocker(): boolean {
   if (document.visibilityState !== "visible") return true;
-  if (document.documentElement.classList.contains("cart-open")) return true;
+  const root = document.documentElement;
+  if (root.classList.contains("cart-open")) return true;
+  if (root.classList.contains("country-currency-modal-open") || root.classList.contains("country-currency-modal-cooldown")) return true;
   if (document.documentElement.classList.contains("desktop-filter-drawer-open")) return true;
   if (document.querySelector(".cart-drawer.open, .desktop-filter-drawer.open, .pdp-lightbox[open]")) return true;
   if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"]), dialog[open]')) return true;

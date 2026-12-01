@@ -62,6 +62,10 @@ test("eleven courier providers and all 29 destination mappings resolve without i
   assert.equal(shipping.getCheckoutCurrency("SE", "USD"), "EUR");
   assert.equal(shipping.getCheckoutCurrency("US", "GBP"), "USD");
   assert.equal(shipping.getCheckoutCurrency("CH", "EUR"), "EUR");
+  for (const countryCode of ["CH", "NO", "MC"]) {
+    assert.equal(shipping.getCheckoutCurrency(countryCode, "GBP"), "EUR", `${countryCode} uses EUR regardless of browsing currency`);
+    assert.equal(shipping.getLastMileCarrier(countryCode), null, `${countryCode} is not added to the 29-country carrier matrix`);
+  }
 });
 
 test("shipping V2 offers the exact country-specific plans, rates and recommendations", () => {
@@ -126,6 +130,20 @@ test("countries outside the new matrix retain existing V1 service choices and pr
     assert.deepEqual(options.map((option) => option.id), shipping.shippingMethods.map((method) => method.id));
     assert.equal(options.find((option) => option.id === "dhl-express").price, shipping.getShippingPrice("dhl-express", 0, "EUR", countryCode));
     assert.equal(options.find((option) => option.id === "fedex-priority").price, shipping.getShippingPrice("fedex-priority", 0, "EUR", countryCode));
+  }
+});
+
+test("CH, NO, and MC retain legacy shipping amounts while using EUR and the existing EUR free-shipping threshold", () => {
+  for (const countryCode of ["CH", "NO", "MC"]) {
+    const options = shipping.getDeliveryOptionsForCountry(countryCode, "GBP");
+    assert.equal(JSON.stringify(options.map((option) => option.id)), JSON.stringify(["royal-mail-tracked", "dhl-express", "fedex-priority"]));
+    assert.ok(options.every((option) => option.currency === "EUR"));
+    assert.equal(shipping.getShippingPrice("royal-mail-tracked", 0, "EUR", countryCode), 5.63);
+    assert.equal(shipping.getShippingPrice("dhl-express", 0, "EUR", countryCode), 5.63);
+    assert.equal(shipping.getShippingPrice("fedex-priority", 0, "EUR", countryCode), 16.88);
+    assert.equal(shipping.getShippingPrice("royal-mail-tracked", 180, "EUR", countryCode), 0);
+    assert.equal(shipping.getShippingPrice("dhl-express", 180, "EUR", countryCode), 0);
+    assert.equal(shipping.getShippingPrice("fedex-priority", 180, "EUR", countryCode), 16.88);
   }
 });
 

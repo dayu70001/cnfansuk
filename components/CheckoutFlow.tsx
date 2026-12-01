@@ -8,6 +8,8 @@ import { useCart } from "@/components/CartProvider";
 import CheckoutCountrySelector from "@/components/CheckoutCountrySelector";
 import { getCartItemPrice, getCartSubtotal, hasValidCartItemSize, type SubmittedCartItem } from "@/lib/cart";
 import { checkoutCountries, getCheckoutCountryName } from "@/lib/checkoutCountries";
+import { getShoppingCountry, getShoppingCountryCheckoutPrefill } from "@/lib/shoppingCountries";
+import { useShoppingPreferences } from "@/lib/shoppingPreferences";
 import { useCurrency } from "@/lib/useCurrency";
 import { currencySymbols, type CurrencyCode } from "@/lib/currency";
 import { formatMoney } from "@/lib/formatMoney";
@@ -63,7 +65,7 @@ type ShippingForm = {
   phone: string;
 };
 
-function createEmptyShippingForm(): ShippingForm {
+function createEmptyShippingForm(countryCode = ""): ShippingForm {
   return {
     firstName: "",
     lastName: "",
@@ -72,8 +74,8 @@ function createEmptyShippingForm(): ShippingForm {
     city: "",
     county: "",
     postcode: "",
-    countryCode: "GB",
-    countryName: "United Kingdom",
+    countryCode,
+    countryName: getCheckoutCountryName(countryCode),
     phone: "",
   };
 }
@@ -203,6 +205,7 @@ type CheckoutFlowProps = {
 export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumber }: CheckoutFlowProps) {
   const { items, cartRestored, removeSubmittedItems } = useCart();
   const { currency: selectedCurrency, ready: currencyReady } = useCurrency();
+  const shoppingPreferences = useShoppingPreferences();
   const router = useRouter();
   const searchParams = useSearchParams();
   const startNewCheckout = searchParams.get("startNew") === "1";
@@ -245,6 +248,16 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
   }, [startNewCheckout, step]);
 
   const checkoutCurrency = getCheckoutCurrency(shipping.countryCode, selectedCurrency);
+  const confirmedShoppingCountry = shoppingPreferences.confirmedCountry
+    ? getShoppingCountry(shoppingPreferences.countryCode)
+    : null;
+  const confirmedCheckoutCountry = getShoppingCountryCheckoutPrefill(
+    shoppingPreferences.countryCode,
+    shoppingPreferences.confirmedCountry,
+  )?.code || "";
+  const unsupportedShoppingCountryName = confirmedShoppingCountry && !confirmedCheckoutCountry && !shipping.countryCode
+    ? confirmedShoppingCountry.name
+    : "";
   const deliveryOptions = useMemo(
     () => getDeliveryOptionsForCountry(shipping.countryCode, selectedCurrency),
     [selectedCurrency, shipping.countryCode],
@@ -254,7 +267,6 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     || deliveryOptions[0];
   const eligibilityCurrency = checkoutCurrency;
   const subtotalInEligibilityCurrency = useMemo(() => getCartSubtotal(items, eligibilityCurrency), [eligibilityCurrency, items]);
-  const localSubtotalGbp = useMemo(() => getCartSubtotal(items, "GBP"), [items]);
   const localSubtotal = useMemo(() => getCartSubtotal(items, checkoutCurrency), [checkoutCurrency, items]);
   const quoteItems = useMemo(() => items.map((item) => ({
     productCode: item.productCode || item.productId,
@@ -307,8 +319,9 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     if (saved.step && steps.some((item) => item.id === saved.step)) setStep(saved.step);
     if (typeof saved.maxStep === "number") setMaxStep(Math.min(Math.max(saved.maxStep, 0), 2));
     if (saved.contact?.email !== undefined) setContact({ email: saved.contact.email });
-    const restoredShipping = { ...createEmptyShippingForm(), ...saved.shipping };
+    const restoredShipping = { ...(saved.shipping ? createEmptyShippingForm() : createEmptyShippingForm(confirmedCheckoutCountry)), ...saved.shipping };
     if (saved.shipping) setShipping((current) => ({ ...current, ...saved.shipping }));
+    else setShipping(restoredShipping);
     const restoredMethod = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, restoredShipping.countryCode)
       ? saved.shippingMethodId
       : getDefaultDeliveryOptionId(restoredShipping.countryCode);
@@ -334,7 +347,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
   }, [cartFingerprint]);
 
   useEffect(() => {
-    if (!cartRestored) return;
+    if (!cartRestored || !currencyReady) return;
     let active = true;
     Promise.resolve().then(() => {
       if (!active) return;
@@ -368,8 +381,8 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
             ? { email: saved.contact.email }
             : contact;
         const nextShipping = hasCompletedOrder
-          ? createEmptyShippingForm()
-          : saved.shipping ?? shipping;
+          ? createEmptyShippingForm(confirmedCheckoutCountry)
+          : saved.shipping ?? (shipping.countryCode ? shipping : createEmptyShippingForm(confirmedCheckoutCountry));
         const nextMethodId = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, nextShipping.countryCode)
           ? saved.shippingMethodId
           : getDefaultDeliveryOptionId(nextShipping.countryCode);
@@ -412,7 +425,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     return () => {
       active = false;
     };
-  }, [cartRestored, contact, router, shipping, startNewCheckout]);
+  }, [cartRestored, contact, confirmedCheckoutCountry, currencyReady, router, shipping, startNewCheckout]);
 
   function handleShippingChange(nextShipping: ShippingForm) {
     const previousCountryCode = shipping.countryCode.toUpperCase();
@@ -506,11 +519,11 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     if (checkoutTracked.current || items.length === 0) return;
     checkoutTracked.current = true;
     trackGoogleAnalyticsEvent("begin_checkout", {
-      currency: "GBP",
-      value: localSubtotalGbp,
-      items: items.map((item) => cartItemToGoogleAnalyticsItem(item, getCartItemPrice(item, "GBP"))),
+      currency: checkoutCurrency,
+      value: localSubtotal,
+      items: items.map((item) => cartItemToGoogleAnalyticsItem(item, getCartItemPrice(item, checkoutCurrency))),
     });
-  }, [items, localSubtotalGbp]);
+  }, [checkoutCurrency, items, localSubtotal]);
 
   function validateDetails() {
     const nextErrors: Record<string, string> = {};
@@ -553,6 +566,8 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
       source_page: "checkout",
       placement: "continue_to_delivery",
       button_label: "Continue to delivery",
+      currency: checkoutCurrency,
+      value: localSubtotal,
     });
     setQuoteState({ key: quoteKey, retry: quoteRetry, status: "loading" });
     setStep("delivery");
@@ -745,6 +760,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
               shipping={shipping}
               errors={errors}
               submitError={submitError}
+              unsupportedShoppingCountryName={unsupportedShoppingCountryName}
               onContactChange={setContact}
               onChange={handleShippingChange}
               onContinue={continueToDelivery}
@@ -757,6 +773,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
               shippingPrice={shippingPrice}
               eligibilityCurrency={eligibilityCurrency}
               currency={checkoutCurrency}
+              browsingCurrency={selectedCurrency}
               countryCode={shipping.countryCode}
               eligibilitySubtotal={activeQuote?.eligibilitySubtotal ?? subtotalInEligibilityCurrency}
               options={deliveryOptions}
@@ -879,6 +896,7 @@ function DetailsStep({
   shipping,
   errors,
   submitError,
+  unsupportedShoppingCountryName,
   onContactChange,
   onChange,
   onContinue,
@@ -887,6 +905,7 @@ function DetailsStep({
   shipping: ShippingForm;
   errors: Record<string, string>;
   submitError: string;
+  unsupportedShoppingCountryName: string;
   onContactChange: (value: ContactForm) => void;
   onChange: (value: ShippingForm) => void;
   onContinue: () => void;
@@ -950,6 +969,11 @@ function DetailsStep({
       <div className="checkout-step-intro">
         <h2>Contact &amp; delivery details</h2>
         <p className="checkout-submit-note">Enter your contact and delivery details, then choose a delivery method.</p>
+        {unsupportedShoppingCountryName ? (
+          <p className="checkout-shipping-availability" role="status">
+            {unsupportedShoppingCountryName} is not currently available in online checkout. Please contact us to confirm delivery availability in your country, or choose a supported delivery country below.
+          </p>
+        ) : null}
       </div>
       {submitError ? <p className="checkout-submit-error" role="alert">{submitError}</p> : null}
       <div className={errors.email ? "field error" : "field"}>
@@ -1047,6 +1071,7 @@ function DeliveryStep({
   shippingPrice,
   eligibilityCurrency,
   currency,
+  browsingCurrency,
   countryCode,
   eligibilitySubtotal,
   options,
@@ -1064,6 +1089,7 @@ function DeliveryStep({
   shippingPrice: number;
   eligibilityCurrency: CurrencyCode;
   currency: CurrencyCode;
+  browsingCurrency: CurrencyCode;
   countryCode: string;
   eligibilitySubtotal: number;
   options: DeliveryOption[];
@@ -1126,6 +1152,9 @@ function DeliveryStep({
       ) : null}
       <div className="checkout-delivery-policy" aria-live="polite">
         <p>All prices are shown in {currency}.</p>
+        {browsingCurrency !== currency && countryCode ? (
+          <p className="checkout-currency-note">Orders delivered to {getCheckoutCountryName(countryCode)} are charged in {currency}.</p>
+        ) : null}
         {freeStandardDeliveryAvailable ? (
           <p className="checkout-free-standard-note"><span aria-hidden="true">✓</span> Your order qualifies for free standard delivery.</p>
         ) : (

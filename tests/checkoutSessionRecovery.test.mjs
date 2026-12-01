@@ -59,9 +59,9 @@ test("restored delivery selections are validated against the address and changin
 
 test("restarting after a completed order clears old customer fields but retains incomplete checkout data", () => {
   assert.match(checkout, /const nextContact = hasCompletedOrder\s*\? \{ email: "" \}/);
-  assert.match(checkout, /const nextShipping = hasCompletedOrder\s*\? createEmptyShippingForm\(\)/);
-  assert.match(checkout, /function createEmptyShippingForm\(\): ShippingForm/);
+  assert.match(checkout, /const nextShipping = hasCompletedOrder\s*\? createEmptyShippingForm\(confirmedCheckoutCountry\)/);
+  assert.match(checkout, /function createEmptyShippingForm\(countryCode = ""\): ShippingForm/);
   assert.match(checkout, /: saved\.contact\?\.email !== undefined\s*\? \{ email: saved\.contact\.email \}\s*: contact/);
-  assert.match(checkout, /: saved\.shipping \?\? shipping/);
+  assert.match(checkout, /: saved\.shipping \?\? \(shipping\.countryCode \? shipping : createEmptyShippingForm\(confirmedCheckoutCountry\)\)/);
   assert.doesNotMatch(checkout, /removeItem\(getOrderAccessTokenStorageKey/);
 });

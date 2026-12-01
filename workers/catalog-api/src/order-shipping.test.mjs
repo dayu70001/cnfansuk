@@ -349,6 +349,29 @@ test("shipping V2 quotes fixed destination-currency prices for the country matri
   assert.equal(testEnv.writeCount, 0, "V2 quotes remain read-only");
 });
 
+test("shipping V2 keeps CH, NO, and MC on EUR checkout compatibility without changing legacy delivery rates", async () => {
+  const product = makeProduct("EUR-COMPAT-ROUTES", { gbp: 20, eur: 22, usd: 24 });
+  const testEnv = createTestEnv([product]);
+  const items = [{ productCode: product.product_code, size: "M", quantity: 1 }];
+
+  for (const countryCode of ["CH", "NO", "MC"]) {
+    const quote = await quoteV2For(testEnv, items, "royal-mail-tracked", "EUR", countryCode);
+    assert.equal(quote.currency, "EUR", `${countryCode} destination currency is authoritative`);
+    assert.equal(quote.shippingFee, 5.63, `${countryCode} keeps the existing converted standard rate`);
+    assert.equal(quote.countryCode, countryCode);
+
+    const wrongCurrency = await post("/orders/quote", testEnv.env, {
+      shippingPlanVersion: 2,
+      items,
+      shippingMethodId: "royal-mail-tracked",
+      eligibilityCurrency: "GBP",
+      countryCode,
+    });
+    assert.equal(wrongCurrency.status, 400, `${countryCode} rejects browsing-currency checkout pricing`);
+  }
+  assert.equal(testEnv.writeCount, 0, "currency compatibility quotes remain read-only");
+});
+
 test("shipping V2 rejects invalid country-plan and currency combinations before reading products", async () => {
   const testEnv = createTestEnv([makeProduct("V2-INVALID")]);
   for (const body of [
@@ -620,8 +643,8 @@ test("listed non-euro European destinations use fixed EUR while unlisted routes 
   assert.equal(us.currency, "USD");
   assert.equal(us.shippingFee, 6.43, "US keeps the existing GBP-based £5 rate converted using the existing USD fallback");
   assert.equal(us.lastMileCarrier, "USPS");
-  assert.equal(switzerland.currency, "GBP");
-  assert.equal(switzerland.shippingFee, 5, "unmapped countries keep the existing GBP rate");
+  assert.equal(switzerland.currency, "EUR");
+  assert.equal(switzerland.shippingFee, 5.63, "Switzerland uses the existing converted legacy rate under the new EUR country rule");
   assert.equal(switzerland.lastMileCarrier, null);
 });
 

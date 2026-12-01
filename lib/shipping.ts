@@ -58,6 +58,7 @@ export const lastMileCarrierByCountry: Readonly<Record<string, CourierProviderId
 const EURO_FIXED_RATE_COUNTRIES = new Set(
   Object.keys(lastMileCarrierByCountry).filter((countryCode) => countryCode !== "GB" && countryCode !== "US"),
 );
+const EURO_CURRENCY_COUNTRIES = new Set([...Object.keys(lastMileCarrierByCountry).filter((countryCode) => countryCode !== "GB" && countryCode !== "US"), "CH", "NO", "MC"]);
 
 const courierProviderLabels = Object.fromEntries(courierProviders.map(({ id, label }) => [id, label])) as Record<CourierProviderId, string>;
 
@@ -93,7 +94,7 @@ export function getCheckoutCurrency(countryCode: string, fallbackCurrency: Curre
   const code = countryCode.trim().toUpperCase();
   if (code === "GB") return "GBP";
   if (code === "US") return "USD";
-  if (EURO_FIXED_RATE_COUNTRIES.has(code)) return "EUR";
+  if (EURO_CURRENCY_COUNTRIES.has(code)) return "EUR";
   return fallbackCurrency;
 }
 

@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { getCartCount } from "@/lib/cart";
-import { currencies, currencySymbols } from "@/lib/currency";
+import { currencySymbols } from "@/lib/currency";
+import { getCountryFlagEmoji, getShoppingCountry } from "@/lib/shoppingCountries";
+import { requestShoppingPreferencesModal, useShoppingPreferences } from "@/lib/shoppingPreferences";
+import { useClientMounted } from "@/lib/useClientMounted";
 import { useCurrency } from "@/lib/useCurrency";
 import { useCart } from "./CartProvider";
 
@@ -30,19 +33,18 @@ export function Header() {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useClientMounted();
   const menuToggleRef = useRef<HTMLButtonElement>(null);
   const menuCloseRef = useRef<HTMLButtonElement>(null);
   const mobileMenuRef = useRef<HTMLElement>(null);
   const desktopBrandRef = useRef<HTMLAnchorElement>(null);
   const previousPathnameRef = useRef(pathname);
-  const { currency, setCurrency } = useCurrency();
-  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const { currency } = useCurrency();
+  const preferences = useShoppingPreferences();
+  const confirmedShoppingCountry = preferences.confirmedCountry ? getShoppingCountry(preferences.countryCode) : null;
   const count = getCartCount(items);
   const isCurrentNavigationItem = (href: string) =>
     pathname === href || (href.startsWith("/category/") && Boolean(pathname?.startsWith(`${href}/`)));
-
-  useEffect(() => setMounted(true), []);
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
@@ -131,6 +133,35 @@ export function Header() {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [closeMenu, menuOpen]);
+
+  useEffect(() => {
+    const closeForPreferences = () => {
+      if (menuOpen) closeMenu();
+    };
+    window.addEventListener("cnfans-close-mobile-navigation", closeForPreferences);
+    return () => window.removeEventListener("cnfans-close-mobile-navigation", closeForPreferences);
+  }, [closeMenu, menuOpen]);
+
+  const preferenceControl = (
+    <button
+      className="currency-toggle country-currency-toggle"
+      type="button"
+      aria-label={`Country and currency: ${confirmedShoppingCountry?.name || "country not selected"}, ${currency}. Change preferences`}
+      onClick={requestShoppingPreferencesModal}
+    >
+      {confirmedShoppingCountry ? (
+        <span aria-hidden="true">{getCountryFlagEmoji(confirmedShoppingCountry.code)}</span>
+      ) : (
+        <svg className="country-currency-globe" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M2.8 10h14.4M10 2.5c2 2 3 4.5 3 7.5s-1 5.5-3 7.5c-2-2-3-4.5-3-7.5s1-5.5 3-7.5Z" />
+        </svg>
+      )}
+      <span className="country-currency-desktop-code">{currency}</span>
+      <span className="country-currency-mobile-symbol">{currencySymbols[currency]}</span>
+      <span aria-hidden="true">▾</span>
+    </button>
+  );
 
   const mobileNavigation = (
     <>
@@ -232,29 +263,7 @@ export function Header() {
           ))}
         </nav>
         <div className="nav-right">
-          <div className="currency">
-            <button className="currency-toggle" type="button" onClick={() => setCurrencyOpen((value) => !value)}>
-              {currencySymbols[currency]} <span>▾</span>
-            </button>
-            {currencyOpen ? (
-              <div className="currency-menu">
-                {currencies
-                  .filter((value) => value !== currency)
-                  .map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => {
-                        setCurrency(value);
-                        setCurrencyOpen(false);
-                      }}
-                    >
-                      {currencySymbols[value]}
-                    </button>
-                  ))}
-              </div>
-            ) : null}
-          </div>
+          {preferenceControl}
           <button className="icon-btn" type="button" onClick={toggleCart} aria-label="Cart" aria-expanded={isOpen}>
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M6 7h12l-1 13H7L6 7Z" />

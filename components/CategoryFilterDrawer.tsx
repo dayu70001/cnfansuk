@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
+import { formatMoney } from "@/lib/formatMoney";
+import { useClientMounted } from "@/lib/useClientMounted";
+import { useCurrency } from "@/lib/useCurrency";
 
 export type CategoryFilterDrawerId = "category" | "brand" | "price";
 
@@ -49,17 +52,26 @@ function getInitialSelections(groups: CategoryFilterDrawerGroup[]) {
 
 export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: CategoryFilterDrawerGroup[]; clearAllHref?: string }) {
   const router = useRouter();
+  const { currency } = useCurrency();
   const [activeId, setActiveId] = useState<CategoryFilterDrawerId | null>(null);
   const [categoryLevel, setCategoryLevel] = useState<string | null>(null);
   const [brandSearch, setBrandSearch] = useState("");
   const [draftSelections, setDraftSelections] = useState<Record<CategoryFilterDrawerId, CategoryFilterDrawerOption[]>>(() => getInitialSelections(groups));
-  const [mounted, setMounted] = useState(false);
+  const mounted = useClientMounted();
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const activeGroup = groups.find((group) => group.id === activeId) || null;
   const activeDraft = activeId ? draftSelections[activeId] || [] : [];
 
-  useEffect(() => setMounted(true), []);
+  function displayGroupLabel(group: CategoryFilterDrawerGroup): string {
+    if (group.id !== "price" || currency === "GBP") return group.label;
+    return localiseGbpAmounts(group.label, currency);
+  }
+
+  function displayOptionLabel(option: CategoryFilterDrawerOption): string {
+    if (activeId !== "price" || currency === "GBP") return option.label;
+    return localiseGbpAmounts(option.label, currency);
+  }
 
   const closeDrawer = useCallback((resetDraft = true) => {
     const previousId = activeId;
@@ -196,7 +208,7 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
             aria-haspopup="dialog"
             onClick={() => openDrawer(group.id)}
           >
-            <span>{group.label}</span>
+            <span>{displayGroupLabel(group)}</span>
           </button>
           {group.clearHref ? (
             <button
@@ -273,7 +285,7 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
                   aria-haspopup={hasChildren ? "true" : undefined}
                   onClick={() => selectOption(option)}
                 >
-                  <span>{option.label}</span>
+                  <span>{displayOptionLabel(option)}</span>
                   {hasChildren ? <span className="desktop-filter-drawer-chevron" aria-hidden="true">›</span> : <span className="desktop-filter-drawer-indicator" aria-hidden="true" />}
                 </button>
               </div>
@@ -303,7 +315,7 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
               aria-expanded={activeId === group.id}
               onClick={() => openDrawer(group.id)}
             >
-              {group.label}
+              {displayGroupLabel(group)}
             </button>
             {group.clearHref ? (
               <button
@@ -343,4 +355,9 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
       {mounted ? createPortal(drawer, document.body) : null}
     </>
   );
+}
+
+function localiseGbpAmounts(label: string, currency: "EUR" | "USD"): string {
+  const factor = currency === "EUR" ? 9 / 8 : 9 / 7;
+  return label.replace(/£(\d+(?:\.\d+)?)/g, (_match, amount: string) => formatMoney(Number(amount) * factor, currency));
 }

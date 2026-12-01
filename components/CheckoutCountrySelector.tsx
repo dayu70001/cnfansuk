@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   checkoutCountries,
-  getCheckoutCountryName,
   normaliseCountrySearch,
   popularCheckoutCountryCodes,
   searchCheckoutCountries,
@@ -29,7 +28,7 @@ export default function CheckoutCountrySelector({
   const searchRef = useRef<HTMLInputElement>(null);
   const listboxRef = useRef<HTMLDivElement>(null);
   const keyboardScrollPendingRef = useRef(false);
-  const selectedCountry = checkoutCountries.find((country) => country.code === value) || checkoutCountries[0];
+  const selectedCountry = checkoutCountries.find((country) => country.code === value) || null;
   const searching = normaliseCountrySearch(query).length > 0;
   const searchResults = useMemo(() => searchCheckoutCountries(query), [query]);
   const popularCountries = useMemo(() => popularCheckoutCountryCodes
@@ -163,14 +162,14 @@ export default function CheckoutCountrySelector({
         ref={triggerRef}
         className="checkout-country-trigger"
         type="button"
-        aria-label={`Country: ${getCheckoutCountryName(selectedCountry.code)}`}
+        aria-label={`Country: ${selectedCountry?.name || "Choose a country"}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={() => open ? closePanel() : openPanel()}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span>{selectedCountry.name}</span>
+        <span>{selectedCountry?.name || "Choose a country"}</span>
         <span className={`checkout-country-chevron${open ? " is-open" : ""}`} aria-hidden="true" />
       </button>
       {open ? (
