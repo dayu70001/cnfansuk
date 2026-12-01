@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
 import CheckoutCountrySelector from "@/components/CheckoutCountrySelector";
+import UkPostcodeLookup from "@/components/UkPostcodeLookup";
 import { getCartItemPrice, getCartSubtotal, hasValidCartItemSize, type SubmittedCartItem } from "@/lib/cart";
 import { checkoutCountries, getCheckoutCountryName } from "@/lib/checkoutCountries";
 import { getShoppingCountry, getShoppingCountryCheckoutPrefill } from "@/lib/shoppingCountries";
@@ -37,6 +38,7 @@ import {
 import type { RawOrderStatus } from "@/lib/orderStatus";
 import type { CartItem, CustomerDetails } from "@/lib/types";
 import { getOrderAccessTokenStorageKey } from "@/lib/orderAccessTokenKey";
+import type { UkAddressResult } from "@/lib/ukPostcodeLookup.mjs";
 import { buildPersonalWhatsAppLink } from "@/lib/personalWhatsAppLink";
 import {
   ORDER_ADDRESS_FIELD_LABELS,
@@ -547,6 +549,16 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         nextErrors[field] = "This field is required.";
       }
     });
+    const maxLengths: Partial<Record<keyof ShippingForm, number>> = {
+      addressLine1: 200,
+      addressLine2: 200,
+      city: 100,
+      county: 100,
+      postcode: 30,
+    };
+    for (const [field, maxLength] of Object.entries(maxLengths) as Array<[keyof ShippingForm, number]>) {
+      if (shipping[field].length > maxLength) nextErrors[field] = `Use ${maxLength} characters or fewer.`;
+    }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }
@@ -754,7 +766,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
 
       <div className="checkout-layout">
         <div className="checkout-panel">
-          {step === "details" ? (
+          <div hidden={step !== "details"}>
             <DetailsStep
               contact={contact}
               shipping={shipping}
@@ -765,7 +777,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
               onChange={handleShippingChange}
               onContinue={continueToDelivery}
             />
-          ) : null}
+          </div>
 
           {step === "delivery" ? (
             <DeliveryStep
@@ -958,6 +970,22 @@ function DetailsStep({
     });
   }
 
+  function selectUkAddress(address: UkAddressResult) {
+    onChange({
+      ...shipping,
+      addressLine1: address.line1,
+      addressLine2: address.line2,
+      city: address.city,
+      county: address.county,
+      postcode: address.postcode,
+      countryCode: "GB",
+      countryName: countryNameForCode("GB") || "United Kingdom",
+    });
+    setAddressQuery("");
+    setAutofillUnavailable(false);
+    requestAnimationFrame(() => document.getElementById("checkout-address-line-1")?.focus({ preventScroll: true }));
+  }
+
   return (
     <form
       className="checkout-step-panel checkout-details-step-panel"
@@ -994,39 +1022,58 @@ function DetailsStep({
         <CheckoutInput label="First name" required autoComplete="given-name" value={shipping.firstName} error={errors.firstName} onChange={(value) => update("firstName", value)} />
         <CheckoutInput label="Last name" required autoComplete="family-name" value={shipping.lastName} error={errors.lastName} onChange={(value) => update("lastName", value)} />
       </div>
-      <div className="checkout-address-autofill">
-        <div className="field">
-          <label htmlFor="checkout-address-search">Find your address</label>
-          {MAPBOX_ACCESS_TOKEN ? (
-            <AddressAutofill
-              accessToken={MAPBOX_ACCESS_TOKEN}
-              options={{ language: "en", limit: 5, country: shipping.countryCode.toLowerCase() }}
-              onRetrieve={handleAddressRetrieve}
-              onSuggestError={() => setAutofillUnavailable(true)}
-            >
-              <input
-                id="checkout-address-search"
-                autoComplete="address-line1"
-                placeholder="Search address"
-                value={addressQuery}
-                onChange={(event) => {
-                  setAddressQuery(event.target.value);
-                  setAutofillUnavailable(false);
-                }}
-              />
-            </AddressAutofill>
-          ) : (
-            <span id="checkout-address-search-hint" className="checkout-address-unavailable" role="status">
-              Address lookup is not configured in this local preview. Enter your address manually below.
-            </span>
-          )}
-          {MAPBOX_ACCESS_TOKEN && autofillUnavailable ? (
-            <span id="checkout-address-search-hint" className="checkout-address-unavailable" role="status">
-              Address suggestions are unavailable. Enter the address manually below.
-            </span>
-          ) : null}
-        </div>
+      <div className={errors.countryCode ? "field error" : "field"}>
+        <label htmlFor="checkout-country">Country</label>
+        <CheckoutCountrySelector
+          value={shipping.countryCode}
+          invalid={Boolean(errors.countryCode)}
+          onChange={updateCountry}
+        />
+        {errors.countryCode ? <span className="err-msg">{errors.countryCode}</span> : null}
       </div>
+      {shipping.countryCode.toUpperCase() === "GB" ? (
+        <UkPostcodeLookup
+          postcode={shipping.postcode}
+          error={errors.postcode}
+          onPostcodeChange={(value) => update("postcode", value)}
+          onAddressSelect={selectUkAddress}
+          onManualEntry={() => document.getElementById("checkout-address-line-1")?.focus({ preventScroll: true })}
+        />
+      ) : (
+        <div className="checkout-address-autofill">
+          <div className="field">
+            <label htmlFor="checkout-address-search">Find your address</label>
+            {MAPBOX_ACCESS_TOKEN ? (
+              <AddressAutofill
+                accessToken={MAPBOX_ACCESS_TOKEN}
+                options={{ language: "en", limit: 5, country: shipping.countryCode.toLowerCase() }}
+                onRetrieve={handleAddressRetrieve}
+                onSuggestError={() => setAutofillUnavailable(true)}
+              >
+                <input
+                  id="checkout-address-search"
+                  autoComplete="address-line1"
+                  placeholder="Search address"
+                  value={addressQuery}
+                  onChange={(event) => {
+                    setAddressQuery(event.target.value);
+                    setAutofillUnavailable(false);
+                  }}
+                />
+              </AddressAutofill>
+            ) : (
+              <span id="checkout-address-search-hint" className="checkout-address-unavailable" role="status">
+                Address lookup is not configured in this local preview. Enter your address manually below.
+              </span>
+            )}
+            {MAPBOX_ACCESS_TOKEN && autofillUnavailable ? (
+              <span id="checkout-address-search-hint" className="checkout-address-unavailable" role="status">
+                Address suggestions are unavailable. Enter the address manually below.
+              </span>
+            ) : null}
+          </div>
+        </div>
+      )}
       <CheckoutInput
         label="Address line 1"
         required
@@ -1039,24 +1086,16 @@ function DetailsStep({
         label="Address line 2 (optional)"
         autoComplete="address-line2"
         value={shipping.addressLine2}
+        error={errors.addressLine2}
         onChange={(value) => update("addressLine2", value)}
       />
       <div className="field-row">
-        <CheckoutInput label="City" required autoComplete="address-level2" value={shipping.city} error={errors.city} onChange={(value) => update("city", value)} />
-        <CheckoutInput label="County / State" autoComplete="address-level1" value={shipping.county} onChange={(value) => update("county", value)} />
+        <CheckoutInput label={shipping.countryCode.toUpperCase() === "GB" ? "Town / City" : "City"} required autoComplete="address-level2" value={shipping.city} error={errors.city} onChange={(value) => update("city", value)} />
+        <CheckoutInput label={shipping.countryCode.toUpperCase() === "GB" ? "County (optional)" : "County / State"} autoComplete="address-level1" value={shipping.county} error={errors.county} onChange={(value) => update("county", value)} />
       </div>
-      <div className="field-row">
+      {shipping.countryCode.toUpperCase() === "GB" ? null : (
         <CheckoutInput label="Postcode" required autoComplete="postal-code" value={shipping.postcode} error={errors.postcode} onChange={(value) => update("postcode", value)} />
-        <div className={errors.countryCode ? "field error" : "field"}>
-          <label htmlFor="checkout-country">Country</label>
-          <CheckoutCountrySelector
-            value={shipping.countryCode}
-            invalid={Boolean(errors.countryCode)}
-            onChange={updateCountry}
-          />
-          {errors.countryCode ? <span className="err-msg">{errors.countryCode}</span> : null}
-        </div>
-      </div>
+      )}
       <CheckoutInput label="Phone" required type="tel" autoComplete="tel" inputMode="tel" value={shipping.phone} error={errors.phone} onChange={(value) => update("phone", value)} />
       <div className="checkout-actions end">
         <button className="btn btn-solid" type="submit">

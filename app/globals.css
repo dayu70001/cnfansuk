@@ -3380,6 +3380,165 @@ main:has(> .checkout-flow) {
   line-height: 1.5;
 }
 
+.uk-postcode-lookup,
+.uk-postcode-lookup .field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uk-postcode-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uk-postcode-search-row input {
+  min-width: 0;
+  width: 100%;
+}
+
+.uk-postcode-find-button {
+  min-height: 49px;
+  padding: 0 15px;
+  white-space: nowrap;
+}
+
+.uk-postcode-help,
+.uk-postcode-empty,
+.uk-postcode-loading-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.uk-postcode-result-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uk-postcode-result-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: #55514b;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.uk-postcode-results {
+  display: grid;
+  max-height: 288px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #dedad4;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.uk-postcode-result {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid #eeeae4;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.uk-postcode-result:last-child {
+  border-bottom: 0;
+}
+
+.uk-postcode-result:hover:not(:disabled),
+.uk-postcode-result:focus-visible:not(:disabled) {
+  background: #f7f5f1;
+}
+
+.uk-postcode-result.is-selected {
+  background: #f2f0eb;
+  color: #252422;
+}
+
+.uk-postcode-result:disabled {
+  color: #77736d;
+  cursor: not-allowed;
+}
+
+.uk-postcode-result small {
+  color: #77736d;
+  font-size: 12px;
+}
+
+.uk-postcode-load-more {
+  justify-self: start;
+}
+
+.uk-postcode-selected-address {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid #dedad4;
+  border-radius: 4px;
+  color: #393630;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.uk-postcode-selected-address button {
+  justify-self: start;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #4b4842;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.uk-postcode-manual-link {
+  justify-self: start;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #4b4842;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@media (max-width: 420px) {
+  .uk-postcode-find-button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+
+  .uk-postcode-result-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+}
+
 .field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
