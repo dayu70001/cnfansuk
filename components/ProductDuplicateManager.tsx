@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeProductTitle } from "@/lib/productDuplicates";
+import { catalogCategories, catalogSubcategories, catalogTaxonomyVersion } from "@/lib/catalogTaxonomy";
 
 type ProductImage = { image_url?: string | null; imageUrl?: string | null; alt?: string | null };
 type ProductOption = { option_name?: string | null; option_value?: string | null };
@@ -95,6 +96,11 @@ export function ProductDuplicateManager() {
   const [lightbox, setLightbox] = useState<{ product: AdminProduct; index: number } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminProduct | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [categoryTarget, setCategoryTarget] = useState<AdminProduct | null>(null);
+  const [categoryValue, setCategoryValue] = useState("");
+  const [subcategoryValue, setSubcategoryValue] = useState("");
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryError, setCategoryError] = useState("");
   const [restoringId, setRestoringId] = useState<number | null>(null);
   const [comparisonNotes, setComparisonNotes] = useState<Set<number>>(() => new Set());
   const lightboxCloseRef = useRef<HTMLButtonElement>(null);
@@ -267,6 +273,69 @@ export function ProductDuplicateManager() {
     return true;
   }
 
+  async function saveCategory() {
+    if (!categoryTarget || !categoryValue || !subcategoryValue) {
+      setCategoryError("请选择合法的一级和二级分类。");
+      return;
+    }
+    const nextCategory = catalogCategories.find((item) => item.value === categoryValue)?.value;
+    const nextSubcategory = catalogSubcategories[categoryValue]?.find((item) => item.value === subcategoryValue)?.value;
+    if (!nextCategory || !nextSubcategory) {
+      setCategoryError("所选二级分类与一级分类不匹配。");
+      return;
+    }
+    if (nextCategory === categoryTarget.category && nextSubcategory === (categoryTarget.subcategory || "")) {
+      setCategoryError("分类没有变化，无需保存。");
+      return;
+    }
+
+    setCategorySaving(true);
+    setCategoryError("");
+    try {
+      const response = await fetch(`/api/admin/products/by-id/${categoryTarget.id}/category`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productCode: categoryTarget.product_code,
+          expectedTitle: categoryTarget.title,
+          expectedSlug: categoryTarget.slug,
+          expectedUpdatedAt: categoryTarget.updated_at,
+          expectedCategory: categoryTarget.category,
+          expectedSubcategory: categoryTarget.subcategory ?? null,
+          category: nextCategory,
+          subcategory: nextSubcategory,
+          taxonomyVersion: catalogTaxonomyVersion,
+        }),
+      });
+      const result = await readJson<{ product?: Partial<AdminProduct> & { productCode?: string }; error?: string }>(response);
+      const updated = result.product;
+      if (!response.ok || !updated || String(updated.id) !== String(categoryTarget.id)
+        || String(updated.product_code ?? updated.productCode) !== categoryTarget.product_code
+        || updated.title !== categoryTarget.title || updated.slug !== categoryTarget.slug
+        || updated.category !== nextCategory || updated.subcategory !== nextSubcategory) {
+        throw new Error(result.error || "分类保存结果与当前商品不匹配，请刷新后核对。");
+      }
+      const apply = (items: AdminProduct[]) => items.map((item) => item.id === categoryTarget.id
+        ? { ...item, category: nextCategory, subcategory: nextSubcategory, updated_at: updated.updated_at || item.updated_at }
+        : item);
+      setSearchProducts(apply);
+      setExpandedProducts(apply);
+      setCategoryTarget(null);
+      showNotice(`商品 ${categoryTarget.id} 的分类已更新并由后台回读确认。`);
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : "分类保存失败，请重试。");
+    } finally {
+      setCategorySaving(false);
+    }
+  }
+
+  function openCategoryEditor(product: AdminProduct) {
+    setCategoryTarget(product);
+    setCategoryValue("");
+    setSubcategoryValue("");
+    setCategoryError("");
+  }
+
   async function confirmUnpublish() {
     if (!deleteTarget || deleting) return;
     setDeleting(true);
@@ -373,7 +442,7 @@ export function ProductDuplicateManager() {
           {loadingSearch ? <p>正在读取商品…</p> : null}
           {!loadingSearch && searchProducts.length === 0 ? <p>{query ? "没有找到匹配商品。" : "当前没有在售商品。"}</p> : null}
           <div className="admin-duplicate-grid">
-            {searchProducts.map((product) => <DuplicateProductCard key={product.id} product={product} onSaveTitle={saveTitle} onDelete={setDeleteTarget} onRestore={restoreProduct} restoring={restoringId === product.id} onOpenImage={(item) => setLightbox({ product: item, index: 0 })} />)}
+            {searchProducts.map((product) => <DuplicateProductCard key={product.id} product={product} onSaveTitle={saveTitle} onEditCategory={openCategoryEditor} onDelete={setDeleteTarget} onRestore={restoreProduct} restoring={restoringId === product.id} onOpenImage={(item) => setLightbox({ product: item, index: 0 })} />)}
           </div>
           <Pagination page={searchPage} totalPages={searchPages} onChange={setSearchPage} />
         </section>
@@ -421,7 +490,7 @@ export function ProductDuplicateManager() {
                     <div className="admin-duplicate-section-heading"><span>组内商品</span><span>{expandedTotal || group.count} 件</span></div>
                     {loadingExpanded ? <p>正在加载本页商品图片及规格…</p> : null}
                     <div className="admin-duplicate-grid">
-                      {expandedProducts.map((product) => <DuplicateProductCard key={product.id} product={product} comparisonNote={comparisonNotes.has(product.id) ? "标题已修改" : ""} onSaveTitle={saveTitle} onDelete={setDeleteTarget} onRestore={restoreProduct} restoring={restoringId === product.id} onOpenImage={(item) => setLightbox({ product: item, index: 0 })} />)}
+                      {expandedProducts.map((product) => <DuplicateProductCard key={product.id} product={product} comparisonNote={comparisonNotes.has(product.id) ? "标题已修改" : ""} onSaveTitle={saveTitle} onEditCategory={openCategoryEditor} onDelete={setDeleteTarget} onRestore={restoreProduct} restoring={restoringId === product.id} onOpenImage={(item) => setLightbox({ product: item, index: 0 })} />)}
                     </div>
                     <Pagination page={expandedPage} totalPages={expandedPages} onChange={setExpandedPage} />
                   </div>
@@ -446,6 +515,23 @@ export function ProductDuplicateManager() {
               <button type="button" onClick={() => setDeleteTarget(null)} disabled={deleting}>取消</button>
               <button className="is-danger" type="button" onClick={() => void confirmUnpublish()} disabled={deleting}>{deleting ? "正在删除…" : "确认删除"}</button>
             </div>
+          </section>
+        </div>
+      ) : null}
+
+      {categoryTarget ? (
+        <div className="admin-category-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !categorySaving) setCategoryTarget(null); }}>
+          <section className="admin-category-modal" role="dialog" aria-modal="true" aria-labelledby="admin-duplicate-category-title">
+            <h2 id="admin-duplicate-category-title">修改商品分类</h2>
+            <div className="admin-category-product">
+              {imageUrl(categoryTarget.images?.[0]) ? <ManagedProductImage src={imageUrl(categoryTarget.images?.[0])} alt={categoryTarget.title} /> : <span className="admin-duplicate-image-fallback">暂无图片</span>}
+              <div><strong>{categoryTarget.title}</strong><small>ID {categoryTarget.id} · SKU {categoryTarget.product_code}</small><span>当前分类：{categoryTarget.category} / {categoryTarget.subcategory || "未分配"}</span></div>
+            </div>
+            <label><span>新一级分类</span><select value={categoryValue} onChange={(event) => { setCategoryValue(event.target.value); setSubcategoryValue(""); }}><option value="">选择一级分类</option>{catalogCategories.map((category) => <option value={category.value} key={category.value}>{category.label} · {category.labelZh}</option>)}</select></label>
+            <label><span>新二级分类</span><select value={subcategoryValue} onChange={(event) => setSubcategoryValue(event.target.value)} disabled={!categoryValue}><option value="">选择二级分类</option>{(catalogSubcategories[categoryValue] || []).map((item) => <option value={item.value} key={item.value}>{item.label} · {item.labelZh}</option>)}</select></label>
+            <p className="admin-category-preview">新分类：{categoryValue || "—"} / {subcategoryValue || "—"}</p>
+            {categoryError ? <p className="admin-category-error" role="alert">{categoryError}</p> : null}
+            <div className="admin-category-actions"><button className="btn" type="button" disabled={categorySaving} onClick={() => setCategoryTarget(null)}>取消</button><button className="btn btn-solid" type="button" disabled={categorySaving || !categoryValue || !subcategoryValue} onClick={() => void saveCategory()}>{categorySaving ? "正在保存…" : "确认修改分类"}</button></div>
           </section>
         </div>
       ) : null}
@@ -497,6 +583,7 @@ function DuplicateProductCard({
   product,
   comparisonNote = "",
   onSaveTitle,
+  onEditCategory,
   onDelete,
   onRestore,
   restoring = false,
@@ -505,6 +592,7 @@ function DuplicateProductCard({
   product: AdminProduct;
   comparisonNote?: string;
   onSaveTitle: (product: AdminProduct, title: string) => Promise<boolean>;
+  onEditCategory: (product: AdminProduct) => void;
   onDelete: (product: AdminProduct) => void;
   onRestore: (product: AdminProduct) => Promise<void>;
   restoring?: boolean;
@@ -560,6 +648,7 @@ function DuplicateProductCard({
         </form>
       ) : (
         <div className="admin-duplicate-product-actions">
+          <button type="button" onClick={() => onEditCategory(product)}>修改分类</button>
           <button type="button" onClick={() => { setDraft(product.title); setEditing(true); }}>修改标题</button>
           <button type="button" className="is-danger" onClick={() => onDelete(product)} disabled={product.status !== "active"}>删除商品</button>
         </div>

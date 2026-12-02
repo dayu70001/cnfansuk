@@ -42,3 +42,21 @@ test("admin product gallery gives a readable fallback when an image fails to loa
   assert.match(component, /failed \? "图片加载失败" : "暂无图片"/);
   assert.match(css, /\.admin-duplicate-image-fallback\s*\{/);
 });
+
+test("primary admin product cards expose the frozen taxonomy editor beside existing actions", () => {
+  const component = fs.readFileSync(path.join(root, "components/ProductDuplicateManager.tsx"), "utf8");
+  const page = fs.readFileSync(path.join(root, "app/admin/products/page.tsx"), "utf8");
+  const css = fs.readFileSync(path.join(root, "app/globals.css"), "utf8");
+
+  assert.match(page, /<ProductDuplicateManager\s*\/>/);
+  assert.match(page, /<details className="admin-duplicate-legacy">[\s\S]*?<ProductAdminPanel\s*\/>[\s\S]*?<\/details>/);
+  assert.match(component, /catalogCategories, catalogSubcategories, catalogTaxonomyVersion/);
+  assert.match(component, /onEditCategory=\{openCategoryEditor\}/);
+  assert.match(component, /onClick=\{\(\) => onEditCategory\(product\)\}>修改分类<\/button>/);
+  assert.match(component, /\/api\/admin\/products\/by-id\/\$\{categoryTarget\.id\}\/category/);
+  assert.match(component, /expectedUpdatedAt: categoryTarget\.updated_at/);
+  assert.match(component, /<section className="admin-category-modal" role="dialog" aria-modal="true"/);
+  assert.match(component, /ID \{categoryTarget\.id\} · SKU \{categoryTarget\.product_code\}/);
+  assert.match(component, /确认修改分类/);
+  assert.match(css, /\.admin-duplicate-product-actions,[\s\S]*?grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+});
