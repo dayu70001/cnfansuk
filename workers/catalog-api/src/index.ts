@@ -1,4 +1,4 @@
-import { catalogCategories, catalogSubcategories, catalogTaxonomyStatus, catalogTaxonomyVersion, canUpdateCatalogClassification, isCatalogTaxonomyFrozen, isValidCatalogClassification } from "../../../lib/catalogTaxonomy";
+import { catalogCategories, catalogSubcategories, catalogTaxonomyStatus, catalogTaxonomyVersion, canUpdateCatalogClassification, isCatalogTaxonomyFrozen, isKnownCatalogClassification, isValidCatalogClassification } from "../../../lib/catalogTaxonomy";
 import { buildDuplicateTitleGroups, countExactTitleGroups, normalizeProductTitle } from "../../../lib/productDuplicates";
 import { getOrderPaymentStage, type RawOrderStatus } from "../../../lib/orderStatus";
 import {
@@ -444,7 +444,7 @@ function catalogFiltersFromStats(rows: CatalogStatRow[]) {
 
   for (const row of rows) {
     if (row.category) categories.set(row.category, (categories.get(row.category) || 0) + row.count);
-    if (row.subcategory && row.count > 0 && isValidCatalogClassification(row.category, row.subcategory)) {
+    if (row.subcategory && row.count > 0 && isKnownCatalogClassification(row.category, row.subcategory)) {
       const key = `${row.category}\u0000${row.subcategory}`;
       const current = subcategories.get(key);
       subcategories.set(key, {
@@ -846,6 +846,8 @@ async function filtersCacheKey(request: Request, env: WorkerEnv) {
   // A category/subcategory write updates the indexed catalog version, so the
   // next request automatically bypasses the prior filters response globally.
   url.searchParams.set("__catalog_version", await catalogDataVersion(env, "/filters"));
+  // Bump independently when the shape of the public filter counts changes.
+  url.searchParams.set("__filters_schema", "2");
   return new Request(url.toString(), { method: "GET" });
 }
 
