@@ -1,0 +1,107 @@
+{
+  "name": "CNFANS Product Taxonomy",
+  "version": "2.0.0",
+  "status": "frozen",
+  "frozen": true,
+  "language": ["en-GB", "zh-CN"],
+  "categories": [
+    {
+      "id": "outerwear",
+      "parentId": null,
+      "name": "Outerwear",
+      "nameZh": "外套",
+      "slug": "outerwear",
+      "order": 1,
+      "definition": "Garments designed to be worn as an outer layer.",
+      "positiveRules": ["The product itself is an outer garment."],
+      "exclusionRules": ["A hood alone does not make a garment outerwear or a hoodie."],
+      "enabled": true,
+      "subcategories": [
+        {"id":"outerwear.jackets","parentId":"outerwear","name":"Jackets","nameZh":"夹克","slug":"jackets","order":1,"definition":"General jackets that cannot be reliably assigned to a more specific outerwear type.","positiveRules":["Clear jacket construction."],"exclusionRules":["Use a more specific puffer, coat, gilet, bomber, windbreaker or overshirt class when supported."],"enabled":true},
+        {"id":"outerwear.puffers","parentId":"outerwear","name":"Puffer Jackets","nameZh":"蓬松填充外套","slug":"puffers","order":2,"definition":"Outerwear with clearly visible padded, puffed or quilted construction.","positiveRules":["The image or product facts show a padded or puffed outer jacket."],"exclusionRules":["Do not infer down or any fill material unless stated.","Sleeveless padded outerwear belongs to Gilets."],"enabled":true},
+        {"id":"outerwear.coats","parentId":"outerwear","name":"Coats","nameZh":"大衣","slug":"coats","order":3,"definition":"Coats with clear coat structure, commonly longer than a jacket.","positiveRules":["The product facts or image clearly show coat construction."],"exclusionRules":["Do not infer warmth, weather performance or material."],"enabled":true},
+        {"id":"outerwear.gilets","parentId":"outerwear","name":"Gilets","nameZh":"马甲","slug":"gilets","order":4,"definition":"Sleeveless garments intended to be worn as outerwear, including padded vests.","positiveRules":["The garment is sleeveless and worn as an outer layer."],"exclusionRules":["Sleeveless padded items remain Gilets, not Puffer Jackets."],"enabled":true},
+        {"id":"outerwear.bomber-jackets","parentId":"outerwear","name":"Bomber Jackets","nameZh":"飞行夹克","slug":"bomber-jackets","order":5,"definition":"Jackets with clearly supported bomber or flight-jacket construction.","positiveRules":["Product facts or a distinctive image show bomber/flight construction."],"exclusionRules":["Do not use this class from a brand name or an unsupported style guess."],"enabled":true},
+        {"id":"outerwear.windbreakers","parentId":"outerwear","name":"Windbreakers","nameZh":"防风外套","slug":"windbreakers","order":6,"definition":"Light outerwear explicitly described or reliably identifiable as a windbreaker.","positiveRules":["The title, product facts or unmistakable garment type supports a windbreaker."],"exclusionRules":["Do not infer windproof performance from a generic thin jacket."],"enabled":true},
+        {"id":"outerwear.overshirts","parentId":"outerwear","name":"Overshirts","nameZh":"衬衫式外套","slug":"overshirts","order":7,"definition":"Shirt-constructed garments intended and presented for outer-layer wear.","positiveRules":["The shirt construction and outer-layer use are both supported."],"exclusionRules":["If ordinary shirt and overshirt cannot be distinguished, require manual review."],"enabled":true}
+      ]
+    },
+    {
+      "id": "tops",
+      "parentId": null,
+      "name": "Tops",
+      "nameZh": "上衣",
+      "slug": "tops",
+      "order": 2,
+      "definition": "Individual upper-body garments, excluding complete matching sets.",
+      "positiveRules": ["The item is sold as an individual top."],
+      "exclusionRules": ["A top shown with trousers is not a set unless the product is sold as a set."],
+      "enabled": true,
+      "subcategories": [
+        {"id":"tops.t-shirts","parentId":"tops","name":"T-Shirts","nameZh":"T恤","slug":"t-shirts","order":1,"definition":"Ordinary short- or long-sleeve T-shirts.","positiveRules":["T-shirt/tee construction is supported."],"exclusionRules":["A clear polo collar and placket belongs to Polo Shirts."],"enabled":true},
+        {"id":"tops.polo-shirts","parentId":"tops","name":"Polo Shirts","nameZh":"Polo衫","slug":"polo-shirts","order":2,"definition":"Tops with clearly supported polo construction.","positiveRules":["A polo-style collar and placket are visible or stated."],"exclusionRules":["Do not infer polo type from a brand or title token alone."],"enabled":true},
+        {"id":"tops.shirts","parentId":"tops","name":"Shirts","nameZh":"衬衫","slug":"shirts","order":3,"definition":"Individual garments with clear shirt construction, not intended as outerwear overshirts.","positiveRules":["Shirt structure is supported."],"exclusionRules":["If the outer-layer overshirt distinction is unclear, require review."],"enabled":true},
+        {"id":"tops.hoodies","parentId":"tops","name":"Hoodies","nameZh":"连帽卫衣","slug":"hoodies","order":4,"definition":"Sweatshirt-style tops with an attached hood.","positiveRules":["The garment is a hooded sweatshirt/hoodie."],"exclusionRules":["A hood on a jacket, puffer or coat does not make it a Hoodie."],"enabled":true},
+        {"id":"tops.sweatshirts","parentId":"tops","name":"Sweatshirts","nameZh":"普通卫衣","slug":"sweatshirts","order":5,"definition":"Non-hooded sweatshirt tops, including crewneck sweatshirts.","positiveRules":["Sweatshirt construction with no attached hood."],"exclusionRules":["Knitted pullovers belong to Jumpers.","Hooded sweatshirts belong to Hoodies."],"enabled":true},
+        {"id":"tops.jumpers","parentId":"tops","name":"Jumpers","nameZh":"套头针织衫","slug":"jumpers","order":6,"definition":"Knitted pullovers and sweaters worn as tops.","positiveRules":["The item is a knitted pullover or jumper."],"exclusionRules":["Non-knitted sweatshirts are not Jumpers.","Open-front knitwear belongs to Cardigans."],"enabled":true},
+        {"id":"tops.cardigans","parentId":"tops","name":"Cardigans","nameZh":"开襟针织衫","slug":"cardigans","order":7,"definition":"Knitted tops with a clearly open front or full-length opening.","positiveRules":["Open-front cardigan construction is visible or stated."],"exclusionRules":["If the image/title cannot distinguish a cardigan from another knit top, require review."],"enabled":true}
+      ]
+    },
+    {
+      "id": "bottoms",
+      "parentId": null,
+      "name": "Bottoms",
+      "nameZh": "裤装",
+      "slug": "bottoms",
+      "order": 3,
+      "definition": "Individual lower-body garments, excluding complete matching sets.",
+      "positiveRules": ["The item is sold as an individual bottom."],
+      "exclusionRules": ["A bottom shown with a top is not a set unless sold together."],
+      "enabled": true,
+      "subcategories": [
+        {"id":"bottoms.jeans","parentId":"bottoms","name":"Jeans","nameZh":"牛仔裤","slug":"jeans","order":1,"definition":"Individual denim jeans.","positiveRules":["Denim jeans construction is supported."],"exclusionRules":["A complete denim outfit sold together belongs to Denim Sets."],"enabled":true},
+        {"id":"bottoms.trousers","parentId":"bottoms","name":"Trousers","nameZh":"普通长裤","slug":"trousers","order":2,"definition":"Individual full-length trousers that are not better classified as jeans, cargo trousers or joggers.","positiveRules":["The item is an individual pair of full-length trousers."],"exclusionRules":["Use Cargo Trousers or Joggers when their construction is supported."],"enabled":true},
+        {"id":"bottoms.cargo-trousers","parentId":"bottoms","name":"Cargo Trousers","nameZh":"工装裤","slug":"cargo-trousers","order":3,"definition":"Individual full-length trousers with clearly supported cargo/utility construction.","positiveRules":["Distinctive cargo pockets or reliable cargo product facts are present."],"exclusionRules":["Do not infer cargo from a loose fit or generic pocket."],"enabled":true},
+        {"id":"bottoms.joggers","parentId":"bottoms","name":"Joggers","nameZh":"运动休闲裤","slug":"joggers","order":4,"definition":"Individual joggers or athletic casual trousers with supported jogger construction.","positiveRules":["Title or product facts identify joggers, or visible cuffed/elastic athletic construction is clear."],"exclusionRules":["Generic relaxed trousers without jogger evidence remain under review or Trousers."],"enabled":true},
+        {"id":"bottoms.shorts","parentId":"bottoms","name":"Shorts","nameZh":"短裤","slug":"shorts","order":5,"definition":"Individual products sold as shorts, regardless of denim, cargo or sports style.","positiveRules":["The product is a single pair of shorts."],"exclusionRules":["Shorts included in a set belong to a suitable set category."],"enabled":true}
+      ]
+    },
+    {
+      "id": "co-ords-sets",
+      "parentId": null,
+      "name": "Co-ords & Sets",
+      "nameZh": "套装",
+      "slug": "co-ords-sets",
+      "order": 4,
+      "definition": "Two or more coordinated garments explicitly sold together as one set.",
+      "positiveRules": ["The listing or title confirms that multiple pieces are sold together."],
+      "exclusionRules": ["A model wearing separate top and bottom products does not prove a set.","When sales composition is unclear, require manual review."],
+      "enabled": true,
+      "subcategories": [
+        {"id":"co-ords-sets.tracksuits","parentId":"co-ords-sets","name":"Tracksuits","nameZh":"运动套装","slug":"tracksuits","order":1,"definition":"Complete matching athletic or tracksuit outfits sold together.","positiveRules":["The listing confirms a coordinated sports/track top and bottom set."],"exclusionRules":["A track jacket alone is not a tracksuit."],"enabled":true},
+        {"id":"co-ords-sets.casual-co-ords","parentId":"co-ords-sets","name":"Casual Co-ords","nameZh":"休闲搭配套装","slug":"casual-co-ords","order":2,"definition":"Complete casual coordinated outfits sold together, outside a more specific set type.","positiveRules":["The listing confirms multiple matching casual pieces sold together."],"exclusionRules":["Do not infer set composition from styling photography."],"enabled":true},
+        {"id":"co-ords-sets.tailored-sets","parentId":"co-ords-sets","name":"Tailored Sets","nameZh":"裁剪风格套装","slug":"tailored-sets","order":3,"definition":"Coordinated tailored or suit-style sets sold together.","positiveRules":["Suit/blazer or tailored construction and set composition are supported."],"exclusionRules":["A single blazer or pair of trousers is not a set."],"enabled":true},
+        {"id":"co-ords-sets.knitwear-sets","parentId":"co-ords-sets","name":"Knitwear Sets","nameZh":"针织套装","slug":"knitwear-sets","order":4,"definition":"A coordinated set of knitted garments sold together.","positiveRules":["Multiple pieces are sold together and knitwear construction is supported."],"exclusionRules":["One knitted top alone belongs to Jumpers or Cardigans."],"enabled":true},
+        {"id":"co-ords-sets.denim-sets","parentId":"co-ords-sets","name":"Denim Sets","nameZh":"牛仔套装","slug":"denim-sets","order":5,"definition":"A coordinated set of denim garments sold together.","positiveRules":["Multiple pieces are sold together and denim composition is supported."],"exclusionRules":["Do not infer denim from colour or appearance alone when uncertain."],"enabled":true},
+        {"id":"co-ords-sets.matching-sets","parentId":"co-ords-sets","name":"Matching Sets","nameZh":"其他成套搭配商品","slug":"matching-sets","order":6,"definition":"A confirmed matching set that does not fit another more specific set category.","positiveRules":["The listing confirms multiple matching pieces sold together."],"exclusionRules":["When included pieces or set type are unclear, require manual review."],"enabled":true}
+      ]
+    }
+  ],
+  "legacyMappings": [
+    {"category":"outerwear","subcategory":"puffers","label":"Puffer Jackets","kind":"display-rename","targetIds":["outerwear.puffers"],"automatic":true,"preserveUrl":true,"note":"Keep the existing Puffers ID and URL; update only the display name."},
+    {"category":"tops","subcategory":"sweaters","label":"Sweaters (legacy)","kind":"ambiguous-one-to-many","targetIds":["tops.jumpers","tops.cardigans"],"automatic":false,"preserveUrl":true,"note":"Keep current records and URL; require product-level review because sweaters may be pullovers or cardigans."},
+    {"category":"tops","subcategory":"knitwear","label":"Knitwear (legacy)","kind":"ambiguous-one-to-many","targetIds":["tops.jumpers","tops.cardigans"],"automatic":false,"preserveUrl":true,"note":"Keep the existing production category and URL; require product-level review because knitwear may be a jumper or cardigan."},
+    {"category":"co-ords-sets","subcategory":"trouser-sets","label":"Trouser Sets (legacy)","kind":"ambiguous-one-to-many","targetIds":["co-ords-sets.tracksuits","co-ords-sets.casual-co-ords","co-ords-sets.tailored-sets","co-ords-sets.knitwear-sets","co-ords-sets.denim-sets","co-ords-sets.matching-sets"],"automatic":false,"preserveUrl":true,"note":"Keep current records and URL; choose a new subtype only from actual set composition and construction."},
+    {"category":"co-ords-sets","subcategory":"shorts-sets","label":"Shorts Sets (legacy)","kind":"ambiguous-one-to-many","targetIds":["co-ords-sets.tracksuits","co-ords-sets.casual-co-ords","co-ords-sets.knitwear-sets","co-ords-sets.denim-sets","co-ords-sets.matching-sets"],"automatic":false,"preserveUrl":true,"note":"Keep current records and URL; choose a new subtype only from actual set composition and construction."}
+  ],
+  "decisionSchema": {
+    "productId": "string",
+    "categoryId": "taxonomy category id or null",
+    "subcategoryId": "taxonomy subcategory id or null",
+    "decision": "CURRENT_CORRECT | MATCHED | REVIEW",
+    "reason": "short evidence-based explanation",
+    "evidence": ["visible image or listing facts only"],
+    "requiresManualReview": "boolean",
+    "taxonomyVersion": "2.0.0"
+  }
+}

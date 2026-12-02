@@ -13,8 +13,6 @@ import {
   availableCatalogSubcategories,
   catalogSeoSubcategoryPath,
   catalogCategories,
-  catalogSubcategories,
-  getCatalogSeoSubcategory,
   mergeCatalogSubcategoryCount,
 } from "@/lib/catalogTaxonomy";
 import type { Product } from "@/lib/types";
@@ -32,22 +30,22 @@ const CATEGORY_META: Record<string, { title: string; description: string }> = {
   outerwear: {
     title: "Men's Jackets & Outerwear UK | CNFans UK",
     description:
-      "Shop CNFans UK outerwear, including jackets, hooded jackets, puffer jackets, vests and coats for everyday layering.",
+      "Shop CNFans UK outerwear, including jackets, puffer jackets, coats, gilets, bombers, windbreakers and overshirts for everyday layering.",
   },
   tops: {
     title: "Men's Hoodies, T-Shirts & Knitwear UK | CNFans UK",
     description:
-      "Shop CNFans UK tops, including T-shirts, hoodies, sweatshirts, zip hoodies, shirts and knitwear.",
+      "Shop CNFans UK tops, including T-shirts, polo shirts, shirts, hoodies, sweatshirts, jumpers and cardigans.",
   },
   bottoms: {
     title: "Men's Trousers, Joggers & Jeans UK | CNFans UK",
     description:
-      "Shop CNFans UK bottoms, including trousers, joggers, cargo pants, jeans, shorts and skirts.",
+      "Shop CNFans UK bottoms, including jeans, trousers, cargo trousers, joggers and shorts.",
   },
   "co-ords-sets": {
     title: "Men's Co-ords & Tracksuits UK | CNFans UK",
     description:
-      "Shop CNFans UK co-ords and sets, including tracksuits, hoodie sets, T-shirt and shorts sets, knit sets and casual matching sets.",
+      "Browse CNFANS co-ords and sets, including tracksuits, casual co-ords, tailored sets, knitwear sets, denim sets and matching sets.",
   },
 };
 
@@ -237,7 +235,6 @@ export default async function CategoryPage({
     filters,
     price,
     q,
-    sort,
     sweatshirtsCount,
     subcategory,
   });
@@ -322,7 +319,6 @@ type DesktopFilterGroupArgs = {
   sweatshirtsCount: number;
   price: string;
   q: string;
-  sort: string;
   subcategory: string;
 };
 
@@ -338,7 +334,6 @@ function buildDesktopFilterGroups(args: DesktopFilterGroupArgs): CategoryFilterD
     filters,
     sweatshirtsCount,
     price,
-    sort,
     subcategory,
   } = args;
   const categoryOptions = buildDesktopCategoryOptions({
@@ -462,9 +457,8 @@ function buildDesktopCategoryOptions({
     collectionProducts.forEach((product) => categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1));
     for (const parent of catalogCategories) {
       if (!categoryCounts.get(parent.value)) continue;
-      const children = catalogSubcategories[parent.value].filter((option) =>
-        collectionProducts.some((product) => product.category === parent.value && product.style === option.value),
-      );
+      const newInSubcategoryCounts = countProductStyles(collectionProducts, parent.value);
+      const children = availableCatalogSubcategories(parent.value, newInSubcategoryCounts);
       if (!children.length) continue;
       options.push({
         label: parent.label,

@@ -42,6 +42,9 @@ function loadTypeScriptModule(filename, cache, mocks) {
         ? path.resolve(path.dirname(absolutePath), specifier)
         : "";
     if (!basePath) throw new Error(`Unexpected Worker test dependency: ${specifier}`);
+    if (basePath.endsWith(".json") && fs.existsSync(basePath)) {
+      return { __esModule: true, default: JSON.parse(fs.readFileSync(basePath, "utf8")) };
+    }
     const candidate = [basePath, `${basePath}.ts`, `${basePath}.js`, path.join(basePath, "index.ts")]
       .find((candidatePath) => fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile());
     if (!candidate) throw new Error(`Worker test module not found: ${specifier} from ${absolutePath}`);

@@ -14,21 +14,30 @@ const taxonomyModule = { exports: {} };
 vm.runInNewContext(compiledTaxonomy, {
   module: taxonomyModule,
   exports: taxonomyModule.exports,
+  require: (specifier) => {
+    if (specifier === "./cnfansProductTaxonomy.v2.json") return { __esModule: true, default: JSON.parse(read("lib/cnfansProductTaxonomy.v2.json")) };
+    throw new Error(`Unexpected taxonomy dependency: ${specifier}`);
+  },
   URL,
 });
 const taxonomy = taxonomyModule.exports;
 
-test("tops taxonomy places Sweatshirts between Hoodies and Shirts", () => {
+test("tops taxonomy keeps Sweatshirts between Hoodies and Jumpers, with Sweaters legacy-only", () => {
   assert.deepEqual(
     Array.from(taxonomy.catalogSubcategories.tops, (item) => `${item.value}:${item.label}`),
     [
       "t-shirts:T-Shirts",
+      "polo-shirts:Polo Shirts",
+      "shirts:Shirts",
       "hoodies:Hoodies",
       "sweatshirts:Sweatshirts",
-      "shirts:Shirts",
-      "sweaters:Sweaters",
+      "jumpers:Jumpers",
+      "cardigans:Cardigans",
     ],
   );
+  assert.equal(taxonomy.catalogLegacySubcategories.tops[0].value, "sweaters");
+  assert.equal(taxonomy.isKnownCatalogClassification("tops", "sweaters"), true);
+  assert.equal(taxonomy.isValidCatalogClassification("tops", "sweaters"), false);
 });
 
 test("Sweatshirts has an independent SEO landing-page configuration", () => {
@@ -67,7 +76,8 @@ test("verified Worker catalog count restores only the missing Sweatshirts filter
 test("New In derives its filters from the complete 100-product New In collection", () => {
   const categoryPage = read("app/category/[slug]/page.tsx");
   assert.match(categoryPage, /collection:\s*"new-in"[^\n]+limit:\s*100/);
-  assert.match(categoryPage, /collectionProducts\.some\(\(product\)\s*=>\s*product\.category\s*===\s*parent\.value\s*&&\s*product\.style\s*===\s*option\.value\)/);
+  assert.match(categoryPage, /const newInSubcategoryCounts\s*=\s*countProductStyles\(collectionProducts,\s*parent\.value\)/);
+  assert.match(categoryPage, /availableCatalogSubcategories\(parent\.value,\s*newInSubcategoryCounts\)/);
   assert.match(categoryPage, /category:\s*"tops",\s*subcategory:\s*"sweatshirts",\s*page:\s*1,\s*limit:\s*1/);
 });
 

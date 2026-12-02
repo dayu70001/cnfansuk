@@ -1,17 +1,19 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import { catalogCategories, catalogSubcategories, isCatalogCategory } from "@/lib/catalogTaxonomy";
+import { catalogCategories, catalogSubcategories, catalogTaxonomyVersion } from "@/lib/catalogTaxonomy";
 import { AdminClassificationPanel } from "@/components/AdminClassificationPanel";
 
 type AdminImage = { imageUrl?: string; image_url?: string };
 type AdminProduct = {
+  id: number;
   product_code: string;
   slug: string;
   title: string;
   category: string;
   subcategory: string | null;
   brand: string | null;
+  updated_at: string;
   images?: AdminImage[];
 };
 type ProductSearchResult = { products?: AdminProduct[]; error?: string };
@@ -29,6 +31,11 @@ export function ProductAdminPanel() {
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [message, setMessage] = useState("");
+  const [categoryProduct, setCategoryProduct] = useState<AdminProduct | null>(null);
+  const [categoryValue, setCategoryValue] = useState("");
+  const [subcategoryValue, setSubcategoryValue] = useState("");
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryError, setCategoryError] = useState("");
 
   async function searchProducts() {
     const cleanQuery = query.trim();
@@ -49,9 +56,9 @@ export function ProductAdminPanel() {
     setLoading(false);
   }
 
-  function updateProduct(productCode: string, field: "title" | "category" | "subcategory" | "brand", value: string) {
+  function updateProduct(productCode: string, field: "title" | "brand", value: string) {
     setProducts((current) => current.map((product) => product.product_code === productCode
-      ? { ...product, [field]: value, ...(field === "category" ? { subcategory: null } : {}) }
+      ? { ...product, [field]: value }
       : product));
   }
 
@@ -60,17 +67,15 @@ export function ProductAdminPanel() {
       setMessage("商品标题不能为空。");
       return;
     }
-    if (!window.confirm(`确认保存“${product.title}”的标题、分类、子类目和品牌吗？`)) return;
+    if (!window.confirm(`确认保存“${product.title}”的标题和品牌吗？分类请使用“修改分类”单独保存。`)) return;
     setMessage(`正在保存 ${product.product_code}…`);
     const saved = savedProducts.current.get(product.product_code);
-    const classificationChanged = saved?.category !== product.category || saved?.subcategory !== product.subcategory;
     const response = await fetch(`/api/admin/products/${encodeURIComponent(product.product_code)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...(saved?.title !== product.title ? { title: product.title } : {}),
         ...(saved?.brand !== product.brand ? { brand: product.brand || "" } : {}),
-        ...(classificationChanged ? { category: product.category, subcategory: product.subcategory || null } : {}),
       }),
     });
     const result = await response.json().catch(() => ({})) as { product?: AdminProduct; error?: string };
@@ -83,10 +88,66 @@ export function ProductAdminPanel() {
     setMessage(`已保存到 D1 并重新读取确认：${result.product.product_code}`);
   }
 
+  function openCategoryEditor(product: AdminProduct) {
+    setCategoryProduct(product);
+    setCategoryValue(product.category);
+    setSubcategoryValue(product.subcategory || "");
+    setCategoryError("");
+  }
+
+  async function saveCategory() {
+    if (!categoryProduct || !categoryValue || !subcategoryValue) {
+      setCategoryError("请选择合法的一级和二级分类。");
+      return;
+    }
+    if (categoryValue === categoryProduct.category && subcategoryValue === (categoryProduct.subcategory || "")) {
+      setCategoryError("分类没有变化，无需保存。");
+      return;
+    }
+    const nextCategory = catalogCategories.find((item) => item.value === categoryValue)?.value;
+    const nextSubcategory = catalogSubcategories[categoryValue]?.find((item) => item.value === subcategoryValue)?.value;
+    if (!nextCategory || !nextSubcategory) {
+      setCategoryError("所选二级分类与一级分类不匹配。");
+      return;
+    }
+    setCategorySaving(true);
+    setCategoryError("");
+    try {
+      const response = await fetch(`/api/admin/products/by-id/${categoryProduct.id}/category`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productCode: categoryProduct.product_code,
+          expectedTitle: categoryProduct.title,
+          expectedSlug: categoryProduct.slug,
+          expectedUpdatedAt: categoryProduct.updated_at,
+          expectedCategory: categoryProduct.category,
+          expectedSubcategory: categoryProduct.subcategory,
+          category: nextCategory,
+          subcategory: nextSubcategory,
+          taxonomyVersion: catalogTaxonomyVersion,
+        }),
+      });
+      const result = await response.json().catch(() => ({})) as { product?: AdminProduct; error?: string };
+      if (!response.ok || !result.product) throw new Error(result.error || "分类保存失败，请刷新后重试。");
+      const updated = result.product;
+      savedProducts.current.set(updated.product_code, updated);
+      setProducts((current) => current.map((item) => item.product_code === updated.product_code ? { ...item, ...updated } : item));
+      setCategoryProduct(null);
+      setMessage(`分类已通过专用接口更新并重新读取确认：${updated.product_code}`);
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : "分类保存失败，请重试。");
+    } finally {
+      setCategorySaving(false);
+    }
+  }
+
   function submitSearch(event: FormEvent) {
     event.preventDefault();
     void searchProducts();
   }
+
+  const selectedSubcategories = catalogSubcategories[categoryValue] || [];
 
   return (
     <section className="admin-product-manager">
@@ -102,8 +163,6 @@ export function ProductAdminPanel() {
       <div className="admin-product-results">
         {products.map((product) => {
           const image = product.images?.[0]?.imageUrl || product.images?.[0]?.image_url;
-          const availableSubcategories = isCatalogCategory(product.category) ? catalogSubcategories[product.category] : [];
-          const legacySubcategory = product.subcategory && !availableSubcategories.some((item) => item.value === product.subcategory);
           return (
             <article className="admin-product-card" key={product.product_code}>
               <a className="admin-product-image" href={`/product/${product.slug}`} target="_blank" rel="noreferrer">
@@ -112,24 +171,17 @@ export function ProductAdminPanel() {
               <div className="admin-product-copy">
                 <h2>{product.title}</h2>
                 <p>商品编号：{product.product_code}</p>
+                <p>当前分类：{product.category} / {product.subcategory || "未分配"}</p>
                 <a href={`/product/${product.slug}`} target="_blank" rel="noreferrer">打开前台商品页 →</a>
               </div>
               <label><span>商品标题</span><input value={product.title} onChange={(event) => updateProduct(product.product_code, "title", event.target.value)} /></label>
-              <label><span>产品分类</span><select value={product.category} onChange={(event) => updateProduct(product.product_code, "category", event.target.value)}>
-                {!isCatalogCategory(product.category) ? <option value={product.category} disabled>历史分类：{product.category}（保留）</option> : null}
-                {catalogCategories.map((category) => <option value={category.value} key={category.value}>{category.label}</option>)}
-              </select></label>
-              <label><span>子类目</span><select value={product.subcategory || ""} onChange={(event) => updateProduct(product.product_code, "subcategory", event.target.value)}>
-                <option value="">不设置子类目</option>
-                {legacySubcategory ? <option value={product.subcategory || ""} disabled>历史值：{product.subcategory}（保留，未重新分类）</option> : null}
-                {availableSubcategories.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}
-              </select></label>
               <label><span>品牌</span><input value={product.brand || ""} onChange={(event) => updateProduct(product.product_code, "brand", event.target.value)} /></label>
-              <button className="btn btn-solid" type="button" onClick={() => void saveProduct(product)}>保存修改</button>
+              <div className="admin-product-actions"><button className="btn" type="button" onClick={() => openCategoryEditor(product)}>修改分类</button><button className="btn btn-solid" type="button" onClick={() => void saveProduct(product)}>保存标题 / 品牌</button></div>
             </article>
           );
         })}
       </div>
+      {categoryProduct ? <div className="admin-category-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !categorySaving) setCategoryProduct(null); }}><section className="admin-category-modal" role="dialog" aria-modal="true" aria-labelledby="admin-category-title"><h2 id="admin-category-title">修改商品分类</h2><div className="admin-category-product"><img src={categoryProduct.images?.[0]?.imageUrl || categoryProduct.images?.[0]?.image_url || ""} alt="" /><div><strong>{categoryProduct.title}</strong><small>ID {categoryProduct.id} · SKU {categoryProduct.product_code}</small><span>原分类：{categoryProduct.category} / {categoryProduct.subcategory || "未分配"}</span></div></div><label><span>新一级分类</span><select value={categoryValue} onChange={(event) => { setCategoryValue(event.target.value); setSubcategoryValue(""); }}><option value="">选择一级分类</option>{catalogCategories.map((category) => <option value={category.value} key={category.value}>{category.label} · {category.labelZh}</option>)}</select></label><label><span>新二级分类</span><select value={subcategoryValue} onChange={(event) => setSubcategoryValue(event.target.value)} disabled={!categoryValue}><option value="">选择二级分类</option>{selectedSubcategories.map((item) => <option value={item.value} key={item.value}>{item.label} · {item.labelZh}</option>)}</select></label><p className="admin-category-preview">新分类：{categoryValue || "—"} / {subcategoryValue || "—"}</p>{categoryError ? <p className="admin-category-error" role="alert">{categoryError}</p> : null}<div className="admin-category-actions"><button className="btn" type="button" disabled={categorySaving} onClick={() => setCategoryProduct(null)}>取消</button><button className="btn btn-solid" type="button" disabled={categorySaving || !categoryValue || !subcategoryValue} onClick={() => void saveCategory()}>{categorySaving ? "正在保存…" : "确认修改分类"}</button></div></section></div> : null}
       <AdminClassificationPanel />
     </section>
   );

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getAdminWorkerToken, isAdminAuthenticated } from "@/lib/adminAuth";
+import { getAdminWorkerToken, isAdminAuthenticated, safeEqualText } from "@/lib/adminAuth";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -9,13 +9,26 @@ function workerBaseUrl() {
   return getCatalogApiBase();
 }
 
+function isLocalClassificationServicePath(request: Request, path: string[]) {
+  if (process.env.NODE_ENV !== "development" || request.headers.get("origin") !== "http://127.0.0.1:4177") return false;
+  const categoryWrite = path[0] === "products" && path[1] === "by-id" && /^\d+$/.test(path[2] || "")
+    && ((request.method === "PATCH" && path[3] === "category" && path.length === 4)
+      || (request.method === "POST" && path[3] === "category" && path[4] === "rollback" && path.length === 5));
+  if (!categoryWrite) return false;
+  const secret = getAdminWorkerToken();
+  const supplied = request.headers.get("authorization") || "";
+  return Boolean(secret) && safeEqualText(supplied, `Bearer ${secret}`);
+}
+
 async function proxyAdminRequest(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return NextResponse.json({ error: "未登录" }, { status: 401 });
+  const { path } = await context.params;
+  if (!(await isAdminAuthenticated()) && !isLocalClassificationServicePath(request, path)) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 });
+  }
   const secret = getAdminWorkerToken();
   const baseUrl = workerBaseUrl();
   if (!secret) return NextResponse.json({ error: "后台服务环境变量尚未配置。" }, { status: 503 });
 
-  const { path } = await context.params;
   if (!path.length || !["products", "orders", "classification"].includes(path[0])) {
     return NextResponse.json({ error: "接口不存在" }, { status: 404 });
   }
@@ -40,7 +53,9 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
     && /^\d+$/.test(path[2] || "")
     && ((request.method === "PATCH" && path.length === 3)
       || (request.method === "DELETE" && path.length === 3)
-      || (request.method === "POST" && path[3] === "restore" && path.length === 4));
+      || (request.method === "POST" && path[3] === "restore" && path.length === 4)
+      || (request.method === "PATCH" && path[3] === "category" && path.length === 4)
+      || (request.method === "POST" && path[3] === "category" && path[4] === "rollback" && path.length === 5));
   if (response.ok && isProductByIdWrite) {
     const result = await response.clone().json().catch(() => null) as { product?: { slug?: string } } | null;
     if (result?.product?.slug) revalidatePath(`/product/${encodeURIComponent(result.product.slug)}`, "page");

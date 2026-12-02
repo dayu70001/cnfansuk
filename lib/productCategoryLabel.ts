@@ -1,7 +1,8 @@
 import {
   catalogCategories,
+  catalogLegacySubcategories,
   catalogSubcategories,
-  isValidCatalogClassification,
+  isKnownCatalogClassification,
 } from "@/lib/catalogTaxonomy";
 
 function classificationSlug(value: string | null | undefined): string {
@@ -17,7 +18,7 @@ function displayCategoryFallback(category: string): string {
   return category.trim().replace(/[-_]+/g, " ").toUpperCase();
 }
 
-/** Format only validated catalogue category/subcategory pairs for product details. */
+/** Keep canonical and explicitly retained legacy catalogue pairs readable. */
 export function getProductCategoryLabel(
   category: string | null | undefined,
   subcategory: string | null | undefined,
@@ -31,10 +32,12 @@ export function getProductCategoryLabel(
   const parentLabel = parent.label.toUpperCase();
   const subcategoryKey = classificationSlug(subcategory);
   if (!subcategoryKey || subcategoryKey === categoryKey) return parentLabel;
-  if (!isValidCatalogClassification(categoryKey, subcategoryKey)) return parentLabel;
+  if (!isKnownCatalogClassification(categoryKey, subcategoryKey)) return parentLabel;
 
   const child = catalogSubcategories[categoryKey]?.find((item) => item.value === subcategoryKey);
-  if (!child || child.label.trim().toUpperCase() === parentLabel) return parentLabel;
+  const legacyChild = catalogLegacySubcategories[categoryKey]?.find((item) => item.value === subcategoryKey);
+  const label = child?.label || legacyChild?.label;
+  if (!label || label.trim().toUpperCase() === parentLabel) return parentLabel;
 
-  return `${parentLabel} / ${child.label.toUpperCase()}`;
+  return `${parentLabel} / ${label.toUpperCase()}`;
 }

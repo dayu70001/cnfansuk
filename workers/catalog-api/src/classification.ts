@@ -34,7 +34,7 @@ export const KIMI_API_URL = "https://api.moonshot.cn/v1/chat/completions";
 export const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 
 const categoryLabels = Object.entries(catalogSubcategories)
-  .map(([category, options]) => `${category}: ${options.map((option) => option.value).join(", ")}`)
+  .map(([category, options]) => `${category}: ${options.map((option) => `${option.value} (${option.label})`).join(", ")}`)
   .join("\n");
 
 function titleText(title: string): string {
@@ -55,48 +55,44 @@ export function classifyByTitleRules(title: string): TitleClassification | null 
   const value = titleText(title);
   if (!value) return null;
 
-  // Sets must win over every top/bottom token. A standalone tracksuit is the
-  // one safe exception to the set-length ambiguity: in this catalogue it is
-  // a trouser-based co-ord unless the title explicitly says shorts.
-  const isSet = hasWord(value, /\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?|tracksuits?)\b/);
-  if (isSet) {
-    if (hasWord(value, /\bshorts?\b/)) return { category: "co-ords-sets", subcategory: "shorts-sets", reason: "Explicit title rule: shorts set.", source: "title-rule" };
-    if (hasWord(value, /\b(?:trousers?|pants?|joggers?|sweatpants?|track pants?)\b/)) {
-      return { category: "co-ords-sets", subcategory: "trouser-sets", reason: "Explicit title rule: trouser set.", source: "title-rule" };
-    }
-    if (hasWord(value, /\btracksuits?\b/)) return { category: "co-ords-sets", subcategory: "trouser-sets", reason: "Explicit title rule: tracksuit set.", source: "title-rule" };
+  const setSignal = hasWord(value, /\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?)\b/);
+  if (setSignal) {
+    if (hasWord(value, /\btracksuit sets?\b/)) return { category: "co-ords-sets", subcategory: "tracksuits", reason: "Explicit title rule: tracksuit set wording.", source: "title-rule" };
+    if (hasWord(value, /\bdenim sets?\b/)) return { category: "co-ords-sets", subcategory: "denim-sets", reason: "Explicit title rule: denim set wording.", source: "title-rule" };
+    if (hasWord(value, /\bknit(?:ted)?wear sets?\b/)) return { category: "co-ords-sets", subcategory: "knitwear-sets", reason: "Explicit title rule: knitwear set wording.", source: "title-rule" };
+    if (hasWord(value, /\b(?:tailored|suit) sets?\b/)) return { category: "co-ords-sets", subcategory: "tailored-sets", reason: "Explicit title rule: tailored set wording.", source: "title-rule" };
+    if (hasWord(value, /\bcasual co[- ]?ords?\b/)) return { category: "co-ords-sets", subcategory: "casual-co-ords", reason: "Explicit title rule: casual co-ord wording.", source: "title-rule" };
+    if (hasWord(value, /\bmatching sets?\b/)) return { category: "co-ords-sets", subcategory: "matching-sets", reason: "Explicit title rule: matching set wording.", source: "title-rule" };
     return null;
   }
+  if (hasWord(value, /\btracksuits?\b/)) return null;
 
-  // Compound outerwear phrases have priority over their component words.
-  if (hasWord(value, /\b(?:gilets?|bodywarmers?|puffer vests?|down vests?)\b/)) return { category: "outerwear", subcategory: "gilets", reason: "Explicit title rule: gilet or vest outerwear.", source: "title-rule" };
-  if (hasWord(value, /\b(?:down jackets?|down coats?|puffer jackets?|puffer coats?|puffers?|padded jackets?|padded coats?)\b/)) return { category: "outerwear", subcategory: "puffers", reason: "Explicit title rule: puffer or padded outerwear.", source: "title-rule" };
-  if (hasWord(value, /\b(?:trench coats?|overcoats?|wool coats?|long coats?|coats?)\b/)) return { category: "outerwear", subcategory: "coats", reason: "Explicit title rule: coat.", source: "title-rule" };
-  if (hasWord(value, /\b(?:jackets?|windbreakers?|bomber jackets?|varsity jackets?|leather jackets?|denim jackets?|shell jackets?|airshells?|track jackets?|shirt jackets?|overshirts?|blousons?)\b/)) {
-    return { category: "outerwear", subcategory: "jackets", reason: "Explicit title rule: jacket or overshirt outerwear.", source: "title-rule" };
-  }
+  if (hasWord(value, /\b(?:gilets?|bodywarmers?|puffer vests?|down vests?)\b/)) return { category: "outerwear", subcategory: "gilets", reason: "Explicit title rule: sleeveless outerwear wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:down jackets?|down coats?|puffer jackets?|puffer coats?|puffers?|padded jackets?|padded coats?)\b/)) return { category: "outerwear", subcategory: "puffers", reason: "Explicit title rule: padded or puffer outerwear wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:bomber|flight) jackets?\b/)) return { category: "outerwear", subcategory: "bomber-jackets", reason: "Explicit title rule: bomber jacket wording.", source: "title-rule" };
+  if (hasWord(value, /\bwindbreakers?\b/)) return { category: "outerwear", subcategory: "windbreakers", reason: "Explicit title rule: windbreaker wording.", source: "title-rule" };
+  if (hasWord(value, /\bovershirts?\b|\bshirt jackets?\b/)) return { category: "outerwear", subcategory: "overshirts", reason: "Explicit title rule: overshirt wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:trench coats?|overcoats?|wool coats?|long coats?|coats?)\b/)) return { category: "outerwear", subcategory: "coats", reason: "Explicit title rule: coat wording.", source: "title-rule" };
+  if (hasWord(value, /\bjackets?\b/)) return { category: "outerwear", subcategory: "jackets", reason: "Explicit title rule: jacket wording without a more specific supported type.", source: "title-rule" };
 
-  if (hasWord(value, /\b(?:t-?shirts?|tees?|short sleeve tees?|long sleeve tees?)\b/)) return { category: "tops", subcategory: "t-shirts", reason: "Explicit title rule: T-shirt or tee.", source: "title-rule" };
-  // Cardigan/shirt compounds are genuinely ambiguous and should be reviewed by AI.
-  if (hasWord(value, /\b(?:shirt|t-?shirt)\s+cardigans?\b|\bcardigans?\s+(?:shirt|t-?shirt)\b/)) return null;
-  // Explicit sweatshirt/hoodie wording wins over the broader pullover/knitwear
-  // rule. A pullover on its own remains a sweater; a pullover sweatshirt is a
-  // sweatshirt and therefore belongs to Hoodies.
-  if (hasWord(value, /\b(?:hoodies?|hooded sweatshirts?|sweatshirts?|crewneck sweatshirts?|crew neck sweatshirts?|zip hoodies?|zip-up hoodies?)\b/)) return { category: "tops", subcategory: "hoodies", reason: "Explicit title rule: hoodie or sweatshirt.", source: "title-rule" };
-  if (hasWord(value, /\b(?:sweaters?|jumpers?|cardigans?|knit sweaters?|knitted sweaters?|knit jumpers?|knitted jumpers?|knit cardigans?|knitted cardigans?|round neck knit(?:ted)?|crew neck knit(?:ted)?|crewneck knit(?:ted)?|pullovers?)\b/)) {
-    return { category: "tops", subcategory: "sweaters", reason: "Explicit title rule: sweater, jumper or knitwear.", source: "title-rule" };
-  }
+  if (hasWord(value, /\bcardigans?\b/)) return { category: "tops", subcategory: "cardigans", reason: "Explicit title rule: cardigan wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:jumpers?|knit jumpers?|knitted jumpers?)\b/)) return { category: "tops", subcategory: "jumpers", reason: "Explicit title rule: jumper wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:sweaters?|knit sweaters?|knitted sweaters?|pullovers?)\b/)) return null;
+  if (hasWord(value, /\b(?:hoodies?|hooded sweatshirts?|zip hoodies?|zip-up hoodies?)\b/)) return { category: "tops", subcategory: "hoodies", reason: "Explicit title rule: hoodie wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:sweatshirts?|crewneck sweatshirts?|crew neck sweatshirts?)\b/)) return { category: "tops", subcategory: "sweatshirts", reason: "Explicit title rule: non-hooded sweatshirt wording.", source: "title-rule" };
+  if (hasWord(value, /\bpolos?\b|\bpolo shirts?\b/)) return { category: "tops", subcategory: "polo-shirts", reason: "Explicit title rule: polo shirt wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:t-?shirts?|tees?|short sleeve tees?|long sleeve tees?)\b/)) return { category: "tops", subcategory: "t-shirts", reason: "Explicit title rule: T-shirt or tee wording.", source: "title-rule" };
+  if (hasWord(value, /\bshirts?\b/)) return { category: "tops", subcategory: "shirts", reason: "Explicit title rule: shirt wording.", source: "title-rule" };
 
-  if (hasWord(value, /\b(?:shorts|denim shorts|cargo shorts|sweat shorts|track shorts)\b/)) return { category: "bottoms", subcategory: "shorts", reason: "Explicit title rule: shorts.", source: "title-rule" };
-  if (hasWord(value, /\b(?:jeans|denim jeans)\b/)) return { category: "bottoms", subcategory: "jeans", reason: "Explicit title rule: jeans.", source: "title-rule" };
-  if (hasWord(value, /\b(?:trousers?|pants?|cargo pants?|joggers?|sweatpants?|track pants?|chinos?|casual pants?|dress pants?|suit trousers?|wide leg pants?|wide-leg pants?)\b/)) {
-    return { category: "bottoms", subcategory: "trousers", reason: "Explicit title rule: long trousers or pants.", source: "title-rule" };
-  }
-  if (hasWord(value, /\b(?:shirts?|polo shirts?|polos?)\b/)) return { category: "tops", subcategory: "shirts", reason: "Explicit title rule: shirt or polo.", source: "title-rule" };
+  if (hasWord(value, /\bshorts\b/)) return { category: "bottoms", subcategory: "shorts", reason: "Explicit title rule: shorts wording.", source: "title-rule" };
+  if (hasWord(value, /\bjeans\b/)) return { category: "bottoms", subcategory: "jeans", reason: "Explicit title rule: jeans wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:cargo trousers?|cargo pants?)\b/)) return { category: "bottoms", subcategory: "cargo-trousers", reason: "Explicit title rule: cargo trousers wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:joggers?|sweatpants?|track pants?)\b/)) return { category: "bottoms", subcategory: "joggers", reason: "Explicit title rule: joggers wording.", source: "title-rule" };
+  if (hasWord(value, /\b(?:trousers?|pants?|chinos?|casual pants?|dress pants?|suit trousers?|wide[- ]leg pants?)\b/)) return { category: "bottoms", subcategory: "trousers", reason: "Explicit title rule: long trousers wording.", source: "title-rule" };
   return null;
 }
 
-export const DEEPSEEK_SYSTEM_PROMPT = `Classify one clothing product from its English title only. Return one JSON object with exactly category, subcategory, confidence and reason. Allowed taxonomy only:\n${categoryLabels}\nSweater, jumper, cardigan, knit, knitted, pullover, round neck knit and crew neck knit belong to tops/sweaters. Hoodie, hooded sweatshirt, sweatshirt, crewneck sweatshirt, zip hoodie and zip-up hoodie belong to tops/hoodies; ordinary knitwear does not. Products outside this taxonomy, such as scarves, hats, caps, belts, bags, shoes, socks or gloves, must return category and subcategory as null. If the title is not reliable enough, return category and subcategory as null. Never invent a category or force a choice. confidence must be 0 to 1 and reason must be one short sentence. Do not use images, brand history or any existing classification.`;
+export const DEEPSEEK_SYSTEM_PROMPT = `Classify one clothing product from its English title only. Return one JSON object with exactly category, subcategory, confidence and reason. Allowed taxonomy only:\n${categoryLabels}\nUse only the canonical subcategories above. Sweaters alone are ambiguous between Jumpers and Cardigans; use null when the title does not distinguish them. Sweatshirts are non-hooded; Hoodies require a sweatshirt-style hood. Do not infer that garments are sold together from title styling words; only explicit matching-set or set composition wording may use Co-ords & Sets. Do not guess windproof performance or fill material. Products outside this taxonomy must return category and subcategory as null. If title evidence is ambiguous, return null. Never invent a category or force a choice. confidence must be 0 to 1 and reason must be one short sentence. Do not use images, brand history or any existing classification.`;
 
 export function buildDeepSeekRequest(title: string, model: string) {
   return {
@@ -133,15 +129,18 @@ export function hasObviousTitleConflict(title: string, result: DeepSeekClassific
   if (!result.category || !result.subcategory) return false;
   const value = titleText(title);
   if (/\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?|tracksuits?)\b/.test(value) && result.category !== "co-ords-sets") return true;
-  if (/\bshorts?\b/.test(value) && /\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?|tracksuits?)\b/.test(value) && result.subcategory !== "shorts-sets") return true;
-  if (/\b(?:trousers?|pants?|joggers?|sweatpants?|track pants?)\b/.test(value) && /\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?|tracksuits?)\b/.test(value) && result.subcategory !== "trouser-sets") return true;
-  if (/\bshorts?\b/.test(value) && result.category === "bottoms" && result.subcategory !== "shorts") return true;
+  if (/\bshorts?\b/.test(value) && !/\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?|tracksuits?)\b/.test(value) && (result.category !== "bottoms" || result.subcategory !== "shorts")) return true;
   if (/\bjeans\b/.test(value) && (result.category !== "bottoms" || result.subcategory !== "jeans")) return true;
-  if (/\b(?:shirt jackets?|overshirts?)\b/.test(value) && (result.category !== "outerwear" || result.subcategory !== "jackets")) return true;
+  if (/\b(?:shirt jackets?|overshirts?)\b/.test(value) && (result.category !== "outerwear" || result.subcategory !== "overshirts")) return true;
+  if (/\b(?:bomber|flight) jackets?\b/.test(value) && (result.category !== "outerwear" || result.subcategory !== "bomber-jackets")) return true;
+  if (/\bwindbreakers?\b/.test(value) && (result.category !== "outerwear" || result.subcategory !== "windbreakers")) return true;
   if (/\b(?:down vests?|puffer vests?)\b/.test(value) && (result.category !== "outerwear" || result.subcategory !== "gilets")) return true;
-  if (/\b(?:sweaters?|jumpers?|cardigans?|knit sweaters?|knitted sweaters?|knit jumpers?|knitted jumpers?|knit cardigans?|knitted cardigans?|round neck knit(?:ted)?|crew neck knit(?:ted)?|crewneck knit(?:ted)?|pullovers?)\b/.test(value)
-    && !/\b(?:shirt|t-?shirt)\s+cardigans?\b|\bcardigans?\s+(?:shirt|t-?shirt)\b/.test(value)
-    && (result.category !== "tops" || result.subcategory !== "sweaters")) return true;
+  if (/\bcardigans?\b/.test(value) && (result.category !== "tops" || result.subcategory !== "cardigans")) return true;
+  if (/\bjumpers?\b/.test(value) && (result.category !== "tops" || result.subcategory !== "jumpers")) return true;
+  if (/\b(?:cargo trousers?|cargo pants?)\b/.test(value) && (result.category !== "bottoms" || result.subcategory !== "cargo-trousers")) return true;
+  if (/\bpolos?\b|\bpolo shirts?\b/.test(value) && (result.category !== "tops" || result.subcategory !== "polo-shirts")) return true;
+  if (/\bhoodies?\b|\bhooded sweatshirts?\b/.test(value) && (result.category !== "tops" || result.subcategory !== "hoodies")) return true;
+  if (/\bsweatshirts?\b/.test(value) && !/\bhooded sweatshirts?\b/.test(value) && (result.category !== "tops" || result.subcategory !== "sweatshirts")) return true;
   return false;
 }
 
@@ -149,8 +148,7 @@ export function hasUnresolvedSetLength(title: string): boolean {
   const value = titleText(title);
   const isSet = /\b(?:sets?|two[- ]?pieces?|2[- ]?pieces?|matching sets?|co[- ]?ords?|coords?|tracksuits?)\b/.test(value);
   if (!isSet) return false;
-  if (/\btracksuits?\b/.test(value) && !/\bshorts?\b/.test(value)) return false;
-  return !/\b(?:shorts?|trousers?|pants?|joggers?|sweatpants?|track pants?)\b/.test(value);
+  return !/\b(?:tracksuits?|denim sets?|knit(?:ted)?wear sets?|tailored sets?|suit sets?|casual co[- ]?ords?|matching sets?)\b/.test(value);
 }
 
 const DEEPSEEK_UNCERTAIN_REASON = /conflict|unclear|ambiguous|uncertain|cannot|not enough|not state|unknown|unsure|insufficient|unable to determine/i;
@@ -173,7 +171,7 @@ export function deepSeekNeedsVision(title: string, result: DeepSeekClassificatio
   return DEEPSEEK_UNCERTAIN_REASON.test(result.reason);
 }
 
-export const KIMI_SYSTEM_PROMPT = `You classify clothing products for a UK clothing catalogue. Return JSON only with exactly these keys: category, subcategory, confidence, reason, image_available. Use only this taxonomy:\n${categoryLabels}\nA product outside this clothing taxonomy (for example scarf, hat, cap, belt, bag, shoes, socks or gloves), or a product you cannot classify reliably, must return category: null and subcategory: null. Never force an invalid or unrelated category. Rules: title evidence has priority; use the image to validate ambiguous cases. Sweater, jumper, cardigan, knit, knitted, pullover, round neck knit or crew neck knit means tops/sweaters, including zip or hooded cardigans. Hoodie, hooded sweatshirt, sweatshirt, crewneck sweatshirt, zip hoodie or zip-up hoodie means tops/hoodies; do not use hoodies for ordinary sweaters, jumpers, cardigans or knitwear. Shirt or Polo means tops/shirts. Co-ords-sets requires explicit set evidence such as Set, Two Piece, Tracksuit, Matching Set or Co-ord; a model wearing a top and bottom is not a set. Down Jacket, Puffer, Padded Jacket or Down Coat means outerwear/puffers. Vest, Gilet or Bodywarmer means outerwear/gilets. Coat, Overcoat or Trench means outerwear/coats; other outerwear jackets mean outerwear/jackets. Jeans means bottoms/jeans. Shorts means bottoms/shorts. Other long trousers mean bottoms/trousers. A set with shorts means co-ords-sets/shorts-sets; a set with long trousers means co-ords-sets/trouser-sets. If evidence is unclear, return both category and subcategory as null. confidence must be a number from 0 to 1. reason must be one short sentence. image_available must reflect whether an image was supplied.`;
+export const KIMI_SYSTEM_PROMPT = `You classify clothing products for a UK clothing catalogue. Return JSON only with exactly these keys: category, subcategory, confidence, reason, image_available. Use only this canonical taxonomy:\n${categoryLabels}\nA product outside the taxonomy or one you cannot classify reliably must return category: null and subcategory: null. Use title and reliable listing facts together with the image; the image is not evidence that separate garments are sold together. Sets require actual sales-composition evidence. Sleeveless padded outerwear belongs to Outerwear/Gilets. Do not infer fill material or windproof performance. A hooded jacket is not a Hoodie. A non-hooded sweatshirt is Sweatshirts; a knitted pullover is Jumpers; an open-front knitted top is Cardigans. Ordinary Shirts and Overshirts require evidence about outer-layer use. Puffer Jackets require clear padded/puffed construction. Specific bomber, windbreaker and polo categories require supporting structure or listing facts. Cargo Trousers require cargo construction. Do not force Sweaters into Jumpers or Cardigans if the distinction is unclear; request review by returning null. Never invent a category or rewrite the title. If evidence is unclear, return both category and subcategory as null. confidence must be a number from 0 to 1. reason must be one short sentence. image_available must reflect whether an image was supplied.`;
 
 export function buildKimiUserContent(title: string, imageUrl: string | null) {
   const content: Array<Record<string, unknown>> = [
@@ -230,7 +228,7 @@ export function parseKimiClassification(payload: unknown): KimiClassification | 
 }
 
 export function titleHasClearSignal(title: string): boolean {
-  return /\b(t-?shirts?|tees?|hoodies?|sweatshirts?|crewnecks?|shirts?|polos?|sweaters?|jumpers?|cardigans?|knit(?:ted)?|pullovers?|jeans?|shorts?|trousers?|pants?|joggers?|jacket|jackets|puffer|puffers|padded|coat|coats|overcoat|trench|gilet|gilets|vest|bodywarmer|set|sets|two[- ]piece|tracksuit|matching|co-?ord)\b/i.test(title);
+  return /\b(t-?shirts?|tees?|hoodies?|sweatshirts?|crewnecks?|shirts?|polos?|sweaters?|jumpers?|cardigans?|knit(?:ted)?|pullovers?|jeans?|shorts?|trousers?|pants?|joggers?|jacket|jackets|puffer|puffers|padded|coat|coats|overcoat|trench|gilet|gilets|vest|bodywarmer|set|sets|two[- ]piece|tracksuit|matching|co-?ord|bomber|windbreaker|overshirt|cargo)\b/i.test(title);
 }
 
 export function classificationStatus(input: {

@@ -1,4 +1,4 @@
-import { catalogCategories, catalogSubcategories, canUpdateCatalogClassification, isValidCatalogClassification } from "../../../lib/catalogTaxonomy";
+import { catalogCategories, catalogSubcategories, catalogTaxonomyStatus, catalogTaxonomyVersion, canUpdateCatalogClassification, isCatalogTaxonomyFrozen, isValidCatalogClassification } from "../../../lib/catalogTaxonomy";
 import { buildDuplicateTitleGroups, countExactTitleGroups, normalizeProductTitle } from "../../../lib/productDuplicates";
 import { getOrderPaymentStage, type RawOrderStatus } from "../../../lib/orderStatus";
 import {
@@ -2789,6 +2789,78 @@ async function handleAdminProductTitleUpdate(request: Request, env: WorkerEnv, p
   return jsonResponse(request, { product: updated ? mapProduct(updated) : null });
 }
 
+async function handleAdminProductCategoryUpdate(request: Request, env: WorkerEnv, productId: number) {
+  if(!isCatalogTaxonomyFrozen(catalogTaxonomyStatus)){
+    return jsonResponse(request,{error:'当前分类标准尚未冻结；线上分类写入已锁定。',taxonomyVersion:catalogTaxonomyVersion},409);
+  }
+  const body=await readBoundedJson(request);
+  if(!isRecord(body))return jsonResponse(request,{error:"分类数据无效。"},400);
+  const allowed=new Set(["productCode","expectedTitle","expectedSlug","expectedUpdatedAt","expectedCategory","expectedSubcategory","category","subcategory","taxonomyVersion"]);
+  if(Object.keys(body).some(key=>!allowed.has(key)))return jsonResponse(request,{error:"请求包含不允许的字段。"},400);
+  const code=cleanText(body.productCode,80);const expectedTitle=cleanText(body.expectedTitle,240);const expectedSlug=cleanText(body.expectedSlug,220);
+  const expectedUpdatedAt=cleanText(body.expectedUpdatedAt,40);const expectedCategory=cleanText(body.expectedCategory,80);
+  const expectedSubcategory=body.expectedSubcategory===null?null:cleanText(body.expectedSubcategory,80);
+  const category=cleanText(body.category,80);const subcategory=body.subcategory===null?null:cleanText(body.subcategory,80);
+  if(!code||!expectedTitle||!expectedSlug||!expectedUpdatedAt||!expectedCategory||typeof body.taxonomyVersion!=="string"||!category||!subcategory){
+    return jsonResponse(request,{error:"商品身份、当前分类、目标分类及标准版本均为必填。"},400);
+  }
+  if(body.taxonomyVersion!==catalogTaxonomyVersion)return jsonResponse(request,{error:"分类标准版本与当前服务端不一致，请刷新后重新预检。",expectedVersion:catalogTaxonomyVersion},409);
+  const existing=await d1First<ProductRow>(env,{endpoint:"/admin/products/by-id/:id/category",label:"category_before_update",limit:1},
+    "SELECT * FROM products WHERE id = ? AND product_code = ? LIMIT 1",[productId,code]);
+  if(!existing)return jsonResponse(request,{error:"指定商品不存在。"},404);
+  if(existing.status!=="active")return jsonResponse(request,{error:"商品已下架，不能修改分类。"},409);
+  if(existing.title!==expectedTitle||existing.slug!==expectedSlug||existing.updated_at!==expectedUpdatedAt||existing.category!==expectedCategory||existing.subcategory!==expectedSubcategory){
+    return jsonResponse(request,{error:"商品或原分类已被修改，请刷新后重新预检。"},409);
+  }
+  if(!isValidCatalogClassification(category,subcategory)||!canUpdateCatalogClassification(existing,{category,subcategory})){
+    return jsonResponse(request,{error:"目标一级与二级分类不在当前候选标准中或父子关系无效。"},400);
+  }
+  if(existing.category===category&&existing.subcategory===subcategory)return jsonResponse(request,{product:mapProduct(existing),unchanged:true});
+  const eventId=crypto.randomUUID();const appliedAt=new Date().toISOString();
+  const results=await env.DB.batch([
+    env.DB.prepare(`INSERT INTO product_category_change_events
+      (event_id,product_id,product_code,title,slug,old_category,old_subcategory,new_category,new_subcategory,taxonomy_version,status,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?)`).bind(eventId,existing.id,existing.product_code,existing.title,existing.slug,existing.category,existing.subcategory,category,subcategory,catalogTaxonomyVersion,appliedAt),
+    env.DB.prepare(`UPDATE products SET category = ?, subcategory = ?, updated_at = ?
+      WHERE id = ? AND product_code = ? AND title = ? AND slug = ? AND status = 'active'
+        AND category = ? AND subcategory IS ? AND updated_at = ?`).bind(category,subcategory,appliedAt,productId,code,expectedTitle,expectedSlug,expectedCategory,expectedSubcategory,expectedUpdatedAt),
+    env.DB.prepare(`UPDATE product_category_change_events SET status='applied',applied_updated_at=? WHERE event_id=? AND status='pending'
+      AND EXISTS (SELECT 1 FROM products WHERE id=? AND product_code=? AND category=? AND subcategory IS ? AND updated_at=?)`)
+      .bind(appliedAt,eventId,productId,code,category,subcategory,appliedAt),
+  ]);
+  if(!Number(results[1]?.meta?.changes||0)){
+    await d1Run(env,{endpoint:"/admin/products/by-id/:id/category",label:"category_update_conflict"},
+      "UPDATE product_category_change_events SET status='conflict' WHERE event_id=? AND status='pending'",[eventId]);
+    return jsonResponse(request,{error:"保存前商品状态发生变化；分类未覆盖。"},409);
+  }
+  if(!Number(results[2]?.meta?.changes||0))return jsonResponse(request,{error:"分类已更新，但审计记录未能确认；请停止批量操作并检查本地事件表。",eventId},500);
+  const updated=await d1First<ProductRow>(env,{endpoint:"/admin/products/by-id/:id/category",label:"category_after_update",limit:1},
+    "SELECT * FROM products WHERE id = ? AND product_code = ? LIMIT 1",[productId,code]);
+  return jsonResponse(request,{product:updated?mapProduct(updated):null,eventId,changed:true,taxonomyVersion:catalogTaxonomyVersion});
+}
+
+async function handleAdminProductCategoryRollback(request: Request, env: WorkerEnv, productId: number) {
+  const body=await readBoundedJson(request);
+  if(!isRecord(body)||Object.keys(body).some(key=>!['eventId'].includes(key)))return jsonResponse(request,{error:"回滚请求无效。"},400);
+  const eventId=cleanText(body.eventId,80);if(!eventId)return jsonResponse(request,{error:"回滚记录 ID 为必填。"},400);
+  const event=await d1First<{event_id:string;product_code:string;title:string;slug:string;old_category:string;old_subcategory:string|null;new_category:string;new_subcategory:string|null;applied_updated_at:string;status:string}>(
+    env,{endpoint:"/admin/products/by-id/:id/category/rollback",label:"category_rollback_event",limit:1},
+    "SELECT event_id,product_code,title,slug,old_category,old_subcategory,new_category,new_subcategory,applied_updated_at,status FROM product_category_change_events WHERE event_id=? AND product_id=? LIMIT 1",[eventId,productId]);
+  if(!event)return jsonResponse(request,{error:"未找到该商品的分类变更记录。"},404);
+  if(event.status!=="applied")return jsonResponse(request,{error:"该变更已回滚或处于冲突状态。"},409);
+  const stamp=new Date().toISOString();
+  const result=await d1Run(env,{endpoint:"/admin/products/by-id/:id/category/rollback",label:"category_rollback"},
+    `UPDATE products SET category=?,subcategory=?,updated_at=? WHERE id=? AND product_code=? AND title=? AND slug=? AND status='active'
+      AND category=? AND subcategory IS ? AND updated_at=?`,
+    [event.old_category,event.old_subcategory,stamp,productId,event.product_code,event.title,event.slug,event.new_category,event.new_subcategory,event.applied_updated_at]);
+  if(!result.meta.changes)return jsonResponse(request,{error:"商品分类或商品版本已再次变化；为避免覆盖他人修改，回滚已停止。"},409);
+  await d1Run(env,{endpoint:"/admin/products/by-id/:id/category/rollback",label:"category_rollback_mark"},
+    "UPDATE product_category_change_events SET status='rolled_back',rolled_back_at=? WHERE event_id=? AND status='applied'",[stamp,eventId]);
+  const restored=await d1First<ProductRow>(env,{endpoint:"/admin/products/by-id/:id/category/rollback",label:"category_rollback_verify",limit:1},
+    "SELECT * FROM products WHERE id=? AND product_code=? LIMIT 1",[productId,event.product_code]);
+  return jsonResponse(request,{product:restored?mapProduct(restored):null,eventId,rolledBack:true});
+}
+
 async function handleAdminProductSoftDelete(request: Request, env: WorkerEnv, productId: number) {
   const body = await readBoundedJson(request);
   if (!isRecord(body)) return jsonResponse(request, { error: "商品数据无效。" }, 400);
@@ -3211,6 +3283,16 @@ export default {
       if (adminProductMatch && request.method === "PATCH") {
         const response = await handleAdminProductUpdate(request, env, decodeURIComponent(adminProductMatch[1]));
         if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
+        return response;
+      }
+      const adminProductCategoryRollbackMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category\/rollback$/);
+      if(adminProductCategoryRollbackMatch&&request.method==="POST"){
+        return handleAdminProductCategoryRollback(request,env,Number(adminProductCategoryRollbackMatch[1]));
+      }
+      const adminProductCategoryMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category$/);
+      if(adminProductCategoryMatch&&request.method==="PATCH"){
+        const response=await handleAdminProductCategoryUpdate(request,env,Number(adminProductCategoryMatch[1]));
+        if(response.ok)scheduleSitemapSnapshotRefresh(env,ctx);
         return response;
       }
       const adminProductByIdMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)$/);

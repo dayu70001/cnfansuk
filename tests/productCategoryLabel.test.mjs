@@ -11,7 +11,13 @@ const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "u
 const taxonomySource = read("lib/catalogTaxonomy.ts");
 const compiledTaxonomy = ts.transpile(taxonomySource, { module: ts.ModuleKind.CommonJS });
 const taxonomyModule = { exports: {} };
-vm.runInNewContext(compiledTaxonomy, { module: taxonomyModule, exports: taxonomyModule.exports });
+vm.runInNewContext(compiledTaxonomy, {
+  module: taxonomyModule,
+  exports: taxonomyModule.exports,
+  require: (name) => name === "./cnfansProductTaxonomy.v2.json"
+    ? { __esModule: true, default: JSON.parse(read("lib/cnfansProductTaxonomy.v2.json")) }
+    : (() => { throw new Error(name); })(),
+});
 const compiledLabel = ts.transpile(read("lib/productCategoryLabel.ts"), { module: ts.ModuleKind.CommonJS });
 const labelModule = { exports: {} };
 vm.runInNewContext(compiledLabel, {
@@ -32,7 +38,7 @@ test("product detail label uses only validated taxonomy pairs", () => {
     ["tops", "shirts", "TOPS / SHIRTS"],
     ["tops", "sweaters", "TOPS / SWEATERS"],
     ["outerwear", "jackets", "OUTERWEAR / JACKETS"],
-    ["outerwear", "puffers", "OUTERWEAR / PUFFERS"],
+    ["outerwear", "puffers", "OUTERWEAR / PUFFER JACKETS"],
     ["outerwear", "coats", "OUTERWEAR / COATS"],
     ["outerwear", "gilets", "OUTERWEAR / GILETS"],
     ["bottoms", "jeans", "BOTTOMS / JEANS"],
