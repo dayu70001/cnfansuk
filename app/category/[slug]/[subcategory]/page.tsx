@@ -131,15 +131,10 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
     : catalog.products;
   const totalProducts = catalog === null ? localFallback.length : catalog.total;
   const totalPages = catalog === null ? Math.ceil(totalProducts / PAGE_SIZE) : catalog.totalPages;
-  const subcategoryProductCount = subcategory === "sweatshirts"
-    ? (sweatshirtsCount > 0 ? sweatshirtsCount : catalog?.total ?? 0)
-    : getSubcategoryCount(filters, slug, subcategory)
-      ?? catalog?.total
-      ?? getProductsByCategory(slug).filter((product) => product.style === subcategory).length;
-
-  // Empty taxonomy pairs (including Gilets while its count is zero) are not
-  // published as indexable pages.
-  if (subcategoryProductCount === 0 || totalProducts === 0 || (page > 1 && page > totalPages)) notFound();
+  // Every known canonical and legacy category URL remains addressable even
+  // when it has no active products. Metadata keeps empty categories noindex;
+  // only an out-of-range pagination request is a 404.
+  if (page > 1 && page > totalPages) notFound();
 
   const brandOptions = getBrandOptionsFromLabels(filters?.brands || []);
   const categoryCanonical = SITE_URL + basePath;
