@@ -63,6 +63,24 @@ test("category update changes only classification fields, records an event, and 
   db.close();
 });
 
+test("category API accepts every frozen Taxonomy 2.0.0 pair and records versioned events",async()=>{
+  for(const parent of taxonomy.categories){
+    for(const child of parent.subcategories){
+      const {db,env,product}=makeEnv();
+      const body=categoryBody(product,{category:parent.id,subcategory:child.slug});
+      const response=await worker.fetch(adminRequest("/admin/products/by-id/41/category",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),env,context);
+      assert.equal(response.status,200,`${parent.id}/${child.slug}`);
+      const result=await response.json();
+      assert.equal(result.changed,true,`${parent.id}/${child.slug}`);
+      const saved=db.prepare("SELECT category,subcategory FROM products WHERE id=41").get();
+      assert.deepEqual({...saved},{category:parent.id,subcategory:child.slug});
+      const event=db.prepare("SELECT taxonomy_version,status,new_category,new_subcategory FROM product_category_change_events WHERE event_id=?").get(result.eventId);
+      assert.deepEqual({...event},{taxonomy_version:taxonomy.version,status:"applied",new_category:parent.id,new_subcategory:child.slug});
+      db.close();
+    }
+  }
+});
+
 test("rollback refuses to overwrite a later product change",async()=>{
   const {db,env,product}=makeEnv();
   const response=await worker.fetch(adminRequest("/admin/products/by-id/41/category",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(categoryBody(product))}),env,context);

@@ -65,3 +65,41 @@ test("all observed production categories remain readable and their legacy SEO ro
   assert.ok(taxonomy.getCatalogSeoSubcategory("tops", "cardigans"));
   assert.ok(taxonomy.getCatalogSeoSubcategory("co-ords-sets", "denim-sets"));
 });
+
+test("all known category URLs remain available when empty while public filters hide zero-count classes", () => {
+  const route = read("app/category/[slug]/[subcategory]/page.tsx");
+  assert.match(route, /if \(!config \|\| !parent\) notFound\(\)/);
+  assert.match(route, /if \(page > 1 && page > totalPages\) notFound\(\)/);
+  assert.doesNotMatch(route, /subcategoryProductCount === 0 \|\| totalProducts === 0/);
+  assert.match(route, /shouldNoindex = productCount !== null && productCount < 5/);
+  assert.match(route, /className="category-empty">No products found for this filter\./);
+
+  const emptyIds = new Set([
+    "outerwear.coats",
+    "co-ords-sets.tailored-sets",
+    "co-ords-sets.knitwear-sets",
+    "co-ords-sets.denim-sets",
+  ]);
+  const counts = config.categories.flatMap((parent) => parent.subcategories.map((child) => ({
+    category: parent.id,
+    subcategory: child.slug,
+    count: emptyIds.has(child.id) ? 0 : child.id === "co-ords-sets.matching-sets" ? 2 : 1,
+  })));
+
+  for (const parent of config.categories) {
+    for (const child of parent.subcategories) {
+      assert.ok(taxonomy.getCatalogSeoSubcategory(parent.id, child.slug), `${parent.id}/${child.slug} remains a known URL`);
+      assert.equal(taxonomy.catalogSeoSubcategoryPath(parent.id, child.slug), `/category/${parent.id}/${child.slug}`);
+    }
+  }
+
+  const visible = config.categories.flatMap((parent) => taxonomy.availableCatalogSubcategories(parent.id, counts));
+  assert.equal(visible.length, 21);
+  assert.equal(visible.some((item) => item.id === "co-ords-sets.matching-sets"), true);
+  assert.equal(visible.some((item) => emptyIds.has(item.id)), false);
+
+  const restoredCounts = counts.map((row) => row.category === "outerwear" && row.subcategory === "coats" ? { ...row, count: 1 } : row);
+  assert.equal(taxonomy.availableCatalogSubcategories("outerwear", restoredCounts).some((item) => item.id === "outerwear.coats"), true);
+  const emptiedCounts = restoredCounts.map((row) => row.category === "outerwear" && row.subcategory === "coats" ? { ...row, count: 0 } : row);
+  assert.equal(taxonomy.availableCatalogSubcategories("outerwear", emptiedCounts).some((item) => item.id === "outerwear.coats"), false);
+});

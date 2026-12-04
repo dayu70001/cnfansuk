@@ -86,11 +86,12 @@ test("direct Sweatshirts page uses exact category/subcategory catalog query and 
   const generalCatalogPage = read("app/catalog/page.tsx");
   const sitemap = read("lib/sitemap.ts");
   assert.match(subcategoryPage, /category:\s*slug,\s*subcategory,\s*q,\s*brand,\s*price,\s*sort,\s*page,\s*limit:\s*PAGE_SIZE/);
-  assert.match(subcategoryPage, /getSubcategoryCount\(filters,\s*slug,\s*subcategory\)[\s\S]*?catalog\?\.total/);
+  assert.match(subcategoryPage, /getSubcategoryCount\(filters,\s*slug,\s*subcategory\)/);
+  assert.match(subcategoryPage, /const totalProducts = catalog === null \? localFallback\.length : catalog\.total/);
   assert.match(subcategoryPage, /sweatshirtFacetCount\s*\?\?\s*0\)\s*<=\s*0/);
   assert.match(subcategoryPage, /getSweatshirtsCatalogCount\s*=\s*cache\(async\s*\(\)/);
   assert.equal((subcategoryPage.match(/await getSweatshirtsCatalogCount\(\)/g) || []).length, 2);
-  assert.match(subcategoryPage, /sweatshirtsCount\s*>\s*0\s*\?\s*sweatshirtsCount\s*:\s*catalog\?\.total/);
+  assert.match(subcategoryPage, /const sweatshirtsCount = \(existingSweatshirtsCount \?\? 0\) > 0/);
   assert.match(subcategoryPage, /PAGE_SIZE\s*=\s*20/);
   assert.match(subcategoryPage, /page\s*>\s*1\s*&&\s*page\s*>\s*totalPages/);
   assert.match(generalCatalogPage, /category:\s*"tops",\s*subcategory:\s*"sweatshirts",\s*page:\s*1,\s*limit:\s*1/);

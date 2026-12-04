@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { loadProjectTypeScript } from "./test-support/loadWorker.mjs";
 const modulePath = path.join(path.dirname(fileURLToPath(import.meta.url)), "classification.ts");
 const classification = loadProjectTypeScript(modulePath);
 const taxonomy = loadProjectTypeScript(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../lib/catalogTaxonomy.ts"));
+const taxonomyDefinition = JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../lib/cnfansProductTaxonomy.v2.json"), "utf8"));
 
 test("Worker title rules use the shared frozen taxonomy and keep ambiguous legacy terms out", () => {
   const cases = [
@@ -35,4 +37,11 @@ test("Worker output validation rejects legacy labels and accepts only canonical 
   assert.equal(taxonomy.isValidCatalogClassification("tops", "sweaters"), false);
   assert.equal(taxonomy.isValidCatalogClassification("co-ords-sets", "trouser-sets"), false);
   assert.equal(taxonomy.isValidCatalogClassification("co-ords-sets", "shorts-sets"), false);
+  const children = taxonomyDefinition.categories.flatMap((parent) => parent.subcategories);
+  assert.equal(children.length, 25);
+  for (const parent of taxonomyDefinition.categories) {
+    for (const child of parent.subcategories) {
+      assert.equal(taxonomy.isValidCatalogClassification(parent.id, child.slug), true, `${parent.id}/${child.slug}`);
+    }
+  }
 });
