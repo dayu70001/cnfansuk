@@ -263,7 +263,7 @@ async function categoryExists(env: MediaEnv, id: string | null): Promise<boolean
   return Boolean(row);
 }
 
-async function syncAssetTags(env: MediaEnv, assetId: string, tags: string[]) {
+function assetTagStatements(env: MediaEnv, assetId: string, tags: string[]) {
   const statements: D1PreparedStatement[] = [env.DB.prepare("DELETE FROM media_asset_tags WHERE asset_id = ?").bind(assetId)];
   for (const tag of tags) {
     const tagId = crypto.randomUUID();
@@ -272,17 +272,17 @@ async function syncAssetTags(env: MediaEnv, assetId: string, tags: string[]) {
       "INSERT OR IGNORE INTO media_asset_tags (asset_id, tag_id) SELECT ?, id FROM media_tags WHERE name = ? COLLATE NOCASE",
     ).bind(assetId, tag));
   }
-  await env.DB.batch(statements);
+  return statements;
 }
 
-async function replaceReferences(env: MediaEnv, assetId: string, references: Array<{ pageName: string; pageUrl: string }>) {
+function assetReferenceStatements(env: MediaEnv, assetId: string, references: Array<{ pageName: string; pageUrl: string }>) {
   const statements: D1PreparedStatement[] = [env.DB.prepare("DELETE FROM media_asset_references WHERE asset_id = ?").bind(assetId)];
   for (const reference of references) {
     statements.push(env.DB.prepare(
       "INSERT OR IGNORE INTO media_asset_references (id, asset_id, page_name, page_url) VALUES (?, ?, ?, ?)",
     ).bind(crypto.randomUUID(), assetId, reference.pageName, reference.pageUrl));
   }
-  await env.DB.batch(statements);
+  return statements;
 }
 
 async function mediaOverview(request: Request, env: MediaEnv) {
@@ -472,15 +472,20 @@ async function createUpload(request: Request, env: MediaEnv) {
   if (mediaType === "video" && durationMs !== null && (durationMs < 0 || durationMs > 86_400_000)) return error(request, "视频时长无效。", 400);
   if (!displayNameBase) return error(request, "素材名称不能为空。", 400);
   if (!await categoryExists(env, categoryId)) return error(request, "所选分类不存在。", 400);
-  const retried = await env.DB.prepare(`SELECT a.*, s.id AS session_id, s.expected_chunks FROM media_assets a
+  const requestLookup = env.DB.prepare(`SELECT a.*, s.id AS session_id, s.expected_chunks FROM media_assets a
     LEFT JOIN media_upload_sessions s ON s.asset_id=a.id AND s.target='original'
     WHERE a.upload_request_id=? ORDER BY s.created_at DESC LIMIT 1`)
-    .bind(clientRequestId).first<MediaAssetRow & { session_id?: string; expected_chunks?: number }>();
-  if (retried) {
+    .bind(clientRequestId);
+  async function replayRequest() {
+    const retried = await requestLookup.first<MediaAssetRow & { session_id?: string; expected_chunks?: number }>();
+    if (!retried) return null;
+    if (requiresFreshUpload(retried)) return error(request, "旧上传任务的格式声明无效，请重新选择文件上传。", 409);
     if (!retried.session_id) return error(request, "该上传任务已存在但缺少分片会话，请在任务列表中重新核查。", 409);
     return json(request, { assetId: retried.id, uploadSessionId: retried.session_id, chunkSize: CHUNK_SIZE,
       chunks: retried.expected_chunks, reusedRequest: true, ready: retried.upload_status === "ready" }, 200);
   }
+  const replayed = await replayRequest();
+  if (replayed) return replayed;
   if (duplicatePolicy !== "independent") {
     const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
       f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
@@ -549,33 +554,23 @@ async function createUpload(request: Request, env: MediaEnv) {
     (id, batch_id, asset_id, target, expected_bytes, expected_chunks, mime_type, status, duplicate_policy)
     VALUES (?, ?, ?, 'original', ?, ?, ?, 'open', ?)`).bind(sessionId, batchId, id, size, chunkCount, mimeType, duplicatePolicy);
   const statements = [insert, createSession];
-  if (duplicatePolicy !== "independent") statements.push(env.DB.prepare("INSERT OR IGNORE INTO media_content_hash_claims(sha256,asset_id) VALUES(?,?)").bind(clientSha256, id));
+  if (duplicatePolicy !== "independent") statements.push(env.DB.prepare("INSERT INTO media_content_hash_claims(sha256,asset_id) VALUES(?,?)").bind(clientSha256, id));
+  statements.push(...assetTagStatements(env, id, tags), ...assetReferenceStatements(env, id, references));
   try {
     await env.DB.batch(statements);
-    if (duplicatePolicy !== "independent") {
-      const claim = await env.DB.prepare("SELECT asset_id FROM media_content_hash_claims WHERE sha256=? LIMIT 1").bind(clientSha256).first<{ asset_id: string }>();
-      if (claim && claim.asset_id !== id) {
-        await env.DB.prepare("DELETE FROM media_assets WHERE id=?").bind(id).run();
-        const existing = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
-          f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
-          f.name AS folder_name,f.product_code,f.product_title_snapshot
-          FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE a.id=? LIMIT 1`).bind(claim.asset_id).first();
-        return json(request, { duplicate: true, duplicatePolicy, existing }, 409);
-      }
-    }
-    await syncAssetTags(env, id, tags);
-    await replaceReferences(env, id, references);
   } catch (cause) {
+    // A failed batch leaves no session or claim. A concurrent replay can still own the request.
+    const concurrent = await replayRequest().catch(() => null);
+    if (concurrent) return concurrent;
+    if (duplicatePolicy !== "independent") {
+      const existing = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
+        f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
+        f.name AS folder_name,f.product_code,f.product_title_snapshot
+        FROM media_content_hash_claims h JOIN media_assets a ON a.id=h.asset_id
+        LEFT JOIN media_folders f ON f.id=a.folder_id WHERE h.sha256=? LIMIT 1`).bind(clientSha256).first().catch(() => null);
+      if (existing) return json(request, { duplicate: true, duplicatePolicy, existing }, 409);
+    }
     console.error(JSON.stringify({ event: "media_upload_init_failed", assetId: id, cause: cause instanceof Error ? cause.message : "unknown" }));
-    await env.DB.batch([
-      env.DB.prepare("UPDATE media_assets SET upload_status = 'failed', failed_reason = '上传任务初始化失败', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND upload_status = 'uploading'").bind(id),
-      env.DB.prepare("UPDATE media_upload_sessions SET status = 'failed', last_error = 'init_failed' WHERE id = ? AND status = 'open'").bind(sessionId),
-      env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id=?").bind(id),
-    ]).catch(() => undefined);
-    const concurrent = await env.DB.prepare(`SELECT a.id,s.id AS session_id,s.expected_chunks FROM media_assets a
-      JOIN media_upload_sessions s ON s.asset_id=a.id AND s.target='original' WHERE a.upload_request_id=? LIMIT 1`)
-      .bind(clientRequestId).first<{ id: string; session_id: string; expected_chunks: number }>().catch(() => null);
-    if (concurrent) return json(request, { assetId: concurrent.id, uploadSessionId: concurrent.session_id, chunkSize: CHUNK_SIZE, chunks: concurrent.expected_chunks, reusedRequest: true }, 200);
     return error(request, "创建上传任务失败，请重试。", 500);
   }
   return json(request, { assetId: id, uploadSessionId: sessionId, chunkSize: CHUNK_SIZE, chunks: chunkCount,
@@ -680,6 +675,14 @@ async function uploadChunk(request: Request, env: MediaEnv, sessionId: string, i
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength !== expectedChunkBytes) return error(request, "上传分片大小与任务不一致。", 400);
   if (index === 0 && !validSignature(session.target, session.mime_type, new Uint8Array(bytes).subarray(0, 32))) {
+    // A bad part alone is retryable. Only a full, hash-matching file proves this declaration is unusable.
+    if (session.target === "original" && session.expected_chunks === 1) {
+      const asset = await getAsset(env, session.asset_id);
+      if (asset?.upload_status === "uploading" && createHash("sha256").update(new Uint8Array(bytes)).digest("hex") === asset.client_sha256) {
+        await failOriginalUpload(env, asset.id, session.id, "first_part_signature_mismatch");
+        return error(request, "文件内容与声明格式不匹配。请重新选择文件上传。", 415);
+      }
+    }
     return error(request, "文件内容与声明格式不匹配。", 415);
   }
   const key = uploadChunkKey(session.id, index);
@@ -811,13 +814,22 @@ async function removeDuplicateOriginal(env: MediaEnv, asset: MediaAssetRow, sess
 }
 
 async function failOriginalUpload(env: MediaEnv, assetId: string, sessionId: string, reason: string) {
+  // The exact pending session must transition first, or this batch leaves the asset and hash alone.
   await env.DB.batch([
-    env.DB.prepare(`UPDATE media_assets SET upload_status = 'failed', failed_reason = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND upload_status IN ('uploading', 'processing')`).bind(reason, assetId),
     env.DB.prepare(`UPDATE media_upload_sessions SET status = 'failed', last_error = ?
-      WHERE id = ? AND status = 'open'`).bind(reason, sessionId),
-    env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id=?").bind(assetId),
+      WHERE id = ? AND asset_id = ? AND target = 'original' AND status = 'open'
+        AND EXISTS (SELECT 1 FROM media_assets WHERE id = ? AND upload_status = 'uploading' AND deleted_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM media_upload_sessions WHERE asset_id = ? AND id <> ? AND target = 'original' AND status = 'open')`)
+      .bind(reason, sessionId, assetId, assetId, assetId, sessionId),
+    env.DB.prepare(`UPDATE media_assets SET upload_status = 'failed', failed_reason = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND changes() = 1`).bind(reason, assetId),
+    env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id = ? AND changes() = 1").bind(assetId),
   ]);
+}
+
+function requiresFreshUpload(asset: MediaAssetRow) {
+  return asset.upload_status === "failed" && (asset.failed_reason === "first_part_signature_mismatch"
+    || asset.failed_reason === "legacy_failed_upload_no_staged_objects");
 }
 
 async function publishVerifiedVideo(env: MediaEnv, asset: MediaAssetRow, request: Request) {
@@ -936,6 +948,7 @@ async function retryOriginalUpload(request: Request, env: MediaEnv, assetId: str
   if (!validId(assetId)) return error(request, "素材标识无效。", 400);
   const asset = await getAsset(env, assetId);
   if (!asset || asset.deleted_at) return error(request, "未找到可重试素材。", 404);
+  if (requiresFreshUpload(asset)) return error(request, "旧上传任务的格式声明无效，请重新选择文件上传。", 409);
   const prior = await env.DB.prepare("SELECT * FROM media_upload_sessions WHERE asset_id=? AND target='original' ORDER BY created_at DESC LIMIT 1")
     .bind(assetId).first<UploadSessionRow>();
   if (!prior) return error(request, "原始上传会话不存在。", 409);
@@ -1022,10 +1035,11 @@ async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string
         results = await env.DB.batch([
           env.DB.prepare(`UPDATE media_assets SET sha256 = ?, upload_status = CASE WHEN visibility = 'private' THEN 'ready' ELSE 'processing' END,
             failed_reason = '', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND upload_status = 'uploading'
-            AND original_bytes = ? AND client_sha256 = ? AND original_key = ?`)
-            .bind(info.actualSha256, asset.id, session.expected_bytes, asset.client_sha256, asset.original_key),
+            AND original_bytes = ? AND client_sha256 = ? AND original_key = ?
+            AND EXISTS (SELECT 1 FROM media_upload_sessions WHERE id = ? AND status = 'open')`)
+            .bind(info.actualSha256, asset.id, session.expected_bytes, asset.client_sha256, asset.original_key, session.id),
           env.DB.prepare(`UPDATE media_upload_sessions SET status = 'complete', completed_at = CURRENT_TIMESTAMP, last_error = ''
-            WHERE id = ? AND status = 'open'`).bind(session.id),
+            WHERE id = ? AND status = 'open' AND changes() = 1`).bind(session.id),
         ]);
       } catch (cause) {
         const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
@@ -1302,8 +1316,7 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
         VALUES(?,?,?,?,?)`).bind(assetId, productAssociationToUpdate.product_code, productAssociationToUpdate.title,
         productAssociationToUpdate.slug, `/product/${encodeURIComponent(productAssociationToUpdate.slug)}`),
     ]);
-    await syncAssetTags(env, assetId, tags);
-    await replaceReferences(env, assetId, references);
+    await env.DB.batch([...assetTagStatements(env, assetId, tags), ...assetReferenceStatements(env, assetId, references)]);
   } catch {
     return error(request, "素材基础信息已保存，但标签或引用记录未完成同步；请重新保存。", 503);
   }
