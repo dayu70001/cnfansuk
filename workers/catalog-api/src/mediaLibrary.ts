@@ -142,12 +142,16 @@ function extensionFor(filename: string): string | null {
   return ["jpg", "jpeg", "png", "webp", "mp4"].includes(extension) ? extension : null;
 }
 
-function mimeMatches(extension: string, mime: string): boolean {
-  const allowed: Record<string, string> = {
-    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
-    mp4: "video/mp4",
-  };
-  return allowed[extension] === mime.toLowerCase();
+function uploadExtension(filename: string, mime: string): string | null {
+  const extension = extensionFor(filename);
+  if (!extension) return null;
+  if (extension === "mp4") return mime === "video/mp4" ? extension : null;
+  // The original filename is kept for reference. The archive extension follows the
+  // declared image format, which is verified against the bytes during upload.
+  if (mime === "image/jpeg") return extension === "jpeg" ? "jpeg" : "jpg";
+  if (mime === "image/png") return "png";
+  if (mime === "image/webp") return "webp";
+  return null;
 }
 
 function mediaTypeFor(extension: string): "image" | "video" {
@@ -429,8 +433,8 @@ async function createUpload(request: Request, env: MediaEnv) {
   await cleanupExpiredMediaUploads(env);
   const body = await parseJson(request);
   const originalFilename = text(body?.originalFilename, 240).replace(/[\\/]/g, "_");
-  const extension = extensionFor(originalFilename);
   const mimeType = text(body?.mimeType, 80).toLowerCase();
+  const extension = uploadExtension(originalFilename, mimeType);
   const size = Number(body?.size);
   const clientSha256 = text(body?.sha256, 64).toLowerCase();
   const visibility = body?.visibility === "public" ? "public" : body?.visibility === "private" ? "private" : "";
@@ -454,7 +458,7 @@ async function createUpload(request: Request, env: MediaEnv) {
   const batchId = text(body?.batchId, 36);
   const altText = text(body?.altText, 400);
   const note = text(body?.note, 2000);
-  if (!extension || !mimeMatches(extension, mimeType) || !mediaType) return error(request, "文件格式不受支持。请上传 JPG、JPEG、PNG、WebP 或 MP4；WebM 和 HEIC 暂不支持。", 415);
+  if (!extension || !mediaType) return error(request, "文件格式不受支持。请上传 JPG、JPEG、PNG、WebP 或 MP4；WebM 和 HEIC 暂不支持。", 415);
   if (!Number.isSafeInteger(size) || size < 1 || size > maxSize) return error(request, mediaType === "image" ? "图片不能超过20MB。" : "视频不能超过50MB。", 413);
   if (!SHA256_PATTERN.test(clientSha256) || !validId(batchId) || !validId(clientRequestId)) return error(request, "文件校验信息、批次或单文件任务标识无效。", 400);
   if (visibility === "public" && [categoryKey, categoryKeyForLegacyId(categoryId)].some(

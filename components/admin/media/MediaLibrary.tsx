@@ -119,7 +119,6 @@ const API = "/api/admin/media";
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-const ACCEPTED = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4"]);
 const UPLOAD_CATEGORIES = [
   { id: "cat-product", name: "商品实拍" }, { id: "cat-sizing", name: "尺码实测" },
   { id: "cat-review", name: "客户反馈" }, { id: "cat-production", name: "工厂与生产" },
@@ -162,6 +161,18 @@ function fileMime(file: File) {
   if (extension === "webp") return "image/webp";
   if (extension === "mp4") return "video/mp4";
   return "application/octet-stream";
+}
+
+async function uploadMime(file: File) {
+  if (!/\.(?:jpe?g|png|webp)$/i.test(file.name)) {
+    return /\.mp4$/i.test(file.name) && fileMime(file) === "video/mp4" ? "video/mp4" : null;
+  }
+  const header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const matches = (signature: number[], offset = 0) => signature.every((byte, index) => header[offset + index] === byte);
+  if (matches([0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (matches([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) && matches([0x49, 0x48, 0x44, 0x52], 12)) return "image/png";
+  if (matches([0x52, 0x49, 0x46, 0x46]) && matches([0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
+  return null;
 }
 
 function canvasBlob(canvas: HTMLCanvasElement, quality: number) {
@@ -563,8 +574,8 @@ export function MediaLibrary({ initialQuickSource }: { initialQuickSource?: Quic
     updateJob(jobId, { status: "处理中", progress: 0, error: "" });
     try {
       const file = job.file;
-      const mimeType = fileMime(file);
-      if (!ACCEPTED.has(mimeType)) throw new Error("文件格式不受支持。请上传 JPG、JPEG、PNG、WebP 或 MP4；WebM 和 HEIC 暂不支持。");
+      const mimeType = await uploadMime(file);
+      if (!mimeType) throw new Error("文件格式不受支持。请上传 JPG、JPEG、PNG、WebP 或 MP4；WebM 和 HEIC 暂不支持。");
       const mediaType = mimeType.startsWith("image/") ? "image" : "video";
       if (file.size < 1 || file.size > (mediaType === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES)) {
         throw new Error(mediaType === "image" ? "图片不能超过20MB。" : "视频不能超过50MB。");

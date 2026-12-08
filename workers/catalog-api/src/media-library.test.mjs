@@ -219,7 +219,7 @@ test("private-original route is not exposed anonymously", async () => {
   assert.deepEqual(state.privateGets, []);
 });
 
-test("confirmed uploads allocate names and sequence scope from the stable product folder", async () => {
+test("confirmed uploads allocate names and sequence scope from the stable product folder", async (t) => {
   const captured = { batches: [], runs: [] };
   const DB = {
     prepare(sql) {
@@ -242,25 +242,40 @@ test("confirmed uploads allocate names and sequence scope from the stable produc
     },
     async batch(statements) { captured.batches.push(...statements.map((item) => ({ sql: item.sql, values: item.values }))); return []; },
   };
-  const response = await worker.fetch(request("/admin/media/uploads", {
+  const createUpload = (originalFilename, mimeType) => worker.fetch(request("/admin/media/uploads", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ batchId: "8c3a9f80-28bb-4d5c-83a8-fd147716ac62", clientRequestId: "a9a73d8e-88c1-4b02-b34f-7f76bd1cb7f5",
-      originalFilename: "photo.png", mimeType: "image/png", size: 64, sha256: "a".repeat(64), visibility: "private", publicConsent: false,
+      originalFilename, mimeType, size: 64, sha256: "a".repeat(64), visibility: "private", publicConsent: false,
       categoryId: "cat-product", categoryKey: "product-photos", productCode: "CNF-SIZE-1", productTitle: "Jacket",
       displayNameBase: "Jacket", duplicatePolicy: "independent" }),
   }), { DB, ADMIN_TOKEN: ADMIN }, {});
-  assert.equal(response.status, 201);
-  const payload = await response.json();
-  assert.equal(typeof payload.assetId, "string");
-  assert.equal(payload.folder.id, "folder-product");
-  const insert = captured.batches.find(({ sql }) => /INSERT INTO media_assets/.test(sql));
-  assert.ok(insert);
-  assert.equal(insert.values[1], "Jacket - 008.png");
-  assert.equal(insert.values[5], "folder-product");
-  assert.equal(insert.values[6], "folder-product", "sequence scope remains the product folder even if the file later moves into a case folder");
-  assert.equal((insert.sql.match(/\?/g) || []).length, insert.values.length);
-  assert.ok(captured.runs.some(({ sql, values }) => /INSERT INTO media_folder_sequence_allocations/.test(sql)
-    && values.includes("folder-product")));
+  for (const [filename, mime, extension] of [
+    ["photo.png", "image/png", "png"], ["photo.png", "image/jpeg", "jpg"],
+    ["photo.jpeg", "image/jpeg", "jpeg"], ["photo.jpg", "image/webp", "webp"],
+  ]) {
+    await t.test(`${filename} declared as ${mime}`, async () => {
+      captured.batches.length = 0;
+      captured.runs.length = 0;
+      const response = await createUpload(filename, mime);
+      assert.equal(response.status, 201);
+      const payload = await response.json();
+      assert.equal(typeof payload.assetId, "string");
+      assert.equal(payload.folder.id, "folder-product");
+      const insert = captured.batches.find(({ sql }) => /INSERT INTO media_assets/.test(sql));
+      assert.ok(insert);
+      assert.equal(insert.values[1], `Jacket - 008.${extension}`);
+      assert.equal(insert.values[5], "folder-product");
+      assert.equal(insert.values[6], "folder-product", "sequence scope remains the product folder even if the file later moves into a case folder");
+      assert.deepEqual(insert.values.slice(7, 11), [filename, "image", mime, extension]);
+      assert.equal(insert.values[12], `originals/${payload.assetId}/source.${extension}`);
+      assert.equal((insert.sql.match(/\?/g) || []).length, insert.values.length);
+      assert.ok(captured.runs.some(({ sql, values }) => /INSERT INTO media_folder_sequence_allocations/.test(sql)
+        && values.includes("folder-product")));
+    });
+  }
+  for (const [filename, mime] of [["photo.mp4", "image/jpeg"], ["photo.png", "video/mp4"], ["photo.heic", "image/jpeg"]]) {
+    assert.equal((await createUpload(filename, mime)).status, 415);
+  }
 });
 
 test("saving asset metadata returns a complete detail payload with persisted tags and references", async () => {
