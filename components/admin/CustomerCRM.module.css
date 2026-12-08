@@ -1,0 +1,48 @@
+.root { display: grid; gap: 18px; color: #171717; }
+.toolbar { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
+.toolbar h1 { margin: 4px 0 8px; font-size: clamp(30px, 5vw, 42px); font-weight: 500; }
+.toolbar p { margin: 0; color: #666; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stats > div { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid #dedbd5; background: #fff; }
+.stats strong { font-size: 24px; font-weight: 600; }
+.stats span,.muted { color: #777; font-size: 13px; }
+.notice { margin: 0; padding: 12px 14px; border: 1px solid #b8b2a8; background: #faf9f6; }
+.layout { display: grid; grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.7fr); align-items: start; gap: 16px; }
+.listPanel,.detailPanel,.createCard { min-width: 0; border: 1px solid #dedbd5; background: #fff; padding: 16px; }
+.listPanel { display: grid; gap: 8px; }
+.filters { display: grid; gap: 9px; padding-bottom: 10px; }
+.filters > div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.filters input:not([type=checkbox]),.filters select,.formGrid input,.formGrid select,.formGrid textarea,.inlineForm input { min-width: 0; width: 100%; padding: 10px 11px; border: 1px solid #d5d2cb; border-radius: 0; background: #fff; color: #171717; font: inherit; }
+.checkbox { display: flex !important; grid-template-columns: auto 1fr !important; align-items: center; gap: 8px; }
+.checkbox input { width: auto !important; }
+.customerRow { display: grid; gap: 6px; width: 100%; padding: 12px; text-align: left; border: 1px solid #e4e1dc; background: #fff; color: inherit; cursor: pointer; }
+.customerRow:hover,.active { border-color: #24211c; background: #faf9f6; }
+.customerRow > span { display: flex; justify-content: space-between; gap: 8px; }
+.customerRow small { color: #777; font-size: 12px; }
+.detailPanel { display: grid; gap: 14px; }
+.detailHead { display: flex; justify-content: space-between; align-items: start; gap: 14px; padding-bottom: 8px; border-bottom: 1px solid #e3e0db; }
+.detailHead h2 { margin: 4px 0; font-size: 24px; font-weight: 500; }
+.detailHead p { margin: 0; color: #777; }
+.detailHead small { color: #777; }
+.section { display: grid; gap: 12px; padding: 15px 0; border-bottom: 1px solid #e8e5df; }
+.section h3,.createCard h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.section > p { margin: 0; }
+.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.formGrid label { display: grid; align-content: start; gap: 5px; color: #57534d; font-size: 13px; }
+.wide { grid-column: 1 / -1; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.record,.recordBlock { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e5e2dc; }
+.record p,.recordBlock p { margin: 5px 0; color: #5e5b55; font-size: 13px; line-height: 1.5; }
+.record small,.recordBlock small { color: #777; }
+.recordBlock { display: grid; align-items: start; justify-content: stretch; }
+.inlineForm { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.itemLine { display: block; }
+.empty { padding: 18px; color: #777; text-align: center; }
+.createCard { display: grid; gap: 12px; }
+.createCard h2 { margin-bottom: 2px; }
+.measurementGuides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.measurementGuides article { display: grid; justify-items: center; gap: 8px; min-width: 0; padding: 12px; border: 1px solid #e4e1dc; color: #315b49; }
+.measurementGuides svg { width: min(100%, 240px); height: 150px; }
+.measurementGuides small { color: #666; line-height: 1.5; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .toolbar,.detailHead { align-items: start; flex-direction: column; } .formGrid,.measurementGuides { grid-template-columns: 1fr; } .wide { grid-column: auto; } }

@@ -20,6 +20,8 @@ function makeEnv() {
   const state = { privateGets: [], publicGets: [], writes: 0, tags: [], references: [] };
   const asset = {
     id: ASSET_ID,
+    folder_id: "folder-test-product",
+    sequence_scope_id: "folder-test-product",
     display_name: "测试商品实拍",
     original_filename: "synthetic-test.png",
     media_type: "image",
@@ -55,6 +57,7 @@ function makeEnv() {
           return {
             async first() {
               if (/SELECT \* FROM media_assets WHERE id = \?/i.test(sql)) return { ...asset };
+              if (/SELECT \* FROM media_folders WHERE id=\? LIMIT 1/i.test(sql)) return { id: values[0], category_key: "product-photos", folder_type: "product", product_code: "" };
               if (/SELECT id FROM media_categories WHERE id = \?/i.test(sql)) return { id: values[0] };
               if (/SELECT name FROM media_categories WHERE id = \?/i.test(sql)) return { name: "商品实拍" };
               if (/SELECT COUNT\(\*\) AS total FROM media_assets/i.test(sql)) return { total: 1 };
@@ -216,6 +219,50 @@ test("private-original route is not exposed anonymously", async () => {
   assert.deepEqual(state.privateGets, []);
 });
 
+test("confirmed uploads allocate names and sequence scope from the stable product folder", async () => {
+  const captured = { batches: [], runs: [] };
+  const DB = {
+    prepare(sql) {
+      return { bind(...values) { return {
+        sql, values,
+        async first() {
+          if (/SELECT id FROM media_categories/.test(sql)) return { id: values[0] };
+          if (/SELECT a\.\*, s\.id AS session_id/.test(sql)) return null;
+          if (/SELECT product_code, title FROM products/.test(sql)) return { product_code: "CNF-SIZE-1", title: "Jacket" };
+          if (/SELECT \* FROM media_folders WHERE business_key/.test(sql)) return { id: "folder-product", product_code: "CNF-SIZE-1", category_key: "product-photos", folder_type: "product", name: "Jacket · CNF-SIZE-1" };
+          if (/COUNT\(DISTINCT asset_id\)/.test(sql)) return { count: 0 };
+          if (/SELECT folder_id,scope_folder_id,sequence_number,asset_id FROM media_folder_sequence_allocations/.test(sql)) return null;
+          if (/WITH RECURSIVE ancestors/.test(sql)) return { id: "folder-product" };
+          if (/UPDATE media_folder_sequence_counters/.test(sql)) return { sequence_number: 8 };
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { captured.runs.push({ sql, values }); return { meta: { changes: 1 } }; },
+      }; } };
+    },
+    async batch(statements) { captured.batches.push(...statements.map((item) => ({ sql: item.sql, values: item.values }))); return []; },
+  };
+  const response = await worker.fetch(request("/admin/media/uploads", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ batchId: "8c3a9f80-28bb-4d5c-83a8-fd147716ac62", clientRequestId: "a9a73d8e-88c1-4b02-b34f-7f76bd1cb7f5",
+      originalFilename: "photo.png", mimeType: "image/png", size: 64, sha256: "a".repeat(64), visibility: "private", publicConsent: false,
+      categoryId: "cat-product", categoryKey: "product-photos", productCode: "CNF-SIZE-1", productTitle: "Jacket",
+      displayNameBase: "Jacket", duplicatePolicy: "independent" }),
+  }), { DB, ADMIN_TOKEN: ADMIN }, {});
+  assert.equal(response.status, 201);
+  const payload = await response.json();
+  assert.equal(typeof payload.assetId, "string");
+  assert.equal(payload.folder.id, "folder-product");
+  const insert = captured.batches.find(({ sql }) => /INSERT INTO media_assets/.test(sql));
+  assert.ok(insert);
+  assert.equal(insert.values[1], "Jacket - 008.png");
+  assert.equal(insert.values[5], "folder-product");
+  assert.equal(insert.values[6], "folder-product", "sequence scope remains the product folder even if the file later moves into a case folder");
+  assert.equal((insert.sql.match(/\?/g) || []).length, insert.values.length);
+  assert.ok(captured.runs.some(({ sql, values }) => /INSERT INTO media_folder_sequence_allocations/.test(sql)
+    && values.includes("folder-product")));
+});
+
 test("saving asset metadata returns a complete detail payload with persisted tags and references", async () => {
   const { env } = makeEnv();
   const response = await worker.fetch(request(`/admin/media/assets/${ASSET_ID}`, {
@@ -298,7 +345,7 @@ function makeFinalizeEnv(expectedBytes, options = {}) {
             async first() {
               if (/SELECT \* FROM media_upload_sessions/i.test(sql)) return session;
               if (/SELECT \* FROM media_assets WHERE id/i.test(sql)) return asset;
-              if (/SELECT id, display_name FROM media_assets WHERE sha256/i.test(sql)) return options.duplicate || null;
+              if (/SELECT a\.id,a\.display_name,a\.upload_status,a\.folder_id,a\.sequence_number/i.test(sql)) return options.duplicate || null;
               if (/SELECT status FROM media_upload_sessions/i.test(sql)) return { status: session.status };
               return null;
             },
@@ -453,7 +500,7 @@ function makeRevokeEnv(options = {}) {
   const publicKey = `assets/${ASSET_ID}.webp`;
   const thumbKey = `assets/${ASSET_ID}-thumb.webp`;
   const asset = {
-    id: ASSET_ID, display_name: "公开测试图片", original_filename: "photo.png", media_type: "image",
+    id: ASSET_ID, folder_id: "folder-test-other", sequence_scope_id: "folder-test-other", display_name: "公开测试图片", original_filename: "photo.png", media_type: "image",
     original_mime_type: "image/png", original_extension: "png", category_id: null,
     original_key: `originals/${ASSET_ID}/source.png`, public_key: publicKey, thumbnail_key: thumbKey,
     original_bytes: 100, public_bytes: 50, thumbnail_bytes: 20, width: 20, height: 30, duration_ms: null,
@@ -469,6 +516,7 @@ function makeRevokeEnv(options = {}) {
           return {
             async first() {
               if (/SELECT \* FROM media_assets WHERE id/i.test(sql)) return { ...asset };
+              if (/SELECT \* FROM media_folders WHERE id=\? LIMIT 1/i.test(sql)) return { id: values[0], category_key: "other", folder_type: "manual", product_code: "" };
               if (/SELECT t\.name FROM media_asset_tags/i.test(sql)) return null;
               return null;
             },
@@ -486,10 +534,11 @@ function makeRevokeEnv(options = {}) {
               if (/SET display_name = \?/i.test(sql)) {
                 if (options.failDatabaseFinalize) throw new Error("synthetic D1 write failure");
                 asset.display_name = values[0];
-                asset.category_id = values[1];
-                asset.note_zh = values[2];
-                asset.alt_text_en = values[3];
-                asset.visibility = values[4];
+                asset.folder_id = values[2];
+                asset.category_id = values[3];
+                asset.note_zh = values[4];
+                asset.alt_text_en = values[5];
+                asset.visibility = values[6];
                 asset.public_key = null;
                 asset.thumbnail_key = null;
                 asset.public_bytes = 0;

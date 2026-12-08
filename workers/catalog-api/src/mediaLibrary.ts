@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { categoryKeyForLegacyId, ensureUploadFolder, handleMediaFolderRequest } from "./mediaFolders";
 
 const IMAGE_LIMIT = 20 * 1024 * 1024;
 const VIDEO_LIMIT = 50 * 1024 * 1024;
@@ -54,6 +55,11 @@ type MediaAssetRow = {
   created_at: string;
   updated_at: string;
   archived_at: string | null;
+  folder_id?: string | null;
+  display_name_base?: string;
+  sequence_number?: number | null;
+  upload_request_id?: string | null;
+  deleted_at?: string | null;
 };
 
 type UploadSessionRow = {
@@ -69,6 +75,7 @@ type UploadSessionRow = {
   status: "open" | "complete" | "failed";
   last_error: string;
   created_at: string;
+  duplicate_policy?: "reuse" | "independent" | "skip";
 };
 
 type TagRow = { asset_id: string; name: string };
@@ -206,6 +213,9 @@ function getPublicUrl(env: MediaEnv, key: string | null) {
 async function purgePublicMediaCache(env: MediaEnv, assetId: string, publicKey: string, thumbnailKey: string) {
   // Staging uses a workers.dev hostname rather than the Production R2 custom
   // domain. Never let a Staging revoke request purge URLs in the Production zone.
+  if (isLoopbackOrigin(env.MEDIA_LOCAL_ORIGIN) && isLoopbackOrigin(env.MEDIA_PUBLIC_BASE_URL)) {
+    return { ok: true as const, mode: "local-source-only" as const };
+  }
   if (isMediaStaging(env)) return { ok: true as const, mode: "staging-source-only" as const };
 
   const zoneId = env.CLOUDFLARE_ZONE_ID?.trim() || "";
@@ -321,6 +331,13 @@ function normalizedQuery(value: string | null) {
   return (value || "").trim().slice(0, 120);
 }
 
+function sequencedDisplayName(baseValue: string, sequence: number | null | undefined, extension: string) {
+  const base = text(baseValue, 150).replace(/\s+-\s+\d+\.[a-z0-9]{1,8}$/i, "").replace(/\.[a-z0-9]{1,8}$/i, "").trim();
+  return sequence && sequence > 0
+    ? `${base || "素材"} - ${String(sequence).padStart(3, "0")}.${extension.toLowerCase()}`
+    : text(baseValue, 180);
+}
+
 async function listAssets(request: Request, env: MediaEnv) {
   const url = new URL(request.url);
   const query = normalizedQuery(url.searchParams.get("q"));
@@ -328,13 +345,16 @@ async function listAssets(request: Request, env: MediaEnv) {
   const visibility = url.searchParams.get("visibility");
   const categoryId = url.searchParams.get("categoryId");
   const archived = url.searchParams.get("archived") === "true" ? 1 : 0;
+  const deleted = url.searchParams.get("deleted") === "true";
+  const folderId = text(url.searchParams.get("folderId"), 100);
   const status = url.searchParams.get("status") || "ready";
   const sort = url.searchParams.get("sort") === "size" ? "original_bytes" : "created_at";
   const direction = url.searchParams.get("direction") === "asc" ? "ASC" : "DESC";
   const limit = Math.min(Math.max(Number.parseInt(url.searchParams.get("limit") || "24", 10) || 24, 1), 48);
   const offset = Math.max(Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0, 0);
-  const clauses = ["a.is_archived = ?"];
+  const clauses = ["a.is_archived = ?", deleted ? "a.deleted_at IS NOT NULL" : "a.deleted_at IS NULL"];
   const values: Array<string | number> = [archived];
+  if (folderId) { clauses.push("a.folder_id = ?"); values.push(folderId); }
   if (status !== "all") { clauses.push("a.upload_status = ?"); values.push(status === "failed" ? "failed" : "ready"); }
   if (type === "image" || type === "video") { clauses.push("a.media_type = ?"); values.push(type); }
   if (visibility === "public" || visibility === "private") { clauses.push("a.visibility = ?"); values.push(visibility); }
@@ -377,6 +397,8 @@ async function listAssets(request: Request, env: MediaEnv) {
     media_type: asset.media_type,
     original_mime_type: asset.original_mime_type,
     category_id: asset.category_id,
+    folder_id: asset.folder_id || null,
+    sequence_number: asset.sequence_number ?? null,
     category_name: asset.category_name || null,
     original_bytes: asset.original_bytes,
     public_bytes: asset.public_bytes,
@@ -414,11 +436,18 @@ async function createUpload(request: Request, env: MediaEnv) {
   const visibility = body?.visibility === "public" ? "public" : body?.visibility === "private" ? "private" : "";
   const publicConsent = body?.publicConsent === true;
   const categoryId = body?.categoryId === null || body?.categoryId === "" ? null : text(body?.categoryId, 80);
+  const categoryKey = text(body?.categoryKey, 50) || categoryKeyForLegacyId(categoryId);
+  const productCode = text(body?.productCode, 40);
+  const orderNumber = text(body?.orderNumber, 40);
+  const orderItemId = Number(body?.orderItemId || 0);
+  const folderId = text(body?.folderId, 100);
+  const duplicatePolicy = body?.duplicatePolicy === "independent" ? "independent" : body?.duplicatePolicy === "skip" ? "skip" : "reuse";
+  const clientRequestId = text(body?.clientRequestId, 36) || crypto.randomUUID();
   const tags = safeTags(body?.tags);
   const references = safeReferences(body?.references);
   const mediaType = extension ? mediaTypeFor(extension) : null;
   const maxSize = mediaType === "image" ? IMAGE_LIMIT : VIDEO_LIMIT;
-  const displayName = text(body?.displayName || originalFilename.replace(/\.[^.]+$/, ""), 180);
+  const displayNameBase = text(body?.displayNameBase || body?.displayName || originalFilename.replace(/\.[^.]+$/, ""), 150);
   const width = Number.isSafeInteger(body?.width) ? Number(body?.width) : null;
   const height = Number.isSafeInteger(body?.height) ? Number(body?.height) : null;
   const durationMs = Number.isSafeInteger(body?.durationMs) ? Number(body?.durationMs) : null;
@@ -427,33 +456,109 @@ async function createUpload(request: Request, env: MediaEnv) {
   const note = text(body?.note, 2000);
   if (!extension || !mimeMatches(extension, mimeType) || !mediaType) return error(request, "文件格式不受支持。请上传 JPG、JPEG、PNG、WebP 或 MP4；WebM 和 HEIC 暂不支持。", 415);
   if (!Number.isSafeInteger(size) || size < 1 || size > maxSize) return error(request, mediaType === "image" ? "图片不能超过20MB。" : "视频不能超过50MB。", 413);
-  if (!SHA256_PATTERN.test(clientSha256) || !validId(batchId)) return error(request, "文件校验信息或批次标识无效。", 400);
+  if (!SHA256_PATTERN.test(clientSha256) || !validId(batchId) || !validId(clientRequestId)) return error(request, "文件校验信息、批次或单文件任务标识无效。", 400);
+  if (visibility === "public" && [categoryKey, categoryKeyForLegacyId(categoryId)].some(
+    (key) => key === "size-measurements" || key === "customer-feedback"
+  )) return error(request, "实测及客户反馈请先上传为私有，再完成案例确认后公开。", 403);
   if (!visibility || (visibility === "public" && !publicConsent)) return error(request, "选择公开素材前，必须确认素材可公开且不含个人信息。", 400);
   if (tags === null || references === null) return error(request, "标签或引用页面数据无效。", 400);
   if (mediaType === "image" && (width !== null || height !== null) && (!width || !height || width > 20_000 || height > 20_000)) {
     return error(request, "图片尺寸信息无效。", 400);
   }
   if (mediaType === "video" && durationMs !== null && (durationMs < 0 || durationMs > 86_400_000)) return error(request, "视频时长无效。", 400);
+  if (!displayNameBase) return error(request, "素材名称不能为空。", 400);
   if (!await categoryExists(env, categoryId)) return error(request, "所选分类不存在。", 400);
+  const retried = await env.DB.prepare(`SELECT a.*, s.id AS session_id, s.expected_chunks FROM media_assets a
+    LEFT JOIN media_upload_sessions s ON s.asset_id=a.id AND s.target='original'
+    WHERE a.upload_request_id=? ORDER BY s.created_at DESC LIMIT 1`)
+    .bind(clientRequestId).first<MediaAssetRow & { session_id?: string; expected_chunks?: number }>();
+  if (retried) {
+    if (!retried.session_id) return error(request, "该上传任务已存在但缺少分片会话，请在任务列表中重新核查。", 409);
+    return json(request, { assetId: retried.id, uploadSessionId: retried.session_id, chunkSize: CHUNK_SIZE,
+      chunks: retried.expected_chunks, reusedRequest: true, ready: retried.upload_status === "ready" }, 200);
+  }
+  if (duplicatePolicy !== "independent") {
+    const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
+      f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
+      f.name AS folder_name,f.product_code,f.product_title_snapshot
+      FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id
+      WHERE a.client_sha256=? AND a.upload_status IN ('uploading','processing','ready')
+      ORDER BY CASE WHEN a.upload_status='ready' THEN 0 ELSE 1 END, a.created_at LIMIT 1`)
+      .bind(clientSha256).first<Record<string, unknown>>();
+    if (duplicate) return json(request, { duplicate: true, duplicatePolicy, existing: duplicate }, 409);
+  }
+  let folder;
+  try {
+    folder = await ensureUploadFolder(env, { folderId: folderId || undefined, categoryKey, productCode: productCode || undefined,
+      orderNumber: orderNumber || undefined, orderItemId: orderItemId || undefined, productTitle: text(body?.productTitle, 180) || undefined });
+  } catch (cause) { return error(request, cause instanceof Error ? cause.message : "素材归档目录无效。", 409); }
+  if (!folder) return error(request, "未能确定素材保存目录。", 409);
+  const sequenceScope = await env.DB.prepare(`WITH RECURSIVE ancestors(id,parent_id,folder_type,depth) AS (
+      SELECT id,parent_id,folder_type,0 FROM media_folders WHERE id=?
+      UNION ALL SELECT parent.id,parent.parent_id,parent.folder_type,ancestors.depth+1
+      FROM media_folders parent JOIN ancestors ON parent.id=ancestors.parent_id
+    ) SELECT id FROM ancestors WHERE folder_type='product' ORDER BY depth DESC LIMIT 1`)
+    .bind(folder.id).first<{ id: string }>();
+  const sequenceScopeId = sequenceScope?.id || folder.id;
   const batchCount = await env.DB.prepare("SELECT COUNT(DISTINCT asset_id) AS count FROM media_upload_sessions WHERE batch_id = ?")
     .bind(batchId).first<{ count: number }>();
   if (Number(batchCount?.count || 0) >= MAX_UPLOADS_PER_BATCH) return error(request, "每批最多上传100个文件。", 413);
-  const id = crypto.randomUUID();
+  const existingAllocation = await env.DB.prepare("SELECT folder_id,scope_folder_id,sequence_number,asset_id FROM media_folder_sequence_allocations WHERE idempotency_key=? LIMIT 1")
+    .bind(clientRequestId).first<{ folder_id: string; scope_folder_id: string; sequence_number: number; asset_id: string }>();
+  if (existingAllocation && (existingAllocation.folder_id !== folder.id || existingAllocation.scope_folder_id !== sequenceScopeId)) return error(request, "同一文件任务的目标文件夹已变化；请使用原上传任务恢复，不要重复创建。", 409);
+  let id = existingAllocation?.asset_id || crypto.randomUUID();
+  let sequenceNumber = existingAllocation?.sequence_number;
+  if (!sequenceNumber) {
+    await env.DB.prepare(`INSERT OR IGNORE INTO media_folder_sequence_counters(scope_folder_id,next_number)
+      SELECT ?, COALESCE(MAX(sequence_number),0)+1 FROM media_assets WHERE sequence_scope_id=?`)
+      .bind(sequenceScopeId, sequenceScopeId).run();
+    const next = await env.DB.prepare(`UPDATE media_folder_sequence_counters SET next_number=next_number+1
+      WHERE scope_folder_id=? RETURNING next_number-1 AS sequence_number`).bind(sequenceScopeId).first<{ sequence_number: number }>();
+    if (!next?.sequence_number) return error(request, "无法分配素材序号；未创建素材记录。", 503);
+    sequenceNumber = next.sequence_number;
+    try {
+      await env.DB.prepare(`INSERT INTO media_folder_sequence_allocations(idempotency_key,folder_id,scope_folder_id,sequence_number,asset_id)
+        VALUES(?,?,?,?,?)`).bind(clientRequestId, folder.id, sequenceScopeId, sequenceNumber, id).run();
+    } catch {
+      const concurrent = await env.DB.prepare("SELECT folder_id,scope_folder_id,sequence_number,asset_id FROM media_folder_sequence_allocations WHERE idempotency_key=? LIMIT 1")
+        .bind(clientRequestId).first<{ folder_id: string; scope_folder_id: string; sequence_number: number; asset_id: string }>();
+      if (!concurrent) return error(request, "上传请求并发冲突；请使用原任务重试。", 409);
+      if (concurrent.folder_id !== folder.id || concurrent.scope_folder_id !== sequenceScopeId) return error(request, "同一文件任务同时指定了不同保存文件夹，未创建素材。", 409);
+      id = concurrent.asset_id;
+      sequenceNumber = concurrent.sequence_number;
+    }
+  }
   const originalKey = privateOriginalKey(id, extension);
   const sessionId = crypto.randomUUID();
   const chunkCount = Math.ceil(size / CHUNK_SIZE);
+  const displayName = sequencedDisplayName(displayNameBase, sequenceNumber, extension);
   const insert = env.DB.prepare(`INSERT INTO media_assets (
-    id, display_name, original_filename, media_type, original_mime_type, original_extension,
+    id, display_name, display_name_base, sequence_number, upload_request_id, folder_id, sequence_scope_id,
+    original_filename, media_type, original_mime_type, original_extension,
     category_id, original_key, original_bytes, duration_ms, client_sha256, sha256, note_zh, alt_text_en,
     visibility, upload_status, width, height
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'uploading', ?, ?)`)
-    .bind(id, displayName, originalFilename, mediaType, mimeType, extension, categoryId, originalKey,
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'uploading', ?, ?)`)
+    .bind(id, displayName, displayNameBase, sequenceNumber, clientRequestId, folder.id, sequenceScopeId,
+      originalFilename, mediaType, mimeType, extension, categoryId, originalKey,
       size, durationMs, clientSha256, note, altText, visibility, width, height);
   const createSession = env.DB.prepare(`INSERT INTO media_upload_sessions
-    (id, batch_id, asset_id, target, expected_bytes, expected_chunks, mime_type, status)
-    VALUES (?, ?, ?, 'original', ?, ?, ?, 'open')`).bind(sessionId, batchId, id, size, chunkCount, mimeType);
+    (id, batch_id, asset_id, target, expected_bytes, expected_chunks, mime_type, status, duplicate_policy)
+    VALUES (?, ?, ?, 'original', ?, ?, ?, 'open', ?)`).bind(sessionId, batchId, id, size, chunkCount, mimeType, duplicatePolicy);
+  const statements = [insert, createSession];
+  if (duplicatePolicy !== "independent") statements.push(env.DB.prepare("INSERT OR IGNORE INTO media_content_hash_claims(sha256,asset_id) VALUES(?,?)").bind(clientSha256, id));
   try {
-    await env.DB.batch([insert, createSession]);
+    await env.DB.batch(statements);
+    if (duplicatePolicy !== "independent") {
+      const claim = await env.DB.prepare("SELECT asset_id FROM media_content_hash_claims WHERE sha256=? LIMIT 1").bind(clientSha256).first<{ asset_id: string }>();
+      if (claim && claim.asset_id !== id) {
+        await env.DB.prepare("DELETE FROM media_assets WHERE id=?").bind(id).run();
+        const existing = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
+          f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
+          f.name AS folder_name,f.product_code,f.product_title_snapshot
+          FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE a.id=? LIMIT 1`).bind(claim.asset_id).first();
+        return json(request, { duplicate: true, duplicatePolicy, existing }, 409);
+      }
+    }
     await syncAssetTags(env, id, tags);
     await replaceReferences(env, id, references);
   } catch (cause) {
@@ -461,10 +566,17 @@ async function createUpload(request: Request, env: MediaEnv) {
     await env.DB.batch([
       env.DB.prepare("UPDATE media_assets SET upload_status = 'failed', failed_reason = '上传任务初始化失败', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND upload_status = 'uploading'").bind(id),
       env.DB.prepare("UPDATE media_upload_sessions SET status = 'failed', last_error = 'init_failed' WHERE id = ? AND status = 'open'").bind(sessionId),
+      env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id=?").bind(id),
     ]).catch(() => undefined);
+    const concurrent = await env.DB.prepare(`SELECT a.id,s.id AS session_id,s.expected_chunks FROM media_assets a
+      JOIN media_upload_sessions s ON s.asset_id=a.id AND s.target='original' WHERE a.upload_request_id=? LIMIT 1`)
+      .bind(clientRequestId).first<{ id: string; session_id: string; expected_chunks: number }>().catch(() => null);
+    if (concurrent) return json(request, { assetId: concurrent.id, uploadSessionId: concurrent.session_id, chunkSize: CHUNK_SIZE, chunks: concurrent.expected_chunks, reusedRequest: true }, 200);
     return error(request, "创建上传任务失败，请重试。", 500);
   }
-  return json(request, { assetId: id, uploadSessionId: sessionId, chunkSize: CHUNK_SIZE, chunks: chunkCount }, 201);
+  return json(request, { assetId: id, uploadSessionId: sessionId, chunkSize: CHUNK_SIZE, chunks: chunkCount,
+    folder: { id: folder.id, parent_id: folder.parent_id, category_key: folder.category_key, folder_type: folder.folder_type,
+      name: folder.name, product_code: folder.product_code, product_title_snapshot: folder.product_title_snapshot } }, 201);
 }
 
 function startsWithBytes(bytes: Uint8Array, signature: number[]) {
@@ -645,6 +757,7 @@ async function expireUploadSession(env: MediaEnv, session: UploadSessionRow) {
   if (session.target === "original" && ["uploading", "processing"].includes(asset.upload_status)) {
     statements.push(env.DB.prepare("UPDATE media_assets SET upload_status = 'failed', failed_reason = '上传会话超过24小时未完成；私有原件保留供恢复核查', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND upload_status IN ('uploading', 'processing')")
       .bind(asset.id));
+    statements.push(env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id=?").bind(asset.id));
   }
   if ((session.target === "public" || session.target === "thumbnail")
     && asset.visibility === "public" && asset.upload_status === "processing") {
@@ -689,6 +802,7 @@ async function removeDuplicateOriginal(env: MediaEnv, asset: MediaAssetRow, sess
       .bind(`与已有素材 ${existingId} 重复`, asset.id),
     env.DB.prepare("UPDATE media_upload_sessions SET status = 'failed', last_error = 'duplicate' WHERE id = ? AND status = 'open'")
       .bind(session.id),
+    env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id=?").bind(asset.id),
   ]);
 }
 
@@ -698,10 +812,15 @@ async function failOriginalUpload(env: MediaEnv, assetId: string, sessionId: str
       WHERE id = ? AND upload_status IN ('uploading', 'processing')`).bind(reason, assetId),
     env.DB.prepare(`UPDATE media_upload_sessions SET status = 'failed', last_error = ?
       WHERE id = ? AND status = 'open'`).bind(reason, sessionId),
+    env.DB.prepare("DELETE FROM media_content_hash_claims WHERE asset_id=?").bind(assetId),
   ]);
 }
 
 async function publishVerifiedVideo(env: MediaEnv, asset: MediaAssetRow, request: Request) {
+  if (!await measurementMayBePublic(env, asset.id, asset.category_id)
+    || !await customerFeedbackMayBePublic(env, asset.id, asset.category_id)) {
+    return error(request, "素材未满足实测确认或反馈授权要求，未生成公开版本。", 403);
+  }
   if (!asset.sha256 || asset.sha256.toLowerCase() !== asset.client_sha256.toLowerCase()) {
     return error(request, "缺少有效的服务端原文件校验，未发布公开视频。", 409);
   }
@@ -772,6 +891,10 @@ async function createDerivative(request: Request, env: MediaEnv, assetId: string
   if (asset.visibility !== "public" || !["processing", "ready"].includes(asset.upload_status)) {
     return error(request, "该素材当前不能生成公开图片版本。", 409);
   }
+  if (!await measurementMayBePublic(env, asset.id, asset.category_id)
+    || !await customerFeedbackMayBePublic(env, asset.id, asset.category_id)) {
+    return error(request, "素材未满足实测确认或反馈授权要求，未生成公开版本。", 403);
+  }
   const body = await parseJson(request);
   const target = body?.target === "thumbnail" ? "thumbnail" : body?.target === "public" ? "public" : null;
   const size = Number(body?.size);
@@ -803,6 +926,55 @@ async function createDerivative(request: Request, env: MediaEnv, assetId: string
     VALUES (?, ?, ?, ?, ?, ?, 'image/webp', ?, ?, 'open')`)
     .bind(id, originalSession.batch_id, assetId, target, size, chunks, width, height).run();
   return json(request, { uploadSessionId: id, chunkSize: CHUNK_SIZE, chunks }, 201);
+}
+
+async function retryOriginalUpload(request: Request, env: MediaEnv, assetId: string) {
+  if (!validId(assetId)) return error(request, "素材标识无效。", 400);
+  const asset = await getAsset(env, assetId);
+  if (!asset || asset.deleted_at) return error(request, "未找到可重试素材。", 404);
+  const prior = await env.DB.prepare("SELECT * FROM media_upload_sessions WHERE asset_id=? AND target='original' ORDER BY created_at DESC LIMIT 1")
+    .bind(assetId).first<UploadSessionRow>();
+  if (!prior) return error(request, "原始上传会话不存在。", 409);
+  if (prior.status === "open" && !uploadSessionExpired(prior.created_at, Date.now())) {
+    return json(request, { uploadSessionId: prior.id, chunkSize: CHUNK_SIZE, chunks: prior.expected_chunks, reused: true });
+  }
+  if (asset.upload_status !== "failed" && prior.status !== "failed") return error(request, "只有失败任务可以重建上传会话。", 409);
+  const object = await env.MEDIA_PRIVATE.head(asset.original_key);
+  if (object) {
+    try {
+      const verified = await inspectStoredObject(env.MEDIA_PRIVATE, asset.original_key, prior);
+      if (verified.actualType && verified.actualSha256.toLowerCase() === asset.client_sha256.toLowerCase()) {
+        if ((prior.duplicate_policy || "reuse") !== "independent") {
+          await env.DB.prepare("INSERT OR IGNORE INTO media_content_hash_claims(sha256,asset_id) VALUES(?,?)").bind(asset.client_sha256, assetId).run();
+          const claim = await env.DB.prepare("SELECT asset_id FROM media_content_hash_claims WHERE sha256=? LIMIT 1").bind(asset.client_sha256).first<{ asset_id: string }>();
+          if (claim && claim.asset_id !== assetId) return error(request, "相同文件已由另一个素材记录占用；当前失败任务保留，可选择独立记录后重试。", 409);
+        }
+        await env.DB.batch([
+          env.DB.prepare(`UPDATE media_assets SET sha256=?,upload_status=CASE WHEN visibility='private' THEN 'ready' ELSE 'processing' END,
+            failed_reason='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND upload_status='failed'`).bind(verified.actualSha256, assetId),
+          env.DB.prepare("UPDATE media_upload_sessions SET status='complete',completed_at=CURRENT_TIMESTAMP,last_error='' WHERE id=?")
+            .bind(prior.id),
+        ]);
+        return json(request, { uploadSessionId: prior.id, chunkSize: CHUNK_SIZE, chunks: prior.expected_chunks, recovered: true });
+      }
+    } catch { /* The asset-owned partial original will be replaced below. */ }
+    await env.MEDIA_PRIVATE.delete(asset.original_key);
+    if (await env.MEDIA_PRIVATE.head(asset.original_key)) return error(request, "失败原件仍在私有存储，未开始重试；请稍后再次操作。", 503);
+  }
+  const sessionId = crypto.randomUUID();
+  const chunkCount = Math.ceil(asset.original_bytes / CHUNK_SIZE);
+  const policy = prior.duplicate_policy || "reuse";
+  if (policy !== "independent") {
+    await env.DB.prepare("INSERT OR IGNORE INTO media_content_hash_claims(sha256,asset_id) VALUES(?,?)").bind(asset.client_sha256, assetId).run();
+    const claim = await env.DB.prepare("SELECT asset_id FROM media_content_hash_claims WHERE sha256=? LIMIT 1").bind(asset.client_sha256).first<{ asset_id: string }>();
+    if (claim && claim.asset_id !== assetId) return error(request, "相同文件正在由另一个上传任务处理；未重新上传。", 409);
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE media_assets SET upload_status='uploading',sha256=NULL,failed_reason='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND upload_status='failed'").bind(assetId),
+    env.DB.prepare(`INSERT INTO media_upload_sessions(id,batch_id,asset_id,target,expected_bytes,expected_chunks,mime_type,status,duplicate_policy)
+      VALUES(?,?,?,'original',?,?,?,'open',?)`).bind(sessionId, prior.batch_id, assetId, asset.original_bytes, chunkCount, asset.original_mime_type, policy),
+  ]);
+  return json(request, { uploadSessionId: sessionId, chunkSize: CHUNK_SIZE, chunks: chunkCount, retried: true }, 201);
 }
 
 async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string) {
@@ -852,11 +1024,14 @@ async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string
             WHERE id = ? AND status = 'open'`).bind(session.id),
         ]);
       } catch (cause) {
-        const duplicate = await env.DB.prepare(`SELECT id, display_name FROM media_assets WHERE sha256 = ? AND id <> ?
-          AND upload_status IN ('processing', 'ready') ORDER BY created_at LIMIT 1`)
-          .bind(info.actualSha256, asset.id).first<{ id: string; display_name: string }>().catch(() => null);
+        const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
+          f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
+          f.name AS folder_name,f.product_code,f.product_title_snapshot
+          FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE a.sha256 = ? AND a.id <> ?
+          AND a.upload_status IN ('processing','ready') ORDER BY a.created_at LIMIT 1`)
+          .bind(info.actualSha256, asset.id).first<Record<string, unknown>>().catch(() => null);
         if (duplicate) {
-          await removeDuplicateOriginal(env, asset, session, duplicate.id);
+          await removeDuplicateOriginal(env, asset, session, String(duplicate.id));
           return json(request, { duplicate: true, existing: duplicate }, 409);
         }
         console.error(JSON.stringify({ event: "media_original_database_finalize_failed", sessionId, cause: cause instanceof Error ? cause.message : "unknown" }));
@@ -908,6 +1083,11 @@ async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string
     return json(request, { ok: true, asset: completed ? publicAsset(env, completed) : null });
   }
   if (session.status !== "open") return error(request, "上传任务已结束。", 409);
+  if (asset.deleted_at || asset.visibility !== "public"
+    || !await measurementMayBePublic(env, asset.id, asset.category_id)
+    || !await customerFeedbackMayBePublic(env, asset.id, asset.category_id)) {
+    return error(request, "素材已不可公开，未写入公开存储。", 403);
+  }
   const targetKey = session.target === "thumbnail" ? assetThumbKey(asset.id) : assetPublicKey(asset);
   try {
     const existing = await env.PRODUCT_IMAGES.head(targetKey);
@@ -955,13 +1135,14 @@ function publicAsset(env: MediaEnv, asset: MediaAssetRow) {
     id: asset.id, displayName: asset.display_name, originalFilename: asset.original_filename,
     mediaType: asset.media_type, originalMimeType: asset.original_mime_type,
     categoryId: asset.category_id, originalBytes: asset.original_bytes,
+    folderId: asset.folder_id || null, sequenceNumber: asset.sequence_number ?? null, deletedAt: asset.deleted_at || null,
     publicBytes: asset.public_bytes, thumbnailBytes: asset.thumbnail_bytes,
     width: asset.width, height: asset.height, durationMs: asset.duration_ms,
     note: asset.note_zh, altText: asset.alt_text_en, visibility: asset.visibility,
     uploadStatus: asset.upload_status, archived: asset.is_archived === 1,
     hasPublicFile: Boolean(asset.public_key), hasThumbnail: Boolean(asset.thumbnail_key),
-    publicUrl: asset.visibility === "public" && asset.upload_status === "ready" ? getPublicUrl(env, asset.public_key) : null,
-    thumbnailUrl: asset.visibility === "public" && asset.upload_status === "ready" ? getPublicUrl(env, asset.thumbnail_key) : null,
+    publicUrl: asset.visibility === "public" && asset.upload_status === "ready" && !asset.deleted_at ? getPublicUrl(env, asset.public_key) : null,
+    thumbnailUrl: asset.visibility === "public" && asset.upload_status === "ready" && !asset.deleted_at ? getPublicUrl(env, asset.thumbnail_key) : null,
     createdAt: asset.created_at, updatedAt: asset.updated_at,
   };
 }
@@ -975,7 +1156,7 @@ async function getAssetDetail(request: Request, env: MediaEnv, assetId: string) 
 
 async function assetDetailPayload(env: MediaEnv, asset: MediaAssetRow) {
   const assetId = asset.id;
-  const [tagRows, referenceRows, category] = await Promise.all([
+  const [tagRows, referenceRows, category, folder] = await Promise.all([
     env.DB.prepare("SELECT t.name FROM media_asset_tags at JOIN media_tags t ON t.id = at.tag_id WHERE at.asset_id = ? ORDER BY t.name")
       .bind(assetId).all<{ name: string }>(),
     env.DB.prepare("SELECT page_name, page_url FROM media_asset_references WHERE asset_id = ? ORDER BY page_name")
@@ -983,21 +1164,58 @@ async function assetDetailPayload(env: MediaEnv, asset: MediaAssetRow) {
     asset.category_id
       ? env.DB.prepare("SELECT name FROM media_categories WHERE id = ? LIMIT 1").bind(asset.category_id).first<{ name: string }>()
       : Promise.resolve(null),
+    asset.folder_id
+      ? env.DB.prepare("SELECT id,name,parent_id,category_key,folder_type,product_code,product_title_snapshot FROM media_folders WHERE id = ? LIMIT 1").bind(asset.folder_id).first<Record<string, unknown>>()
+      : Promise.resolve(null),
   ]);
   return {
-    ...publicAsset(env, asset), categoryName: category?.name || "",
+    ...publicAsset(env, asset), categoryName: category?.name || "", folder: folder || null,
     tags: (tagRows.results || []).map((row) => row.name),
     references: (referenceRows.results || []).map((row) => ({ pageName: row.page_name, pageUrl: row.page_url })),
   };
 }
 
+async function customerFeedbackMayBePublic(env: MediaEnv, assetId: string, categoryId: string | null) {
+  const category = categoryId
+    ? await env.DB.prepare("SELECT name FROM media_categories WHERE id = ? LIMIT 1").bind(categoryId).first<{ name: string }>()
+    : null;
+  const folder = await env.DB.prepare(`SELECT f.category_key FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE a.id=? LIMIT 1`)
+    .bind(assetId).first<{ category_key: string | null }>();
+  const linked = await env.DB.prepare(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN f.public_permission = 1 AND f.anonymized = 1 THEN 1 ELSE 0 END) AS approved
+    FROM media_feedback_case_assets a JOIN media_feedback_cases f ON f.id = a.case_id WHERE a.asset_id = ?`)
+    .bind(assetId).first<{ total: number; approved: number | null }>();
+  const isFeedback = categoryId === "cat-review" || category?.name === "客户评价" || folder?.category_key === "customer-feedback" || Number(linked?.total || 0) > 0;
+  if (!isFeedback) return true;
+  return Number(linked?.total || 0) > 0 && Number(linked?.approved || 0) === Number(linked?.total || 0);
+}
+
+function safePublicText(value: unknown, max = 400) {
+  const result = text(value, max);
+  const containsEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(result);
+  const containsPhone = /(?:^|\D)\+?\d[\d\s().-]{7,}\d(?:\D|$)/.test(result);
+  const containsCustomerOrOrderId = /\b(?:CUS-\d{8}-[A-Z0-9]{6}|(?:ORD|ORDER)[-_ ]?[A-Z0-9-]{5,})\b/i.test(result);
+  return containsEmail || containsPhone || containsCustomerOrOrderId ? "" : result;
+}
+
+async function measurementMayBePublic(env: MediaEnv, assetId: string, categoryId: string | null) {
+  const linked = await env.DB.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(c.measurements_confirmed),0) AS confirmed
+    FROM media_fit_case_assets a JOIN media_fit_cases c ON c.id=a.case_id WHERE a.asset_id=?`)
+    .bind(assetId).first<{ total: number; confirmed: number }>();
+  const total = Number(linked?.total || 0);
+  return total ? Number(linked?.confirmed || 0) === total : categoryId !== "cat-sizing";
+}
+
 async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
   if (!validId(assetId)) return error(request, "素材标识无效。", 400);
   const asset = await getAsset(env, assetId);
-  if (!asset) return error(request, "未找到素材。", 404);
+  if (!asset || asset.deleted_at) return error(request, "未找到可编辑的素材。", 404);
   const body = await parseJson(request);
   if (!body) return error(request, "请求内容无效。", 400);
-  const displayName = text(body.displayName, 180);
+  const displayNameInput = text(body.displayName, 180);
+  const displayNameBase = asset.sequence_number ? text(body.displayNameBase || displayNameInput, 150)
+    .replace(/\s+-\s+\d+\.[a-z0-9]{1,8}$/i, "").replace(/\.[a-z0-9]{1,8}$/i, "").trim() : displayNameInput;
+  const displayName = asset.sequence_number ? sequencedDisplayName(displayNameBase, asset.sequence_number, asset.original_extension) : displayNameInput;
   const categoryId = body.categoryId === null || body.categoryId === "" ? null : text(body.categoryId, 80);
   const tags = safeTags(body.tags);
   const references = safeReferences(body.references);
@@ -1005,8 +1223,30 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
   const altText = text(body.altText, 400);
   if (!displayName || tags === null || references === null) return error(request, "名称、标签或引用页面无效。", 400);
   if (!await categoryExists(env, categoryId)) return error(request, "所选分类不存在。", 400);
+  const folderId = body.folderId === undefined ? asset.folder_id || null : text(body.folderId, 100) || null;
+  const targetFolder = folderId ? await env.DB.prepare("SELECT * FROM media_folders WHERE id=? LIMIT 1").bind(folderId).first<{ id: string; category_key: string; folder_type: string; product_code: string }>() : null;
+  let productAssociationToUpdate: { product_code: string; slug: string; title: string } | null = null;
+  if (!targetFolder || targetFolder.folder_type === "root") return error(request, "素材必须归入具体业务文件夹。", 409);
+  if (targetFolder.category_key !== categoryKeyForLegacyId(categoryId)) return error(request, "目标文件夹与所选业务分类不一致。", 409);
+  if (asset.folder_id !== folderId && targetFolder.product_code) {
+    const linked = await env.DB.prepare("SELECT product_code FROM media_asset_products WHERE asset_id=? AND relationship_status='active' LIMIT 1").bind(assetId).first<{ product_code: string }>();
+    if (linked && linked.product_code !== targetFolder.product_code && body.confirmProductChange !== true) {
+      return error(request, `目标文件夹属于商品 ${targetFolder.product_code}，素材当前关联 ${linked.product_code}。请明确确认同步修改商品关联。`, 409);
+    }
+    if (linked && linked.product_code !== targetFolder.product_code && body.confirmProductChange === true) {
+      const product = await env.DB.prepare("SELECT product_code,slug,title FROM products WHERE product_code=? LIMIT 1").bind(targetFolder.product_code).first<{ product_code: string; slug: string; title: string }>();
+      if (!product) return error(request, "目标商品已不可用；未更改文件夹或关联。", 409);
+      productAssociationToUpdate = product;
+    }
+  }
   const visibility = body.visibility === "private" ? "private" : body.visibility === "public" ? "public" : asset.visibility;
   if (visibility === "public" && (!asset.public_key || asset.upload_status !== "ready")) return error(request, "请先完成公开文件处理。", 409);
+  if (visibility === "public" && !await measurementMayBePublic(env, assetId, categoryId)) {
+    return error(request, "公开前请确认案例实测数值。", 403);
+  }
+  if (visibility === "public" && !await customerFeedbackMayBePublic(env, assetId, categoryId)) {
+    return error(request, "客户反馈素材必须先关联已获公开许可且完成脱敏的反馈记录，当前素材保持私有。", 403);
+  }
   if (visibility === "private" && asset.visibility === "public") {
     const publicKey = assetPublicKey(asset);
     const thumbnailKey = assetThumbKey(asset.id);
@@ -1014,7 +1254,7 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
       || (asset.thumbnail_key && asset.thumbnail_key !== thumbnailKey)) return error(request, "公开对象路径不符合媒体库安全范围，已拒绝撤销。", 409);
     try {
       const pending = await env.DB.prepare(`UPDATE media_assets SET upload_status = 'processing', failed_reason = '撤销公开待完成',
-        updated_at = CURRENT_TIMESTAMP WHERE id = ? AND visibility = 'public' AND upload_status IN ('ready', 'processing')`)
+        updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL AND visibility = 'public' AND upload_status IN ('ready', 'processing')`)
         .bind(assetId).run();
       if (!pending.meta.changes) return error(request, "素材状态已变化，请刷新后重试撤销公开。", 409);
       await env.PRODUCT_IMAGES.delete([publicKey, thumbnailKey]);
@@ -1035,15 +1275,15 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
   }
   let saved;
   try {
-    saved = await env.DB.prepare(`UPDATE media_assets SET display_name = ?, category_id = ?, note_zh = ?, alt_text_en = ?, visibility = ?,
+    saved = await env.DB.prepare(`UPDATE media_assets SET display_name = ?, display_name_base = ?, folder_id = ?, category_id = ?, note_zh = ?, alt_text_en = ?, visibility = ?,
       public_key = CASE WHEN ? = 'private' THEN NULL ELSE public_key END,
       thumbnail_key = CASE WHEN ? = 'private' THEN NULL ELSE thumbnail_key END,
       public_bytes = CASE WHEN ? = 'private' THEN 0 ELSE public_bytes END,
       thumbnail_bytes = CASE WHEN ? = 'private' THEN 0 ELSE thumbnail_bytes END,
       upload_status = CASE WHEN ? = 1 AND upload_status = 'processing' THEN 'ready' ELSE upload_status END,
       failed_reason = CASE WHEN ? = 'private' THEN '' ELSE failed_reason END,
-      updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-      .bind(displayName, categoryId, note, altText, visibility, visibility, visibility, visibility, visibility,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`)
+      .bind(displayName, displayNameBase, folderId, categoryId, note, altText, visibility, visibility, visibility, visibility, visibility,
         visibility === "private" && asset.visibility === "public" ? 1 : 0, visibility, assetId).run();
   } catch {
     return error(request, visibility === "private" && asset.visibility === "public"
@@ -1052,6 +1292,12 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
   }
   if (!saved.meta.changes) return error(request, "素材状态已变化，未确认保存结果，请刷新后重试。", 409);
   try {
+    if (productAssociationToUpdate) await env.DB.batch([
+      env.DB.prepare("DELETE FROM media_asset_products WHERE asset_id=?").bind(assetId),
+      env.DB.prepare(`INSERT INTO media_asset_products(asset_id,product_code,product_title_snapshot,product_slug_snapshot,product_url_snapshot)
+        VALUES(?,?,?,?,?)`).bind(assetId, productAssociationToUpdate.product_code, productAssociationToUpdate.title,
+        productAssociationToUpdate.slug, `/product/${encodeURIComponent(productAssociationToUpdate.slug)}`),
+    ]);
     await syncAssetTags(env, assetId, tags);
     await replaceReferences(env, assetId, references);
   } catch {
@@ -1072,14 +1318,18 @@ async function preparePublic(request: Request, env: MediaEnv, assetId: string) {
   const body = await parseJson(request);
   if (body?.publicConsent !== true) return error(request, "请先确认素材可公开展示且不含个人信息。", 400);
   const asset = await getAsset(env, assetId);
-  if (!asset || asset.upload_status !== "ready") return error(request, "未找到可发布的已完成素材。", 404);
+  if (!asset || asset.deleted_at || asset.upload_status !== "ready") return error(request, "未找到可发布的已完成素材。", 404);
+  if (!await measurementMayBePublic(env, assetId, asset.category_id)) return error(request, "公开前请确认案例实测数值。", 403);
+  if (!await customerFeedbackMayBePublic(env, assetId, asset.category_id)) {
+    return error(request, "客户反馈素材必须先关联已获公开许可且完成脱敏的反馈记录，当前素材保持私有。", 403);
+  }
   if (asset.visibility === "public") return json(request, { asset: publicAsset(env, asset), alreadyPublic: true });
   if (asset.media_type === "video") {
     if (!asset.sha256 || asset.sha256.toLowerCase() !== asset.client_sha256.toLowerCase()) {
       return error(request, "缺少有效的服务端原文件校验，未发布公开视频。", 409);
     }
     const claim = await env.DB.prepare(`UPDATE media_assets SET visibility = 'public', upload_status = 'processing', updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND visibility = 'private' AND upload_status = 'ready' AND sha256 = ?`)
+      WHERE id = ? AND deleted_at IS NULL AND visibility = 'private' AND upload_status = 'ready' AND sha256 = ?`)
       .bind(assetId, asset.sha256).run();
     if (!claim.meta.changes) return error(request, "素材状态已变化，请刷新后重试公开操作。", 409);
     const publishing = await getAsset(env, assetId);
@@ -1087,7 +1337,7 @@ async function preparePublic(request: Request, env: MediaEnv, assetId: string) {
     return publishVerifiedVideo(env, publishing, request);
   }
   await env.DB.prepare(`UPDATE media_assets SET visibility = 'public', upload_status = 'processing', public_key = NULL,
-    thumbnail_key = NULL, public_bytes = 0, thumbnail_bytes = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND visibility = 'private'`)
+    thumbnail_key = NULL, public_bytes = 0, thumbnail_bytes = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL AND visibility = 'private'`)
     .bind(assetId).run();
   return json(request, { asset: publicAsset(env, (await getAsset(env, assetId)) as MediaAssetRow), needsDerivatives: true });
 }
@@ -1101,6 +1351,24 @@ async function changeArchive(request: Request, env: MediaEnv, assetId: string, a
   return json(request, { ok: true, archived });
 }
 
+async function appendBulkTags(request: Request, env: MediaEnv) {
+  const body = await parseJson(request);
+  const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.filter((id): id is string => typeof id === "string" && validId(id)))] : [];
+  const tags = safeTags(body?.tags);
+  if (!ids.length || ids.length > 100 || !tags?.length) return error(request, "请选择最多100件素材并输入有效标签。", 400);
+  const statements = tags.map((tag) => env.DB.prepare("INSERT OR IGNORE INTO media_tags(id,name) VALUES(?,?)")
+    .bind(crypto.randomUUID(), tag));
+  for (let start = 0; start < ids.length; start += 40) {
+    const group = ids.slice(start, start + 40);
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO media_asset_tags(asset_id,tag_id)
+      SELECT a.id,t.id FROM media_assets a CROSS JOIN media_tags t
+      WHERE a.id IN (${group.map(() => "?").join(",")}) AND a.deleted_at IS NULL AND a.upload_status='ready'
+      AND t.name COLLATE NOCASE IN (${tags.map(() => "?").join(",")})`).bind(...group, ...tags));
+  }
+  const results = await env.DB.batch(statements);
+  return json(request, { ok: true, added: results.slice(tags.length).reduce((sum, row) => sum + Number(row.meta.changes || 0), 0) });
+}
+
 async function bulkAction(request: Request, env: MediaEnv, action: "category" | "archive" | "restore") {
   const body = await parseJson(request);
   const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.filter((id): id is string => typeof id === "string" && validId(id)))] : [];
@@ -1109,6 +1377,14 @@ async function bulkAction(request: Request, env: MediaEnv, action: "category" | 
   if (action === "category") {
     const categoryId = body?.categoryId === null || body?.categoryId === "" ? null : text(body?.categoryId, 80);
     if (!await categoryExists(env, categoryId)) return error(request, "所选分类不存在。", 400);
+    const assets = await env.DB.prepare(`SELECT id, visibility FROM media_assets WHERE id IN (${placeholders}) AND upload_status = 'ready'`)
+      .bind(...ids).all<{ id: string; visibility: string }>();
+    const blocked = [] as string[];
+    for (const asset of assets.results || []) {
+      if (asset.visibility === "public" && (!await customerFeedbackMayBePublic(env, asset.id, categoryId)
+        || !await measurementMayBePublic(env, asset.id, categoryId))) blocked.push(asset.id);
+    }
+    if (blocked.length) return error(request, `素材尚未满足该分类的公开条件；未更改素材：${blocked.join(", ")}`, 403);
     const result = await env.DB.prepare(`UPDATE media_assets SET category_id = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id IN (${placeholders}) AND upload_status = 'ready'`).bind(categoryId, ...ids).run();
     return json(request, { ok: true, changed: result.meta.changes || 0 });
@@ -1138,7 +1414,7 @@ function parseRangeHeader(value: string | null, size: number): { offset: number;
 async function getPrivateOriginal(request: Request, env: MediaEnv, assetId: string) {
   if (!validId(assetId)) return new Response("Not found", { status: 404, headers: { "Cache-Control": PRIVATE_CACHE } });
   const asset = await getAsset(env, assetId);
-  if (!asset || !["ready", "processing"].includes(asset.upload_status)) return new Response("Not found", { status: 404, headers: { "Cache-Control": PRIVATE_CACHE } });
+  if (!asset || asset.deleted_at || !["ready", "processing"].includes(asset.upload_status)) return new Response("Not found", { status: 404, headers: { "Cache-Control": PRIVATE_CACHE } });
   const requestedRange = request.headers.get("Range");
   const range = parseRangeHeader(requestedRange, asset.original_bytes);
   if (requestedRange && !range) return new Response(null, { status: 416, headers: { "Cache-Control": PRIVATE_CACHE, "Content-Range": `bytes */${asset.original_bytes}` } });
@@ -1168,8 +1444,10 @@ async function servePublicAsset(request: Request, env: MediaEnv, path: string) {
   const id = match[1].replace(/-thumb\.webp$/i, "").replace(/\.(?:webp|mp4)$/i, "");
   if (!validId(id)) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   const asset = await getAsset(env, id);
-  if (!asset || asset.visibility !== "public" || asset.upload_status !== "ready"
-    || ![asset.public_key, asset.thumbnail_key].includes(key)) {
+  if (!asset || asset.deleted_at || asset.visibility !== "public" || asset.upload_status !== "ready"
+    || ![asset.public_key, asset.thumbnail_key].includes(key)
+    || !await measurementMayBePublic(env, id, asset.category_id)
+    || !await customerFeedbackMayBePublic(env, id, asset.category_id)) {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
   const assetBytes = key === asset.public_key ? asset.public_bytes : asset.thumbnail_bytes;
@@ -1201,30 +1479,239 @@ async function retryVideoPublish(request: Request, env: MediaEnv, assetId: strin
   return publishVerifiedVideo(env, asset, request);
 }
 
+async function duplicateCheck(request: Request, env: MediaEnv) {
+  const hash = text(new URL(request.url).searchParams.get("sha256"), 64).toLowerCase();
+  if (!SHA256_PATTERN.test(hash)) return error(request, "文件哈希格式无效。", 400);
+  const result = await env.DB.prepare(`SELECT id,display_name,upload_status,folder_id,sequence_number,created_at
+    FROM media_assets WHERE (sha256=? OR client_sha256=?) AND upload_status IN ('processing','ready')
+    AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 10`).bind(hash, hash).all<Record<string, unknown>>();
+  return json(request, { duplicates: result.results || [], policies: ["reuse", "independent", "skip"] });
+}
+
+async function publicMediaQuery(request: Request, env: MediaEnv) {
+  const url = new URL(request.url);
+  const productCode = text(url.searchParams.get("productCode"), 40);
+  const categoryKey = text(url.searchParams.get("categoryKey"), 50);
+  const size = text(url.searchParams.get("size"), 60);
+  const q = normalizedQuery(url.searchParams.get("q"));
+  const clauses = ["a.visibility='public'", "a.upload_status='ready'", "a.deleted_at IS NULL", "a.is_archived=0"];
+  const values: Array<string | number> = [];
+  if (productCode) { clauses.push("(f.product_code=? OR EXISTS (SELECT 1 FROM media_asset_products ap WHERE ap.asset_id=a.id AND ap.product_code=? AND ap.relationship_status='active'))"); values.push(productCode, productCode); }
+  if (categoryKey) { clauses.push("f.category_key=?"); values.push(categoryKey); }
+  if (size) {
+    clauses.push(`EXISTS (SELECT 1 FROM media_fit_case_assets fa JOIN media_fit_cases fc ON fc.id=fa.case_id
+      WHERE fa.asset_id=a.id AND (fc.actual_made_size=? OR EXISTS (SELECT 1 FROM media_fit_measurements fm WHERE fm.case_id=fc.id AND fm.measurement_label LIKE ?)))`);
+    values.push(size, `%${size}%`);
+  }
+  if (q) { const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`; clauses.push("(a.display_name LIKE ? ESCAPE '\\' OR a.alt_text_en LIKE ? ESCAPE '\\' OR f.name LIKE ? ESCAPE '\\')"); values.push(pattern, pattern, pattern); }
+  const rows = await env.DB.prepare(`SELECT a.id,a.display_name,a.original_filename,a.media_type,a.category_id,a.folder_id,
+      a.sequence_number,a.alt_text_en,a.width,a.height,a.duration_ms,a.public_key,a.thumbnail_key,a.created_at,
+      f.category_key,f.name AS folder_name,f.product_code,f.product_title_snapshot,
+      (EXISTS(SELECT 1 FROM media_feedback_case_assets fa WHERE fa.asset_id=a.id)
+        OR EXISTS(SELECT 1 FROM media_asset_orders o WHERE o.asset_id=a.id)
+        OR EXISTS(SELECT 1 FROM media_asset_customers c WHERE c.asset_id=a.id)) AS has_private_context
+    FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE ${clauses.join(" AND ")}
+    ORDER BY a.created_at DESC,a.id LIMIT 50`).bind(...values).all<Record<string, unknown>>();
+  const safeRows = [];
+  for (const row of rows.results || []) {
+    const feedbackApproved = await customerFeedbackMayBePublic(env, String(row.id), String(row.category_id || "") || null);
+    if (!feedbackApproved || !await measurementMayBePublic(env, String(row.id), String(row.category_id || "") || null)) continue;
+    const sensitive = row.has_private_context || row.category_key === "customer-feedback" || row.category_key === "size-measurements";
+    const title = sensitive ? "" : safePublicText(row.display_name, 180);
+    safeRows.push({
+      id: row.id, title: title || (row.category_key === "customer-feedback" ? "Approved customer feedback media" : "Media asset"), mediaType: row.media_type, category: row.category_key,
+      productCode: row.product_code || null, productTitle: row.product_title_snapshot || null,
+      folder: null, sequenceNumber: row.sequence_number,
+      altText: sensitive ? "" : safePublicText(row.alt_text_en), width: row.width, height: row.height,
+      durationMs: row.duration_ms, url: getPublicUrl(env, String(row.public_key || "")),
+      thumbnailUrl: getPublicUrl(env, String(row.thumbnail_key || "")), createdAt: row.created_at,
+    });
+  }
+  return json(request, { assets: safeRows, total: safeRows.length });
+}
+
+async function withRecycleLease(
+  request: Request, env: MediaEnv, assetId: string, operation: (asset: MediaAssetRow) => Promise<Response>,
+) {
+  if (!validId(assetId)) return error(request, "素材标识无效。", 400);
+  const leaseId = crypto.randomUUID();
+  const now = Date.now();
+  const claim = await env.DB.prepare(`UPDATE media_assets SET recycle_lease_id=?,recycle_lease_until=?
+    WHERE id=? AND recycle_lease_until <= ?`).bind(leaseId, now + 10 * 60_000, assetId, now).run();
+  if (!claim.meta.changes) {
+    return await getAsset(env, assetId)
+      ? error(request, "素材正在回收、恢复或永久删除，请稍后刷新重试。", 409)
+      : error(request, "未找到素材。", 404);
+  }
+  try {
+    const asset = await getAsset(env, assetId);
+    return asset ? await operation(asset) : error(request, "未找到素材。", 404);
+  } finally {
+    await env.DB.prepare("UPDATE media_assets SET recycle_lease_id=NULL,recycle_lease_until=0 WHERE id=? AND recycle_lease_id=?")
+      .bind(assetId, leaseId).run().catch(() => undefined);
+  }
+}
+
+function recycleCopyKey(publicKey: string) {
+  return `recycle/${publicKey}`;
+}
+
+async function copyRecycleObject(from: R2Bucket, to: R2Bucket, fromKey: string, toKey: string) {
+  if (await to.head(toKey)) return true;
+  const source = await from.get(fromKey);
+  if (!source) return false;
+  const written = await to.put(toKey, source.body, { httpMetadata: source.httpMetadata });
+  return written.size === source.size;
+}
+
+async function recycleAsset(request: Request, env: MediaEnv, assetId: string, restore = false) {
+  return withRecycleLease(request, env, assetId, async (asset) => {
+    if (restore && !asset.deleted_at) return json(request, { ok: true, restored: false });
+    if (asset.upload_status !== "ready") return error(request, "只可回收或恢复已完成上传的素材。", 409);
+    const expectedPublic = assetPublicKey(asset);
+    const expectedThumb = assetThumbKey(asset.id);
+    if ((asset.public_key && asset.public_key !== expectedPublic) || (asset.thumbnail_key && asset.thumbnail_key !== expectedThumb)) {
+      return error(request, "公开对象路径不符合媒体库安全范围。", 409);
+    }
+    const publicKeys = asset.visibility === "public"
+      ? [asset.public_key, asset.thumbnail_key].filter((key): key is string => Boolean(key))
+      : [];
+    try {
+      if (restore) {
+        if (publicKeys.length && (!await measurementMayBePublic(env, assetId, asset.category_id)
+          || !await customerFeedbackMayBePublic(env, assetId, asset.category_id))) {
+          return error(request, "素材已不满足公开条件，继续保留在回收站。", 403);
+        }
+        const missing = [];
+        for (const key of publicKeys) {
+          if (await env.PRODUCT_IMAGES.head(key)) continue;
+          if (!await env.MEDIA_PRIVATE.head(recycleCopyKey(key))) {
+            return error(request, "缺少公开文件备份，素材仍在回收站，请联系管理员核对。", 503);
+          }
+          missing.push(key);
+        }
+        try {
+          for (const key of missing) {
+            if (!await copyRecycleObject(env.MEDIA_PRIVATE, env.PRODUCT_IMAGES, recycleCopyKey(key), key)) {
+              throw new Error("media_recycle_copy_missing");
+            }
+          }
+          await env.DB.prepare("UPDATE media_assets SET deleted_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            .bind(assetId).run();
+        } catch {
+          if (missing.length) {
+            await env.PRODUCT_IMAGES.delete(missing).catch(() => console.error(JSON.stringify({
+              event: "media_restore_rollback_failed", assetId,
+            })));
+          }
+          return error(request, "公开文件恢复尚未完成；仍保留私有副本，请重试。", 503);
+        }
+        if (publicKeys.length) await env.MEDIA_PRIVATE.delete(publicKeys.map(recycleCopyKey)).catch(() => undefined);
+        return json(request, { ok: true, restored: true });
+      }
+      await env.DB.prepare("UPDATE media_assets SET deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(assetId).run();
+      for (const key of publicKeys) {
+        if (!await copyRecycleObject(env.PRODUCT_IMAGES, env.MEDIA_PRIVATE, key, recycleCopyKey(key))) {
+          return error(request, "公开文件备份尚未完成；请从回收站重试撤下公开文件。", 503);
+        }
+      }
+      if (publicKeys.length) {
+        await env.PRODUCT_IMAGES.delete(publicKeys);
+        if ((await Promise.all(publicKeys.map((key) => env.PRODUCT_IMAGES.head(key)))).some(Boolean)) {
+          return error(request, "公开源站仍有对象，请从回收站重试撤下公开文件。", 503);
+        }
+        const purge = await purgePublicMediaCache(env, assetId, expectedPublic, expectedThumb);
+        if (!purge.ok) return error(request, "公开对象已移入私有存储，CDN 缓存清理待重试。", 503);
+      }
+      return json(request, { ok: true, recycled: true, objectsPreserved: true });
+    } catch {
+      return error(request, "回收或恢复尚未完成；原件仍在私有存储，请刷新后重试。", 503);
+    }
+  });
+}
+
+async function permanentDeleteAsset(request: Request, env: MediaEnv, assetId: string) {
+  return withRecycleLease(request, env, assetId, (asset) => deleteRecycledAsset(request, env, asset));
+}
+
+async function deleteRecycledAsset(request: Request, env: MediaEnv, asset: MediaAssetRow) {
+  const assetId = asset.id;
+  if (!asset.deleted_at) return error(request, "永久删除仅适用于已移入回收站的素材。", 409);
+  const checks = [
+    ["引用页面", "SELECT COUNT(*) AS n FROM media_asset_references WHERE asset_id=?"],
+    ["商品关联", "SELECT COUNT(*) AS n FROM media_asset_products WHERE asset_id=?"],
+    ["订单关联", "SELECT COUNT(*) AS n FROM media_asset_orders WHERE asset_id=?"],
+    ["客户关联", "SELECT COUNT(*) AS n FROM media_asset_customers WHERE asset_id=?"],
+    ["实测案例", "SELECT COUNT(*) AS n FROM media_fit_case_assets WHERE asset_id=?"],
+    ["客户反馈案例", "SELECT COUNT(*) AS n FROM media_feedback_case_assets WHERE asset_id=?"],
+  ] as const;
+  const references = [] as Array<{ source: string; count: number }>;
+  for (const [source, sql] of checks) {
+    const row = await env.DB.prepare(sql).bind(assetId).first<{ n: number }>();
+    if (Number(row?.n || 0)) references.push({ source, count: Number(row?.n || 0) });
+  }
+  if (references.length) return json(request, { error: "素材仍有关联，已阻止永久删除。", references }, 409);
+  const expectedOriginal = privateOriginalKey(assetId, asset.original_extension);
+  const expectedPublic = assetPublicKey(asset);
+  const expectedThumb = assetThumbKey(assetId);
+  if (asset.original_key !== expectedOriginal || (asset.public_key && asset.public_key !== expectedPublic)
+    || (asset.thumbnail_key && asset.thumbnail_key !== expectedThumb)) return error(request, "对象路径校验失败，未删除任何文件。", 409);
+  try {
+    await env.MEDIA_PRIVATE.delete(asset.original_key);
+    const recycleCopies = [expectedPublic, expectedThumb].map(recycleCopyKey);
+    await env.MEDIA_PRIVATE.delete(recycleCopies);
+    const privateRemaining = await Promise.all([asset.original_key, ...recycleCopies].map((key) => env.MEDIA_PRIVATE.head(key)));
+    if (privateRemaining.some(Boolean)) return error(request, "私有原件或回收副本仍存在，数据库记录保留；可安全重试。", 503);
+    if (asset.public_key) await env.PRODUCT_IMAGES.delete(asset.public_key);
+    if (asset.thumbnail_key) await env.PRODUCT_IMAGES.delete(asset.thumbnail_key);
+    const publicRemaining = await Promise.all([asset.public_key, asset.thumbnail_key].filter(Boolean).map((key) => env.PRODUCT_IMAGES.head(key!)));
+    if (publicRemaining.some(Boolean)) return error(request, "公开对象仍存在，数据库记录保留；可安全重试。", 503);
+    if (asset.visibility === "public" && asset.public_key && asset.thumbnail_key && !isMediaStaging(env)) {
+      const purge = await purgePublicMediaCache(env, assetId, asset.public_key, asset.thumbnail_key);
+      if (!purge.ok) return error(request, "源站对象已删除，但CDN缓存清理未确认；素材记录保留供重试。", 503);
+    }
+    await env.DB.prepare("DELETE FROM media_assets WHERE id=? AND deleted_at IS NOT NULL").bind(assetId).run();
+    return json(request, { ok: true, permanentlyDeleted: true, sequenceRetained: true });
+  } catch {
+    await env.DB.prepare("UPDATE media_assets SET failed_reason='永久删除部分对象失败，可在回收站重试',updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(assetId).run().catch(() => undefined);
+    return error(request, "永久删除未完成；素材记录保留，可重试并继续核验对象状态。", 503);
+  }
+}
+
 export async function handleMediaRequest(request: Request, env: MediaEnv, pathname: string): Promise<Response | null> {
   const segments = pathname.split("/").filter(Boolean);
+  if (pathname === "/media/public-query" && request.method === "GET") return publicMediaQuery(request, env);
   if (segments[0] === "assets" && ["GET", "HEAD"].includes(request.method)) {
     return servePublicAsset(request, env, segments.join("/"));
   }
   if (segments[0] !== "admin" || segments[1] !== "media") return null;
   const rest = segments.slice(2);
+  if (rest[0] === "folders") return await handleMediaFolderRequest(request, env, pathname) || error(request, "文件夹操作不受支持。", 405);
+  if (request.method === "GET" && rest.length === 1 && rest[0] === "duplicates") return duplicateCheck(request, env);
   if (request.method === "GET" && rest.length === 1 && rest[0] === "overview") return mediaOverview(request, env);
   if (request.method === "GET" && rest.length === 1 && rest[0] === "categories") return listCategories(request, env);
   if (request.method === "POST" && rest.length === 1 && rest[0] === "categories") return saveCategory(request, env);
   if (request.method === "PATCH" && rest.length === 2 && rest[0] === "categories") return saveCategory(request, env, rest[1]);
   if (request.method === "GET" && rest.length === 1 && rest[0] === "assets") return listAssets(request, env);
   if (request.method === "GET" && rest.length === 2 && rest[0] === "assets") return getAssetDetail(request, env, rest[1]);
+  if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "recycle") return recycleAsset(request, env, rest[1]);
+  if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "restore-from-recycle") return recycleAsset(request, env, rest[1], true);
+  if (request.method === "DELETE" && rest.length === 2 && rest[0] === "assets") return permanentDeleteAsset(request, env, rest[1]);
   if (request.method === "POST" && rest.length === 1 && rest[0] === "uploads") return createUpload(request, env);
   if (request.method === "PUT" && rest.length === 4 && rest[0] === "uploads" && rest[2] === "parts") {
     return uploadChunk(request, env, rest[1], rest[3]);
   }
   if (request.method === "POST" && rest.length === 3 && rest[0] === "uploads" && rest[2] === "complete") return finalizeUpload(request, env, rest[1]);
   if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "derivatives") return createDerivative(request, env, rest[1]);
+  if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "retry-upload") return retryOriginalUpload(request, env, rest[1]);
   if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "prepare-public") return preparePublic(request, env, rest[1]);
   if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "retry-public") return retryVideoPublish(request, env, rest[1]);
   if (request.method === "PATCH" && rest.length === 2 && rest[0] === "assets") return updateAsset(request, env, rest[1]);
   if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "archive") return changeArchive(request, env, rest[1], true);
   if (request.method === "POST" && rest.length === 3 && rest[0] === "assets" && rest[2] === "restore") return changeArchive(request, env, rest[1], false);
+  if (request.method === "POST" && rest.length === 1 && rest[0] === "bulk-tags") return appendBulkTags(request, env);
   if (request.method === "POST" && rest.length === 1 && rest[0] === "bulk-category") return bulkAction(request, env, "category");
   if (request.method === "POST" && rest.length === 1 && rest[0] === "bulk-archive") return bulkAction(request, env, "archive");
   if (request.method === "POST" && rest.length === 1 && rest[0] === "bulk-restore") return bulkAction(request, env, "restore");

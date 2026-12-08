@@ -1,7 +1,16 @@
 import { requireAdmin } from "@/lib/adminAuth";
 import { MediaLibrary } from "@/components/admin/media/MediaLibrary";
 
-export default async function AdminMediaPage() {
+export default async function AdminMediaPage({ searchParams }: {
+  searchParams: Promise<{ quick?: string; product?: string; order?: string; item?: string }>;
+}) {
   await requireAdmin();
-  return <MediaLibrary />;
+  const params = await searchParams;
+  const id = Number(params.item);
+  const initialQuickSource = params.quick === "1" ? {
+    product: typeof params.product === "string" ? params.product.slice(0, 120) : undefined,
+    order: typeof params.order === "string" ? params.order.slice(0, 40) : undefined,
+    item: Number.isSafeInteger(id) && id > 0 ? id : undefined,
+  } : undefined;
+  return <MediaLibrary initialQuickSource={initialQuickSource} />;
 }

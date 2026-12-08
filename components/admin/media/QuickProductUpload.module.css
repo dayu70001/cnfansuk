@@ -1,0 +1,110 @@
+.dialog {
+  width: min(100% - 1.5rem, 1000px);
+  max-height: 94dvh;
+  padding: 0;
+  margin: auto;
+  border: 1px solid #dedbd5;
+  border-radius: 14px;
+  color: #25231f;
+  background: #fff;
+  overflow: hidden;
+}
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: rgb(26 25 22 / 58%); }
+.header, .footer { flex: 0 0 auto; padding: 14px clamp(12px, 3vw, 24px); display: flex; align-items: center; gap: 12px; }
+.header { justify-content: space-between; border-bottom: 1px solid #e9e6e0; }
+.header h2, .section h3, .section h4 { margin: 0; }
+.footer { background: #fff; color: #25231f; border-top: 1px solid #e9e6e0; justify-content: space-between; flex-wrap: wrap; }
+.footer div { display: grid; flex: 1 1 240px; gap: 4px; font-size: .82rem; overflow-wrap: anywhere; }
+.footer .error { flex: 1 0 100%; color: #942019; margin: 0; }
+.body { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; min-height: 0; padding: 14px clamp(12px, 3vw, 24px) 24px; }
+.configuration { border: 0; padding: 0; margin: 0; min-width: 0; }
+.section { display: grid; gap: 12px; padding: 14px 0; border-bottom: 1px solid #e9e6e0; }
+.section p { margin: 0; color: #57524b; font-size: .86rem; }
+.section button { justify-self: start; }
+.tabs, .photoActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dialog label { display: grid; gap: 5px; font-size: .83rem; min-width: 0; }
+.dialog input:not([type="checkbox"]), .dialog select, .dialog textarea {
+  width: 100%; color: inherit; background: #fff; border: 1px solid #d8d4cb; border-radius: 6px; padding: 8px; font: inherit;
+}
+.dialog button { min-height: 36px; color: inherit; border: 1px solid #d8d4cb; border-radius: 6px; background: #fff; padding: 6px 11px; font: inherit; cursor: pointer; }
+.dialog button:disabled { opacity: .55; cursor: default; }
+.dialog button[aria-pressed="true"] { border-color: #827255; background: #faf5e9; }
+.dialog button.primary { color: #fff; background: #28251e; border-color: #28251e; min-height: 42px; font-weight: 600; }
+.lookup { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; align-items: end; }
+.results { display: grid; gap: 6px; max-height: 300px; overflow: auto; }
+.dialog button.choice, .product { display: flex; align-items: center; text-align: left; gap: 10px; justify-self: stretch; }
+.choice > span:nth-child(2) { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.choice strong, .product strong { overflow-wrap: anywhere; }
+.choice small, .product p { color: #5b554c; }
+.productImage, .productPlaceholder { width: 52px; height: 56px; border-radius: 6px; object-fit: contain; flex: 0 0 auto; background: #f4f1eb; }
+.productPlaceholder { display: grid; place-items: center; font-size: .74rem; color: #5b554c; }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.dialog label.check { display: flex; justify-content: flex-start; align-items: center; gap: 8px; padding: 2px 0; }
+.dialog .check input { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.slot, .drop { min-width: 0; display: grid; gap: 8px; padding: 10px; border: 1px solid #e4e0d8; border-radius: 8px; }
+.slot { background: #fdfbf8; align-content: start; }
+.drop { background: #fff; border-style: dashed; }
+.dialog label.filePicker {
+  position: relative;
+  justify-items: center;
+  padding: 10px 8px;
+  border: 1px solid #d8d4cb;
+  border-radius: 6px;
+  background: #faf7f0;
+  color: #25231f;
+  cursor: pointer;
+}
+.filePicker:focus-within { outline: 2px solid #827255; outline-offset: 2px; }
+.dialog .filePicker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 10px; }
+.photos li { min-width: 0; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; gap: 6px 8px; padding: 10px; border: 1px solid #e4e0d8; border-radius: 8px; }
+.photos img { width: 52px; height: 52px; border-radius: 5px; object-fit: cover; background: #eee9df; }
+.photoInfo { display: grid; gap: 3px; min-width: 0; align-self: center; font-size: .8rem; }
+.photoInfo strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photoInfo span { color: #574a36; }
+.photos .roleButtons, .photos .photoActions, .photos small { grid-column: 1 / -1; }
+.roleButtons, .resultActions { display: flex; flex-wrap: wrap; gap: 5px; }
+.dialog .roleButtons button, .dialog .photoActions button { min-height: 32px; padding: 4px 7px; font-size: .8rem; }
+.dialog .roleButtons button[aria-pressed="true"] { background: #574a36; color: #fff; }
+.dialog .progress { max-height: 30dvh; overflow: auto; }
+.confirmation { width: min(420px, calc(100% - 24px)); padding: 20px; margin: auto; border: 1px solid #dedbd5; border-radius: 10px; color: #25231f; background: #fff; }
+.confirmation::backdrop { background: rgb(26 25 22 / 36%); }
+.confirmation h3 { margin: 0; }
+.confirmation p { margin: 12px 0; }
+.measure { display: grid; grid-template-columns: 1fr 85px; gap: 6px; }
+.extraHead { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+.extraHead label { flex: 1 1 100%; }
+.section summary { cursor: pointer; font-weight: 600; }
+.section[open] summary { margin-bottom: 12px; }
+@media (max-width: 560px) {
+  .dialog { width: calc(100% - .5rem); max-height: 98dvh; }
+  .header, .footer { padding: 9px 12px; }
+  .footer button.primary { flex: 1 0 100%; }
+  .settings, .grid { grid-template-columns: 1fr; }
+  .dialog input:not([type="checkbox"]), .dialog select, .dialog textarea { font-size: 16px; }
+}
+
+
+.slotPreviews {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+  block-size: 74px;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.slotPreviews li { flex: 0 0 auto; }
+.slotPreviews img { display: block; object-fit: cover; border-radius: 5px; background: #eee9df; }
+.emptySlot { display: flex; align-items: center; height: 58px; color: #625b50; font-size: .82rem; }

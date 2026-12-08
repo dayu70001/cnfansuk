@@ -3,6 +3,7 @@
 import { FormEvent, useRef, useState } from "react";
 import { catalogCategories, catalogSubcategories, catalogTaxonomyVersion } from "@/lib/catalogTaxonomy";
 import { AdminClassificationPanel } from "@/components/AdminClassificationPanel";
+import { quickUploadHref } from "@/lib/mediaQuickUpload";
 
 type AdminImage = { imageUrl?: string; image_url?: string };
 type AdminProduct = {
@@ -173,6 +174,7 @@ export function ProductAdminPanel() {
                 <p>商品编号：{product.product_code}</p>
                 <p>当前分类：{product.category} / {product.subcategory || "未分配"}</p>
                 <a href={`/product/${product.slug}`} target="_blank" rel="noreferrer">打开前台商品页 →</a>
+                <a href={quickUploadHref(product.product_code)}>上传商品素材</a>
               </div>
               <label><span>商品标题</span><input value={product.title} onChange={(event) => updateProduct(product.product_code, "title", event.target.value)} /></label>
               <label><span>品牌</span><input value={product.brand || ""} onChange={(event) => updateProduct(product.product_code, "brand", event.target.value)} /></label>

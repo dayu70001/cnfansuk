@@ -123,6 +123,32 @@
 .previewClose { position: absolute; top: 9px; right: 9px; width: 36px; padding: 0; font-size: 22px; }
 .modalBackdrop { align-items: center; justify-content: center; padding: 16px; }
 .categoryModal { width: min(560px, 100%); max-height: 90vh; overflow: auto; padding: 18px; border-radius: 12px; background: #fff; box-shadow: 0 15px 45px rgb(0 0 0 / 18%); }
+.uploadModal { display: grid; width: min(980px, 100%); gap: 14px; }
+.uploadModal .panelHeader { position: sticky; top: -18px; display: flex; align-items: center; justify-content: space-between; margin: -18px -18px 0; padding: 14px 18px; background: #fff; }
+.uploadModal .panelHeader h2 { margin: 0; font-size: 19px; }
+.stagedFiles { display: grid; gap: 10px; max-height: 44vh; overflow: auto; }
+.stagedFile { display: grid; grid-template-columns: 112px minmax(0,1fr) auto; gap: 12px; align-items: start; padding: 10px; border: 1px solid var(--media-line); border-radius: 8px; background: #fff; }
+.stagedFile > img,.stagedFile > video { width: 112px; height: 88px; object-fit: contain; background: #f2f1ef; }
+.stagedFields { display: grid; min-width: 0; gap: 8px; }
+.stagedFields > strong { overflow-wrap: anywhere; font-size: 13px; }
+.stagedFields label { display: grid; gap: 4px; color: #4b4b4b; font-size: 12px; font-weight: 600; }
+.stagedFields small { color: var(--media-muted); font-size: 12px; }
+.stagedActions { display: grid; gap: 5px; }
+.stagedActions button,.folderTools button,.folderActions button,.breadcrumbs button { min-height: 30px; padding: 5px 8px; border: 1px solid var(--media-line); border-radius: 6px; background: #fff; color: var(--media-ink); font: inherit; font-size: 12px; cursor: pointer; }
+.sectionActions { display: flex; gap: 8px; }
+.folderNavigation { display: grid; gap: 12px; margin: 14px 0; }
+.breadcrumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--media-muted); }
+.breadcrumbs span { display: inline-flex; align-items: center; gap: 6px; }
+.breadcrumbs b { color: #aaa; }
+.folderTools { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.folderTools input { flex: 1 1 220px; min-width: 160px; min-height: 36px; padding: 7px 9px; border: 1px solid var(--media-line); border-radius: 6px; font: inherit; }
+.folderGrid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+.folderCard { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--media-line); border-radius: 8px; background: #fff; }
+.folderOpen { display: grid; gap: 5px; padding: 0; border: 0; background: none; color: var(--media-ink); text-align: left; cursor: pointer; }
+.folderOpen strong { overflow-wrap: anywhere; font-size: 14px; }
+.folderOpen span,.folderOpen small { color: var(--media-muted); font-size: 12px; }
+.folderActions { display: flex; flex-wrap: wrap; gap: 5px; }
+.folderActions button { min-height: 28px; padding: 4px 6px; font-size: 11px; }
 .categoryRows { display: grid; gap: 7px; max-height: 42vh; overflow: auto; margin: 14px 0; }
 .categoryRows > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--media-line); border-radius: 7px; }
 .categoryRows small { color: var(--media-muted); }
@@ -146,6 +172,7 @@
   .stat strong { font-size: 19px; }
   .uploadOptions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .folderGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .searchLabel { grid-column: 1 / -1; }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
   .assetInfo { padding: 9px 9px 6px; }
@@ -163,6 +190,10 @@
   .uploadPanel, .library { padding: 14px 11px; }
   .sectionHeader { flex-wrap: wrap; align-items: center; }
   .uploadOptions { grid-template-columns: 1fr; }
+  .stagedFile { grid-template-columns: 76px minmax(0,1fr); }
+  .stagedFile > img,.stagedFile > video { width: 76px; height: 70px; }
+  .stagedActions { grid-column: 1 / -1; display: flex; }
+  .folderGrid { grid-template-columns: 1fr; }
   .consentRow { grid-column: auto; }
   .filters { grid-template-columns: 1fr 1fr; gap: 8px; }
   .searchLabel { grid-column: 1 / -1; }

@@ -29,7 +29,7 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
   const baseUrl = workerBaseUrl();
   if (!secret) return NextResponse.json({ error: "后台服务环境变量尚未配置。" }, { status: 503 });
 
-  if (!path.length || !["products", "orders", "classification"].includes(path[0])) {
+  if (!path.length || !["products", "orders", "classification", "customers", "media-relations"].includes(path[0])) {
     return NextResponse.json({ error: "接口不存在" }, { status: 404 });
   }
   const incomingUrl = new URL(request.url);
@@ -67,7 +67,11 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
   }
   return new NextResponse(response.body, {
     status: response.status,
-    headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
+    headers: {
+      "Content-Type": response.headers.get("Content-Type") || "application/json",
+      "Cache-Control": "private, no-store, max-age=0",
+      "Vary": "Cookie, Authorization",
+    },
   });
 }
 

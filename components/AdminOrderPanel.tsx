@@ -5,6 +5,8 @@ import { formatMoney } from "@/lib/formatMoney";
 import { getOrderPaymentStage, type OrderPaymentStage, type RawOrderStatus } from "@/lib/orderStatus";
 import type { CurrencyCode } from "@/lib/currency";
 import { formatOrderCustomerDetailsForCopy, getOrderAddressFields, getOrderContactFields, getOrderDeliveryFields, type OrderDisplaySnapshot } from "@/lib/orderDisplayFields";
+import { CustomerOrderLink } from "@/components/admin/CustomerOrderLink";
+import { quickUploadHref } from "@/lib/mediaQuickUpload";
 
 type AdminOrderItem = {
   id: number;
@@ -414,6 +416,7 @@ export function AdminOrderPanel() {
                   <div key={row.key}><dt>{adminContactLabels[row.key]}</dt><dd className="admin-order-copy-value"><span className="admin-order-copy-text">{row.value}</span><CopyValueButton copyKey={`contact-${row.key}`} label={adminContactLabels[row.key]} value={row.value} feedback={copyFeedback} onCopy={copyOrderValue} /></dd></div>
                 )) : null}
               </dl>
+              <CustomerOrderLink orderNumber={selected.order_number} />
             </section>
 
             <section className="admin-order-detail-section">
@@ -455,6 +458,7 @@ export function AdminOrderPanel() {
                     <div className="admin-order-item-copy">
                       <div className="admin-order-item-main"><h4>{item.title}</h4><strong>{formatMoney(item.line_total, selected.currency)}</strong></div>
                       <div className="admin-order-item-options"><span>尺码：{item.size}</span><span>数量：{item.quantity}</span><span>单价：{formatMoney(item.unit_price, selected.currency)}</span>{item.color ? <span>颜色：{item.color}</span> : null}</div>
+                      {item.product_code && <a href={quickUploadHref(item.product_code, selected.order_number, item.id)}>上传商品素材</a>}
                     </div>
                   </article>
                 ))}

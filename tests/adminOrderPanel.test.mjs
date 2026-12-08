@@ -30,6 +30,8 @@ vm.runInNewContext(compiled, {
     if (id === "@/lib/formatMoney") return { formatMoney: () => "£0.00" };
     if (id === "@/lib/orderStatus") return { getOrderPaymentStage: () => "created" };
     if (id === "@/lib/orderDisplayFields") return displayFieldsModule.exports;
+    if (id === "@/lib/mediaQuickUpload") return nodeRequire("../lib/mediaQuickUpload.ts");
+    if (id === "@/components/admin/CustomerOrderLink") return { CustomerOrderLink: () => null };
     throw new Error(`Unexpected module import: ${id}`);
   },
 });
@@ -56,6 +58,7 @@ test("Admin maps payment stages to the simplified Chinese business states", () =
   assert.doesNotMatch(source, /未进入付款页|已提交转账（历史）/);
   assert.match(source, /Promise\.all\(\[fetchOrders\("created"\), fetchOrders\("awaiting_payment"\)\]\)/);
   assert.match(source, /<h3>客户资料<\/h3>[\s\S]*?getOrderContactFields\(selectedDisplay\)/);
+  assert.match(source, /<CustomerOrderLink orderNumber=\{selected\.order_number\} \/>/);
   assert.match(source, /<h3>收货地址<\/h3>[\s\S]*?getOrderAddressFields\(selectedDisplay\)/);
   assert.match(source, /getOrderDeliveryFields\(selectedDisplay\)/);
   assert.match(source, /name: "收件人姓名", email: "邮箱", phone: "联系电话"/);

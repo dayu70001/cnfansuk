@@ -9,6 +9,7 @@ import {
 } from "../../../lib/sitemapSnapshot";
 import { buildSitemapEntries, SitemapProtocolError, validateSitemapXml } from "../../../lib/sitemap";
 import { cleanupExpiredMediaUploads, handleMediaRequest } from "./mediaLibrary";
+import { handleCustomerCrm, handleMediaRelations } from "./customerCrm";
 import {
   getDeliveryOption,
   getDeliveryOptionPrice,
@@ -3218,6 +3219,8 @@ async function handleAdminOrderDelete(request: Request, env: WorkerEnv, orderNum
   if (!existing) return jsonResponse(request, { error: "未找到订单" }, 404);
 
   const results = await env.DB.batch([
+    env.DB.prepare("UPDATE crm_order_links SET relationship_status = 'unavailable', updated_at = CURRENT_TIMESTAMP WHERE order_number = ?").bind(orderNumber),
+    env.DB.prepare("UPDATE media_asset_orders SET relationship_status = 'unavailable', updated_at = CURRENT_TIMESTAMP WHERE order_number = ?").bind(orderNumber),
     env.DB.prepare("DELETE FROM order_items WHERE order_id = ?").bind(existing.id),
     env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(existing.id),
   ]);
@@ -3265,6 +3268,12 @@ export default {
 
       if (pathname.startsWith("/admin/") && !(await verifyAdmin(request, env))) {
         return jsonResponse(request, { error: "未授权" }, 401);
+      }
+      if (pathname === "/admin/customers" || pathname.startsWith("/admin/customers/")) {
+        return handleCustomerCrm(request, env, pathname);
+      }
+      if (pathname === "/admin/media-relations" || pathname.startsWith("/admin/media-relations/")) {
+        return handleMediaRelations(request, env, pathname);
       }
       const mediaResponse = await handleMediaRequest(request, env, pathname);
       if (mediaResponse) return mediaResponse;

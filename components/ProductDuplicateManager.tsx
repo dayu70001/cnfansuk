@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeProductTitle } from "@/lib/productDuplicates";
+import { quickUploadHref } from "@/lib/mediaQuickUpload";
 import { catalogCategories, catalogSubcategories, catalogTaxonomyVersion } from "@/lib/catalogTaxonomy";
 
 type ProductImage = { image_url?: string | null; imageUrl?: string | null; alt?: string | null };
@@ -637,6 +638,7 @@ function DuplicateProductCard({
       ) : (
         <div className="admin-duplicate-product-front-link is-unavailable">已移除，前台入口已关闭</div>
       )}
+      <a className="admin-duplicate-product-front-link" href={quickUploadHref(product.product_code)}>上传商品素材</a>
       {product.status !== "active" ? (
         <div className="admin-duplicate-product-actions is-undo">
           <button type="button" onClick={() => void onRestore(product)} disabled={restoring}>{restoring ? "正在撤销…" : "撤销删除"}</button>

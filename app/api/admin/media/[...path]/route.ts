@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import sharp from "sharp";
 import { getAdminWorkerToken, isAdminAuthenticated } from "@/lib/adminAuth";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 const MAX_JSON_BYTES = 64_000;
 const MAX_BINARY_CHUNK_BYTES = 4 * 1024 * 1024;
+const MAX_PREVIEW_IMAGE_BYTES = 20 * 1024 * 1024;
 const NO_STORE = "private, no-store, max-age=0";
 
 function jsonError(message: string, status: number) {
@@ -23,10 +25,13 @@ async function proxy(request: Request, context: RouteContext) {
   if (!path.length || path.some((part) => !/^[A-Za-z0-9._-]+$/.test(part))) return jsonError("媒体接口路径无效。", 404);
 
   const isPrivatePreview = path[0] === "private";
+  const isPrivateThumbnail = isPrivatePreview && path.length === 4 && path[1] === "assets" && path[3] === "thumbnail";
   const isBinaryUpload = request.method === "PUT" && isChunkPath(path);
   if (request.method === "PUT" && !isBinaryUpload) return jsonError("不支持此写入操作。", 405);
   if (isPrivatePreview && !["GET", "HEAD"].includes(request.method)) return jsonError("不支持此私有预览操作。", 405);
-  if (!isPrivatePreview && !["GET", "POST", "PATCH", "PUT"].includes(request.method)) return jsonError("不支持此媒体操作。", 405);
+  const isManagedDelete = request.method === "DELETE" && path.length === 2
+    && (path[0] === "assets" || path[0] === "folders");
+  if (!isPrivatePreview && !isManagedDelete && !["GET", "POST", "PATCH", "PUT"].includes(request.method)) return jsonError("不支持此媒体操作。", 405);
 
   let body: ArrayBuffer | string | undefined;
   const contentType = request.headers.get("Content-Type") || "application/json";
@@ -47,17 +52,36 @@ async function proxy(request: Request, context: RouteContext) {
   } catch {
     return jsonError("素材库 Preview 尚未完成 Staging 隔离配置，已阻止连接生产目录。", 503);
   }
-  const target = new URL(`${base}/${isPrivatePreview ? "admin/media" : "admin/media"}/${path.map(encodeURIComponent).join("/")}`);
+  const upstreamPath = isPrivateThumbnail ? [...path.slice(0, 3), "original"] : path;
+  const target = new URL(`${base}/admin/media/${upstreamPath.map(encodeURIComponent).join("/")}`);
   target.search = new URL(request.url).search;
   const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
   if (body !== undefined) headers.set("Content-Type", isBinaryUpload ? "application/octet-stream" : contentType);
-  if (isPrivatePreview && request.headers.has("Range")) headers.set("Range", request.headers.get("Range") || "");
+  if (isPrivatePreview && !isPrivateThumbnail && request.headers.has("Range")) headers.set("Range", request.headers.get("Range") || "");
 
   let upstream: Response;
   try {
     upstream = await fetch(target, { method: request.method, headers, body, cache: "no-store" });
   } catch {
     return jsonError("媒体服务暂时无法连接，请检查本地隔离 Worker。", 502);
+  }
+
+  if (isPrivateThumbnail && upstream.ok) {
+    const size = Number(upstream.headers.get("Content-Length"));
+    const mime = upstream.headers.get("Content-Type") || "";
+    if (!size || size > MAX_PREVIEW_IMAGE_BYTES || !/^image\/(?:jpeg|png|webp)$/.test(mime)) {
+      await upstream.body?.cancel();
+      return jsonError("此文件无可用图片缩略图。", 404);
+    }
+    const headers = { "Content-Type": "image/webp", "Cache-Control": NO_STORE, "X-Content-Type-Options": "nosniff" };
+    if (request.method === "HEAD") return new NextResponse(null, { headers });
+    try {
+      const image = await sharp(Buffer.from(await upstream.arrayBuffer()), { limitInputPixels: 75_000_000 })
+        .rotate().resize(400, 400, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+      return new NextResponse(new Uint8Array(image), { headers });
+    } catch {
+      return jsonError("此图片暂时无法生成缩略图，可在详情中打开原件。", 422);
+    }
   }
 
   if (isPrivatePreview) {
@@ -81,3 +105,4 @@ export async function HEAD(request: Request, context: RouteContext) { return pro
 export async function POST(request: Request, context: RouteContext) { return proxy(request, context); }
 export async function PATCH(request: Request, context: RouteContext) { return proxy(request, context); }
 export async function PUT(request: Request, context: RouteContext) { return proxy(request, context); }
+export async function DELETE(request: Request, context: RouteContext) { return proxy(request, context); }

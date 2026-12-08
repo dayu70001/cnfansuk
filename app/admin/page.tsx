@@ -30,6 +30,10 @@ export default async function AdminPage() {
           <h2>素材库</h2>
           <p>集中管理图片与视频，分类、搜索并复制可公开使用的素材地址。</p>
         </Link>
+        <Link href="/admin/customers">
+          <h2>客户资料管理</h2>
+          <p>维护客户联系方式、收货地址、尺码资料和关联订单。</p>
+        </Link>
       </div>
     </section>
   );

@@ -1,0 +1,7 @@
+.box { display: grid; gap: 8px; margin: 14px 0; padding: 12px; border: 1px solid #dedbd5; background: #fbfaf8; }
+.box h3 { margin: 0 0 4px; font-size: 15px; }
+.box p { margin: 0; color: #666; font-size: 13px; }
+.box a { color: inherit; }
+.box small { color: #666; }
+.matches { display: flex; flex-wrap: wrap; gap: 6px; }
+.matches button { padding: 7px 9px; border: 1px solid #d5d2cb; background: white; cursor: pointer; }
