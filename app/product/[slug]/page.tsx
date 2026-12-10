@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { JsonLd } from "@/components/JsonLd";
 import { fetchCatalogProductBySlug } from "@/lib/catalogApi";
 import { getCategory } from "@/data/categories";
+import { catalogSeoSubcategoryPath, getCatalogSeoSubcategory } from "@/lib/catalogTaxonomy";
+import { getProductGuideLink } from "@/lib/categorySeoContent";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 // Product pages are stable SEO pages and do not need ten-minute regeneration.
@@ -63,9 +66,11 @@ export default async function ProductPage({ params }: Params) {
   }
 
   const canonical = `${SITE_URL}/product/${product.slug}`;
-  const image = product.images[0];
   const description = product.description || product.shortDescription || product.name;
   const category = getCategory(product.category);
+  const subcategory = product.style ? getCatalogSeoSubcategory(product.category, product.style) : undefined;
+  const subcategoryHref = subcategory ? catalogSeoSubcategoryPath(subcategory.category, subcategory.value) : null;
+  const guideLink = getProductGuideLink(product.category, product.style);
 
   // Product schema: use the catalog brand when it is available; do not add
   // aggregateRating/review fields unless they come from real customer data.
@@ -87,11 +92,14 @@ export default async function ProductPage({ params }: Params) {
     },
   };
 
-  // Breadcrumb: Home > Category > Product
+  // Breadcrumb: Home > Category (> Subcategory) > Product
   const breadcrumbItems = [
     { name: "Home", url: SITE_URL },
     ...(category
       ? [{ name: category.name, url: `${SITE_URL}/category/${product.category}` }]
+      : []),
+    ...(subcategory && subcategoryHref
+      ? [{ name: subcategory.label, url: `${SITE_URL}${subcategoryHref}` }]
       : []),
     { name: product.name, url: canonical },
   ];
@@ -110,7 +118,44 @@ export default async function ProductPage({ params }: Params) {
     <>
       <JsonLd data={productSchema} />
       <JsonLd data={breadcrumbSchema} />
+      <nav className="pdp-seo-breadcrumb" aria-label="Breadcrumb">
+        <Link href="/">Home</Link>
+        {category ? (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link href={`/category/${product.category}`}>{category.name}</Link>
+          </>
+        ) : null}
+        {subcategory && subcategoryHref ? (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link href={subcategoryHref}>{subcategory.label}</Link>
+          </>
+        ) : null}
+      </nav>
       <ProductDetailClient product={product} />
+      <aside className="pdp-seo-help-bar" aria-label="Sizing and pre-dispatch guidance">
+        <p>
+          Need sizing or pre-dispatch details? Check our category fit advice, flat measurement guide or UK &amp; European
+          delivery schedule.
+        </p>
+        <div className="pdp-seo-help-links">
+          {subcategory && subcategoryHref ? (
+            <Link href={subcategoryHref}>
+              More {subcategory.label}
+            </Link>
+          ) : null}
+          <Link href={guideLink.href} prefetch={false}>
+            {guideLink.label}
+          </Link>
+          <Link href="/cnfans-qc-photos" prefetch={false}>
+            Pre-Dispatch Photos
+          </Link>
+          <Link href="/delivery" prefetch={false}>
+            Delivery Info
+          </Link>
+        </div>
+      </aside>
     </>
   );
 }

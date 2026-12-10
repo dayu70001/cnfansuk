@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EditorialPhotoPair } from "@/components/EditorialFigure";
 import { JsonLd } from "@/components/JsonLd";
 import { GuideCta } from "@/components/GuideCta";
 import { GuideRelated } from "@/components/GuideRelated";
+import { fetchSafeGuideProducts } from "@/lib/guideProducts";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/cnfans-hoodie-finds",
@@ -11,9 +15,15 @@ export const metadata: Metadata = buildGuideMetadata({
   description: "Explore CNFans hoodie finds for UK buyers, including everyday hoodies, sweatshirts and matching sets.",
 });
 
-export default function CnfansHoodieFindsPage() {
+export default async function CnfansHoodieFindsPage() {
+  const hoodieSamples = await fetchSafeGuideProducts({
+    category: "tops",
+    subcategory: "hoodies",
+    limit: 2,
+  });
+
   return (
-    <main className="seo-page">
+    <div className="seo-page">
       <JsonLd data={buildGuidePageSchemas({ path: "/cnfans-hoodie-finds", name: "CNFans Hoodie Finds UK", description: "Explore everyday hoodie, sweatshirt and matching-set finds with practical fit notes for UK shoppers." })} />
       <header className="seo-hero">
         <p className="eyebrow">CNFANS UK guide</p>
@@ -23,6 +33,17 @@ export default function CnfansHoodieFindsPage() {
           and this page rounds up relaxed hoodies, sweatshirts and matching sets that are easy to wear on repeat.
         </p>
       </header>
+
+      {hoodieSamples.length > 0 ? (
+        <EditorialPhotoPair
+          photos={hoodieSamples.map((item) => ({
+            src: item.images[0],
+            alt: `${item.name} — hoodie example from the CNFANS UK catalogue`,
+          }))}
+          caption="Active hoodie examples from the CNFANS UK tops catalogue, shown for silhouette, hood shape and everyday styling reference."
+          priority
+        />
+      ) : null}
 
       <section className="seo-section">
         <h2>Everyday hoodies worth reaching for</h2>
@@ -138,6 +159,6 @@ export default function CnfansHoodieFindsPage() {
           { href: "/cnfans-finds", title: "CNFans Finds UK", blurb: "See finds across every clothing type." },
         ]}
       />
-    </main>
+    </div>
   );
 }

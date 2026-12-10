@@ -18,7 +18,7 @@ export default async function CnfansSizeGuidePage() {
   const sizeStats = await fetchCatalogSizeStats();
 
   return (
-    <main className="seo-page">
+    <div className="seo-page">
       <JsonLd data={buildGuidePageSchemas({ path: "/cnfans-size-guide", name: "CNFans UK Size Guide", description: "Fit and measuring guidance for hoodies, jackets, T-shirts and bottoms from CNFans UK." })} />
       <header className="seo-hero">
         <p className="eyebrow">CNFANS UK guide</p>
@@ -141,6 +141,6 @@ export default async function CnfansSizeGuidePage() {
           { href: "/contact", title: "Contact CNFans UK", blurb: "Ask for a size recommendation before ordering." },
         ]}
       />
-    </main>
+    </div>
   );
 }

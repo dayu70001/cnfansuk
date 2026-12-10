@@ -74,23 +74,35 @@ export default async function Home() {
   const homeCategoryCards = [
     {
       title: "Outerwear",
-      subtitle: "Jackets, overshirts and coats for clean city layering.",
       href: "/category/outerwear",
+      subcategories: [
+        { href: "/category/outerwear/jackets", label: "Jackets" },
+        { href: "/category/outerwear/puffers", label: "Puffer Jackets" },
+      ],
     },
     {
       title: "Tops",
-      subtitle: "Hoodies, tees and shirts for your everyday rotation.",
       href: "/category/tops",
+      subcategories: [
+        { href: "/category/tops/t-shirts", label: "T-Shirts" },
+        { href: "/category/tops/hoodies", label: "Hoodies" },
+      ],
     },
     {
       title: "Bottoms",
-      subtitle: "Relaxed denim, trousers and shorts cut for everyday wear.",
       href: "/category/bottoms",
+      subcategories: [
+        { href: "/category/bottoms/jeans", label: "Jeans" },
+        { href: "/category/bottoms/trousers", label: "Trousers" },
+      ],
     },
     {
       title: "Co-ords & Sets",
-      subtitle: "Tracksuits and matching sets made for effortless styling.",
       href: "/category/co-ords-sets",
+      subcategories: [
+        { href: "/category/co-ords-sets/tracksuits", label: "Tracksuits" },
+        { href: "/category/co-ords-sets/casual-co-ords", label: "Casual Co-ords" },
+      ],
     },
   ];
 
@@ -155,27 +167,39 @@ export default async function Home() {
               <h2>Shop by category</h2>
             </div>
           </div>
-          <div className="cat-rail">
+          <div className="home-cat-grid">
             {homeCategoryCards.map((card, index) => {
               const imageSlot = categoryImages[index];
               return (
-              <Link className="cat-card" href={card.href} key={card.href}>
-                <div className="frame">
-                  <div className={`cat-fill tone-${categoryTones[index] || "stone"}`}>
-                    {imageSlot?.imageUrl ? (
-                      <img
-                        className="home-image"
-                        src={imageSlot.imageUrl}
-                        alt={imageSlot.label || card.title}
-                        data-home-visual={`categoryImages.${index}`}
-                        style={imageStyle(imageSlot.imageFit, imageSlot.imagePosition)}
-                      />
-                    ) : null}
+                <article className="home-cat-card" key={card.href}>
+                  <Link className="home-cat-media" href={card.href} aria-label={`Browse ${card.title}`}>
+                    <div className="home-cat-frame">
+                      <div className={`cat-fill tone-${categoryTones[index] || "stone"}`}>
+                        {imageSlot?.imageUrl ? (
+                          <img
+                            className="home-image"
+                            src={imageSlot.imageUrl}
+                            alt={imageSlot.label || card.title}
+                            data-home-visual={`categoryImages.${index}`}
+                            style={imageStyle(imageSlot.imageFit, imageSlot.imagePosition)}
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                  </Link>
+                  <div className="home-cat-body">
+                    <h3 className="home-cat-title">
+                      <Link href={card.href}>{card.title}</Link>
+                    </h3>
+                    <ul className="home-cat-subcats" aria-label={`${card.title} subcategories`}>
+                      {card.subcategories.map((sub) => (
+                        <li key={sub.href}>
+                          <Link href={sub.href}>{sub.label}</Link>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                </div>
-                <span className="name">{card.title}</span>
-                <span className="cat-sub">{card.subtitle}</span>
-              </Link>
+                </article>
               );
             })}
           </div>

@@ -6,6 +6,13 @@ export type LongTailGuideSection = {
   items?: string[];
 };
 
+export type LongTailQuickTable = {
+  heading: string;
+  caption: string;
+  headers: string[];
+  rows: string[][];
+};
+
 export type LongTailGuide = {
   path: string;
   title: string;
@@ -13,6 +20,10 @@ export type LongTailGuide = {
   h1: string;
   intro: string;
   note: string;
+  quickTable?: LongTailQuickTable;
+  catalogCategory?: string;
+  catalogSubcategory?: string;
+  productHeading?: string;
   sections: LongTailGuideSection[];
   related: RelatedLink[];
   browseHref?: string;
@@ -26,6 +37,19 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
     description: "A practical CNFans sizing guide for deciding when to stay true to size and when garment measurements suggest sizing up.",
     h1: "CNFans Size Up or True to Size?",
     intro: "Going one size up sounds like an easy rule. It is not. The better choice depends on the garment measurements, the intended fit and the layers you plan to wear underneath.",
+    quickTable: {
+      heading: "Quick decision guide by garment type",
+      caption: "When to stay true to size vs consider sizing up (always confirm against flat garment measurements)",
+      headers: ["Category", "Usually stay true to size", "Consider sizing up"],
+      rows: [
+        ["T-Shirts & Sweatshirts", "Regular or already oversized cuts matching your reference chest width.", "Closer-cut tees when you want a looser boxy outline."],
+        ["Hoodies", "Relaxed drop-shoulder hoodies where sleeves and chest already match your favourite layer.", "Fitted or zip hoodies worn over heavier base layers."],
+        ["Jackets & Puffers", "Structured shoulders that match your current coat over your usual mid-layer.", "Closer shells when you regularly layer thick fleece underneath."],
+        ["Jeans & Trousers", "Fixed waistbands matching your flat reference waist and front rise.", "Prefer a different cut rather than sizing up a fixed waist just for thigh room."],
+      ],
+    },
+    catalogCategory: "tops",
+    productHeading: "Compare live fits in Tops",
     sections: [
       {
         heading: "Start with the fit you actually want",
@@ -63,10 +87,10 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
         ],
       },
     ],
-    note: "A larger label is only helpful when the measurements and the planned fit support it. Keep the reference garment, the listing and the way you will layer in view at the same time.",
+    note: "A larger label is only helpful when the measurements and the planned fit support it. Use our <a href=\"/size-recommender\">Size Recommender</a> for an approximate starting point, or ask our team before ordering.",
     related: [
       { href: "/cnfans-size-guide", title: "CNFans UK Size Guide", blurb: "Measure a garment and compare the important points." },
-      { href: "/cnfans-hoodie-finds", title: "CNFans Hoodie Finds UK", blurb: "Browse hoodies and sets with different intended fits." },
+      { href: "/size-recommender", title: "Size Recommender", blurb: "Estimate a starting size from your height, weight and fit preference." },
       { href: "/cnfans-same-size-different-fit", title: "Same Size, Different Fit", blurb: "See why identical labels do not guarantee identical garments." },
     ],
     browseHref: "/category/tops",
@@ -77,7 +101,22 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
     title: "CNFans Hoodie Sizing: What to Measure Before Choosing a Size",
     description: "Learn which hoodie measurements matter most, how to compare them with a favourite layer and how to allow room without guessing.",
     h1: "CNFans Hoodie Sizing: What to Measure First",
-    intro: "A hoodie can be roomy through the body and still feel tight at the shoulders, or look oversized while having short sleeves. For CNFans hoodie sizing, start with the garment measurements and the way you intend to wear it.",
+    intro: "A hoodie can be roomy through the body and still feel tight at the shoulders, or look oversized while having short sleeves. For CNFans hoodie sizing, start with flat garment measurements and the way you intend to wear it.",
+    quickTable: {
+      heading: "Five flat-lay hoodie measurements to check",
+      caption: "Measure a hoodie you already like laid flat on a table without stretching the fabric",
+      headers: ["Measurement", "How to measure laid flat", "What it controls"],
+      rows: [
+        ["Chest width", "Straight across from armpit seam to armpit seam.", "Overall ease across the chest and mid-layer room."],
+        ["Shoulder width", "From left shoulder seam to right shoulder seam.", "Whether the silhouette sits structured or dropped."],
+        ["Back length", "From highest point beside the hood/collar down to the hem.", "Cropped vs standard hip coverage over trousers."],
+        ["Sleeve length", "From shoulder seam along the outer edge to the cuff.", "Wrist coverage — note dropped seams start farther out."],
+        ["Hem & cuff ribbing", "Across the relaxed bottom hem.", "How cleanly the hoodie sits above jeans or joggers."],
+      ],
+    },
+    catalogCategory: "tops",
+    catalogSubcategory: "hoodies",
+    productHeading: "Browse current hoodies to compare cuts",
     sections: [
       {
         heading: "The five measurements that tell the story",
@@ -115,11 +154,11 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
         ],
       },
     ],
-    note: "For hoodies, the best reference is a hoodie you wear often. Its actual measurements reveal your preferred room far more clearly than the label sewn into the neck.",
+    note: "For hoodies, the best reference is a hoodie you wear often. Use our <a href=\"/size-recommender\">Size Recommender</a> for an approximate guide, or ask our team to confirm measurements before dispatch alongside your <a href=\"/cnfans-hoodie-qc\">hoodie pre-dispatch checks</a>.",
     related: [
-      { href: "/cnfans-size-guide", title: "CNFans UK Size Guide", blurb: "Use a consistent method to measure your reference layer." },
-      { href: "/cnfans-hoodie-finds", title: "CNFans Hoodie Finds UK", blurb: "Compare everyday hoodies, sweatshirts and sets." },
-      { href: "/cnfans-qc-photos", title: "CNFans QC Photos Guide", blurb: "Know what visible details photos can help you check." },
+      { href: "/cnfans-hoodie-fabric-weight", title: "Hoodie Fabric Weight Guide", blurb: "Compare loopback cotton and brushed fleece for layering." },
+      { href: "/cnfans-hoodie-qc", title: "Hoodie Pre-Dispatch QC Guide", blurb: "Inspect seams, ribbing, hood structure and proportions." },
+      { href: "/cnfans-size-guide", title: "CNFans UK Size Guide", blurb: "Use a consistent flat-lay method across every category." },
     ],
     browseHref: "/category/tops/hoodies",
     browseLabel: "Browse Hoodies",
@@ -182,6 +221,19 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
     description: "Understand puffer jacket sizing, insulation bulk and layering room without relying on a simple size-up rule.",
     h1: "CNFans Puffer Jacket Sizing: Leave Room for Layers",
     intro: "A puffer already has volume built into its shape. Choosing a larger label can add useful layering room, or it can make the shoulders and hem look unnecessarily loose. Check where the bulk is coming from before deciding.",
+    quickTable: {
+      heading: "Puffer layering & fit check at a glance",
+      caption: "How intended layers affect puffer sizing checks",
+      headers: ["What you wear underneath", "Priority measurements", "Practical sizing note"],
+      rows: [
+        ["T-shirt or light knit", "Shoulder width & back length", "Match your reference coat closely so sleeves and hem stay tidy."],
+        ["Mid-weight sweatshirt", "Chest ease & armhole depth", "Ensure you can reach forward comfortably without front-zip pull."],
+        ["Heavyweight fleece hoodie", "Chest, upper arm & hem width", "Allow extra ease across chest and armhole without letting shoulders drop excessively."],
+      ],
+    },
+    catalogCategory: "outerwear",
+    catalogSubcategory: "puffers",
+    productHeading: "Browse current puffer jackets",
     sections: [
       {
         heading: "Separate insulation from extra size",
@@ -219,14 +271,14 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
         ],
       },
     ],
-    note: "Puffer volume is not the same thing as oversized fit. Judge the measurements while wearing the layer you plan to use, then check whether the resulting shape still looks deliberate.",
+    note: "Puffer volume is not the same thing as oversized fit. Judge measurements over the mid-layer you actually wear, then review loft and zip alignment in your <a href=\"/cnfans-puffer-qc\">puffer pre-dispatch photos</a>.",
     related: [
+      { href: "/cnfans-puffer-qc", title: "Puffer Jacket QC Guide", blurb: "Check baffles, zip alignment, collar and sleeve proportions." },
+      { href: "/cnfans-jacket-sizing", title: "Jacket Sizing Guide", blurb: "Shoulder, chest and sleeve rules for non-padded outerwear." },
       { href: "/cnfans-size-guide", title: "CNFans UK Size Guide", blurb: "Use a consistent measurement method at home." },
-      { href: "/cnfans-winter-jacket-finds", title: "CNFans Winter Jackets UK", blurb: "Compare padded coats and warmer layering options." },
-      { href: "/cnfans-jacket-finds", title: "CNFans Jacket Finds UK", blurb: "See how different outerwear shapes are built." },
     ],
-    browseHref: "/category/outerwear",
-    browseLabel: "Browse Outerwear",
+    browseHref: "/category/outerwear/puffers",
+    browseLabel: "Browse Puffer Jackets",
   },
   {
     path: "/cnfans-tracksuit-sizing",
@@ -286,6 +338,21 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
     description: "A clear CNFans jeans sizing guide covering waist, rise, thigh, leg length and the measurements that determine the fit.",
     h1: "CNFans Jeans Sizing: Waist, Rise and Leg Length",
     intro: "A jeans size is not just a waist number. Rise, thigh room and inside leg decide where the jeans sit and how the whole outfit falls.",
+    quickTable: {
+      heading: "Five flat-lay denim measurements that matter",
+      caption: "Fasten a well-fitting pair of jeans and lay them flat to measure",
+      headers: ["Measurement", "Where to measure", "Why it matters"],
+      rows: [
+        ["Flat waist", "Across the top of the fastened waistband.", "Confirms waist security without relying on tag numbers."],
+        ["Front rise", "From crotch seam straight up to top of waistband.", "Controls whether jeans sit on the hip or natural waist."],
+        ["Thigh width", "Across the upper leg just below the crotch seam.", "Separates slim, straight, relaxed and baggy leg room."],
+        ["Inside leg (inseam)", "From crotch seam along the inner leg to the hem.", "Decides clean break vs stacking over trainers or boots."],
+        ["Leg opening", "Across the bottom hem.", "Determines how the denim drapes over everyday footwear."],
+      ],
+    },
+    catalogCategory: "bottoms",
+    catalogSubcategory: "jeans",
+    productHeading: "Browse current jeans to compare silhouettes",
     sections: [
       {
         heading: "Measure jeans, not your memory",
@@ -712,6 +779,19 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
     description: "Compare lightweight, mid-weight and heavyweight hoodie fabrics by warmth, drape, layering and everyday wear.",
     h1: "CNFans Hoodie Fabric Weight: Lightweight vs Heavyweight",
     intro: "Fabric weight changes the way a hoodie hangs, layers and feels through the day. Lightweight and heavyweight are not better or worse; they suit different jobs.",
+    quickTable: {
+      heading: "Comparing hoodie fabrics for UK weather",
+      caption: "Practical differences by fabric feel and interior construction (check each live product page for item specifics)",
+      headers: ["Fabric profile", "Typical interior", "Best UK use", "Layering behaviour"],
+      rows: [
+        ["Lightweight jersey / thin loopback", "Unbrushed loopback", "Spring, mild days & travel", "Layers effortlessly under overshirts, windbreakers and tailored coats."],
+        ["Mid-weight everyday cotton", "Loopback or light brush", "Year-round UK daily wear", "Holds its own shape while still fitting cleanly under roomy jackets."],
+        ["Heavyweight / dense fleece", "Brushed fleece or dense loopback", "Autumn & winter standalone wear", "Creates a structured boxy silhouette; needs generous coat armholes when layered."],
+      ],
+    },
+    catalogCategory: "tops",
+    catalogSubcategory: "hoodies",
+    productHeading: "Browse current hoodies",
     sections: [
       {
         heading: "What fabric weight changes",

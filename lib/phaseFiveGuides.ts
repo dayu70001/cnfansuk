@@ -47,11 +47,11 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
     searchIntent: "Find current sweaters, compare knit construction and choose a wearable fit for layering.",
     intro: "A sweater earns its place when it feels right against the skin, sits cleanly over a base layer and works with more than one pair of bottoms. This 2026 edit focuses on crewnecks and knitted pullovers in the live catalogue, with practical checks for weight, texture, proportions and care.",
     catalogCategory: "tops",
-    catalogSubcategory: "sweaters",
+    catalogSubcategory: "jumpers",
     catalogQuery: "sweater",
     productPattern: /sweater|jumper|pullover|knit/i,
-    browseHref: "/category/tops/sweaters",
-    browseLabel: "Browse Sweaters",
+    browseHref: "/category/tops/jumpers",
+    browseLabel: "Browse Jumpers",
     productHeading: "Crewnecks and knit layers in the live catalogue",
     closingHeading: "A useful sweater is a repeat-wear layer",
     closing: "Keep the product measurements beside the way you plan to wear the sweater. Check the current size and material notes, then use <a href=\"/how-to-order\">How to Order</a> if you need the purchase steps. The catalogue changes over time, so return to <a href=\"/category/new-in\">New In</a> when you are ready to compare another batch.",
@@ -88,18 +88,18 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
     searchIntent: "Compare real cardigans by closure, knit texture, fit and the layers they can sit over.",
     intro: "A cardigan is a layer with more moving parts than a crewneck: the front can be worn closed, open or partly fastened, and the knit has to keep its shape around the placket. These notes help you compare current cardigan listings without treating every knitted top as the same garment.",
     catalogCategory: "tops",
-    catalogSubcategory: "sweaters",
+    catalogSubcategory: "cardigans",
     catalogQuery: "cardigan",
     productPattern: /cardigan/i,
-    browseHref: "/category/tops/sweaters",
-    browseLabel: "Browse Knit Layers",
+    browseHref: "/category/tops/cardigans",
+    browseLabel: "Browse Cardigans",
     productHeading: "Cardigans currently listed",
     closingHeading: "Let the front construction earn its space",
     closing: "Before ordering, check the cardigan closed as well as open: front width, button spacing and sleeve length decide how often it will be worn. Confirm the listing measurements, then use <a href=\"/how-to-order\">How to Order</a> or the <a href=\"/cnfans-delivery-uk\">delivery guide</a> for service details. CNFans UK is an independent clothing store and product discovery site, and each live listing remains the source for its own specifications.",
     sections: [
       { heading: "Buttoned, open or zip-front", paragraphs: [
         "A button-up cardigan gives you the most control over the neckline. Fasten the top button over a tee for a tidy frame, leave the middle open for movement or wear it fully closed as a soft alternative to a jumper. An open-front style creates a longer vertical line but needs enough structure at the shoulder to avoid collapsing.",
-        "A zip detail does not automatically make a cardigan a hoodie. Look at the collar, front construction and knit surface first. The listing photos should show how the front lies when closed. Compare those details with the <a href=\"/category/tops/sweaters\">Sweaters category</a> rather than relying only on a product title." ] },
+        "A zip detail does not automatically make a cardigan a hoodie. Look at the collar, front construction and knit surface first. The listing photos should show how the front lies when closed. Compare those details with the <a href=\"/category/tops/cardigans\">Cardigans category</a> rather than relying only on a product title." ] },
       { heading: "Knit structure changes the fit", paragraphs: [
         "Fine-gauge knits are easier to layer beneath a jacket and tend to follow the body more closely. Chunkier cables, brushed yarns and patterned stitches add warmth and visual weight, so a cardigan can feel full even when the chest measurement looks familiar. Ribbing around the cuff and hem also affects how much the piece gathers.",
         "Check the shoulder and sleeve as carefully as the chest. A dropped shoulder can make a cardigan look relaxed while leaving a shorter sleeve measurement; a set-in shoulder will read neater. Use a favourite knit as a flat reference and record the numbers before opening the <a href=\"/cnfans-size-guide\">size guide</a>." ] },
@@ -139,7 +139,7 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
     browseLabel: "Browse Shorts",
     productHeading: "Shorts to compare for warmer days",
     closingHeading: "Choose the pair you will reach for",
-    closing: "Use the outseam, rise and waistband measurements as your final check, then confirm the fabric and pocket details on the live listing. <a href=\"/how-to-order\">How to Order</a> explains the purchase path, while <a href=\"/category/co-ords-sets/shorts-sets\">Shorts Sets</a> is there when a coordinated outfit makes more sense. CNFans UK is an independent clothing store and product discovery site; no generic summer rule replaces the actual garment information.",
+    closing: "Use the outseam, rise and waistband measurements as your final check, then confirm the fabric and pocket details on the live listing. <a href=\"/how-to-order\">How to Order</a> explains the purchase path, while <a href=\"/category/co-ords-sets/casual-co-ords\">Casual Co-ords</a> is there when a coordinated outfit makes more sense. CNFans UK is an independent clothing store and product discovery site; no generic summer rule replaces the actual garment information.",
     sections: [
       { heading: "Length starts with your movement", paragraphs: [
         "A shorter hem gives the leg more air and works well for sport-inspired outfits, while a longer pair offers more coverage and a calmer proportion with an oversized tee. The important point is where the hem lands while you walk and sit, not only how it looks in a product photo.",
@@ -149,7 +149,7 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
         "Pockets add weight at the hip. Deep side pockets are useful, while large cargo-style pockets change the silhouette and can pull the fabric when filled. Look for the pocket opening and stitching in the photos, then browse the wider <a href=\"/category/bottoms\">Bottoms collection</a> for alternatives." ] },
       { heading: "Pick fabric for the temperature", paragraphs: [
         "Light cotton jersey feels soft and breathable, loopback fleece gives more substance without a brushed interior and woven nylon often dries quickly. A heavy fleece short can feel uncomfortable in high heat, while a very light jersey may lose its shape when used as an everyday bottom.",
-        "Think about the top you will wear with it. A structured woven short can support a relaxed shirt; a soft sweat short pairs naturally with a tee or hoodie. The <a href=\"/category/co-ords-sets/shorts-sets\">shorts sets</a> category is a useful place to compare coordinated options without pretending every set fits the same way." ] },
+        "Think about the top you will wear with it. A structured woven short can support a relaxed shirt; a soft sweat short pairs naturally with a tee or hoodie. The <a href=\"/category/co-ords-sets/casual-co-ords\">casual co-ords</a> category is a useful place to compare coordinated options without pretending every set fits the same way." ] },
       { heading: "Keep summer outfits balanced", paragraphs: [
         "A roomy short looks considered with a tee that has a defined hem or a shirt worn open over a plain base. If both the top and bottom are wide, show some waist or use a shorter layer to keep the outfit from becoming one long block. Neutral shorts make colour and texture easier to change above them.",
         "For travel, choose pockets and a waistband that stay comfortable when seated. For evenings, a longer short with a lightweight overshirt gives more coverage without adding a full trouser. Check <a href=\"/category/new-in\">New In</a> for current warm-weather arrivals and confirm the exact size before ordering." ] },
@@ -163,7 +163,7 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
     ],
     related: [
       { href: "/cnfans-summer-outfits", title: "Summer Outfit Ideas", blurb: "Light layers and easy warm-weather combinations." },
-      { href: "/category/co-ords-sets/shorts-sets", title: "Shorts Sets", blurb: "Matching options when you want the top and bottom to connect." },
+      { href: "/category/co-ords-sets/casual-co-ords", title: "Casual Co-ords", blurb: "Matching options when you want the top and bottom to connect." },
       ...commonRelated,
     ],
   },
@@ -223,11 +223,11 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
     searchIntent: "Browse the wider knitwear edit and decide which construction, weight and silhouette fits an existing wardrobe.",
     intro: "Knitwear is a category rather than one silhouette. A fine crewneck, a button cardigan and a patterned heavier knit can all live in the same drawer while doing different jobs. This wider 2026 guide helps you compare those jobs and then follow the product link that matches your plan.",
     catalogCategory: "tops",
-    catalogSubcategory: "sweaters",
+    catalogSubcategory: "jumpers",
     catalogQuery: "knit",
     productPattern: /knit|sweater|jumper|cardigan|pullover/i,
-    browseHref: "/category/tops/sweaters",
-    browseLabel: "Browse Knitwear",
+    browseHref: "/category/tops/jumpers",
+    browseLabel: "Browse Jumpers & Knitwear",
     productHeading: "A cross-section of current knitwear",
     closingHeading: "Build the category around different roles",
     closing: "Keep one note beside each shortlist item: base layer, mid-layer or visible top layer. That small distinction prevents three similar knits competing for the same use. Confirm the current measurements and material notes, then move through <a href=\"/cnfans-finds\">CNFans Finds</a> when you want to compare another clothing category. CNFans UK is an independent clothing store and product discovery site.",
@@ -237,7 +237,7 @@ export const PHASE_FIVE_GUIDES: GlobalFindsGuide[] = [
         "Separate sweaters from cardigans by the way the front is built. Pullovers make a continuous body; cardigans need a stable placket, buttons or another closure. Use the <a href=\"/cnfans-sweater-finds\">sweater finds</a> page for crewneck-focused choices and <a href=\"/cnfans-cardigan-finds\">cardigan finds</a> when the front opening matters." ] },
       { heading: "Fibre, handle and heat", paragraphs: [
         "Wool and wool blends can hold warmth with a lighter surface, cotton knits often feel breathable and familiar, and synthetic blends may add resilience or a smoother finish. Do not infer a composition from colour or fuzz. If a listing does not state a material, treat it as not specified.",
-        "Think about indoor temperature and the layer above. Dense knitwear can replace a light jacket, but it needs room at the armhole. For a broader comparison, browse <a href=\"/category/tops/sweaters\">Sweaters</a> and check each product’s own material and measurements." ] },
+        "Think about indoor temperature and the layer above. Dense knitwear can replace a light jacket, but it needs room at the armhole. For a broader comparison, browse <a href=\"/category/tops/jumpers\">Jumpers</a> or <a href=\"/category/tops/cardigans\">Cardigans</a> and check each product’s own material and measurements." ] },
       { heading: "Fit across the shoulders", paragraphs: [
         "Knitwear can stretch, but stretching is not a substitute for the right size. Shoulder position, chest ease, sleeve length and hem width all affect the final line. A dropped shoulder looks relaxed; a set-in shoulder keeps a cleaner edge under outerwear. Body length also decides whether a layer works with a higher rise.",
         "Measure a knit flat without pulling it, then compare with a piece you like. If you plan to wear a shirt underneath, add room for the collar and sleeves. The <a href=\"/cnfans-size-guide\">size guide</a> is a useful reminder to compare like-for-like rather than relying on a letter label." ] },

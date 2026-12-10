@@ -30,7 +30,7 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     path: "/cnfans-t-shirt-finds", title: "Men's T-Shirts UK | Everyday Tees | CNFans UK",
     description: "Browse CNFans UK t-shirt finds, casual tops and everyday wardrobe pieces with simple sizing and styling notes for UK buyers.",
     h1: "Men's T-Shirts and Everyday Tees UK", categoryHref: "/category/tops", categoryLabel: "Browse T-Shirts & Tops",
-    catalogCategory: "tops", catalogSubcategory: "t-shirts", subcategoryHref: "/category/tops/t-shirts", subcategoryLabel: "Browse Men's T-Shirts",
+    catalogCategory: "tops", catalogSubcategory: "t-shirts", subcategoryHref: "/category/tops/t-shirts", subcategoryLabel: "Browse T-Shirts",
     blurb: "Everyday tees, casual tops and useful notes on weight, fit and layering.",
     intro: "A dependable T-shirt earns its place by working with almost everything you own. This guide looks at everyday tees and casual tops through the details that matter in real life: fabric weight, neckline, length, ease through the body and how a tee sits under another layer.",
     sections: [
@@ -45,7 +45,7 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     path: "/cnfans-tracksuit-finds", title: "Men's Tracksuits UK | Matching Sets | CNFans UK",
     description: "Explore CNFans UK tracksuit finds, matching sets and relaxed everyday outfits with simple style and size guidance.",
     h1: "Men's Tracksuits and Matching Sets UK", categoryHref: "/category/co-ords-sets", categoryLabel: "Browse Tracksuits & Sets",
-    catalogCategory: "co-ords-sets", catalogSubcategory: "trouser-sets", subcategoryHref: "/category/co-ords-sets/trouser-sets", subcategoryLabel: "Browse Trouser Sets",
+    catalogCategory: "co-ords-sets", catalogSubcategory: "tracksuits", subcategoryHref: "/category/co-ords-sets/tracksuits", subcategoryLabel: "Browse Tracksuits",
     blurb: "Matching tracksuits, relaxed sets and practical ways to wear each piece separately.",
     intro: "A tracksuit is useful well beyond quiet weekends. The right set gives you an easy complete outfit, yet the top and bottoms should also work separately with pieces already in your wardrobe. Here we focus on proportion, fabric, comfort and simple styling rather than a single fixed look.",
     sections: [
@@ -60,7 +60,7 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     path: "/cnfans-sweatshirt-finds", title: "Men's Sweatshirts UK | Everyday Layers | CNFans UK",
     description: "Find CNFans UK sweatshirt picks for daily wear, layering and relaxed fits with practical notes for UK clothing buyers.",
     h1: "Men's Sweatshirts and Everyday Layers UK", categoryHref: "/category/tops", categoryLabel: "Browse Sweatshirts & Tops",
-    catalogCategory: "tops", catalogSubcategory: "hoodies", subcategoryHref: "/category/tops/hoodies", subcategoryLabel: "Browse Hoodies",
+    catalogCategory: "tops", catalogSubcategory: "sweatshirts", subcategoryHref: "/category/tops/sweatshirts", subcategoryLabel: "Browse Sweatshirts",
     blurb: "Crewnecks and relaxed layers chosen around fabric, shape and everyday use.",
     intro: "The best sweatshirt sits in the useful space between a T-shirt and a jacket. It is warm enough for a cool morning, easy beneath outerwear and relaxed without needing to look shapeless. This guide covers crewnecks, fabric weights, layering room and the details that make repeated wear comfortable.",
     sections: [
@@ -75,7 +75,7 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     path: "/cnfans-trouser-finds", title: "Men's Trousers UK | Casual Bottoms | CNFans UK",
     description: "Browse CNFans UK trouser finds, everyday bottoms and relaxed fits with simple sizing and styling guidance.",
     h1: "Men's Casual Trousers and Bottoms UK", categoryHref: "/category/bottoms", categoryLabel: "Browse Trousers & Bottoms",
-    catalogCategory: "bottoms", catalogSubcategory: "trousers", subcategoryHref: "/category/bottoms/trousers", subcategoryLabel: "Browse Men's Trousers",
+    catalogCategory: "bottoms", catalogSubcategory: "trousers", subcategoryHref: "/category/bottoms/trousers", subcategoryLabel: "Browse Trousers",
     blurb: "Casual trousers with clear notes on rise, leg shape, fabric and length.",
     intro: "Trousers set the proportion for the whole outfit, so a useful pair needs more than the right waist number. Rise, thigh room, leg shape, fabric and finished length all affect how they feel through a normal day. These notes are designed to make those choices easier before you order.",
     sections: [
@@ -90,7 +90,7 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     path: "/cnfans-cargo-pants-finds", title: "Men's Cargo Pants UK | Utility Trousers | CNFans UK",
     description: "Explore CNFans UK cargo pants finds, utility bottoms and streetwear-inspired fits for everyday outfits.",
     h1: "Men's Cargo Pants and Utility Trousers UK", categoryHref: "/category/bottoms", categoryLabel: "Browse Cargo Pants & Bottoms",
-    catalogCategory: "bottoms", catalogSubcategory: "trousers", catalogSearch: "cargo", subcategoryHref: "/category/bottoms/trousers", subcategoryLabel: "Browse Cargo Trousers",
+    catalogCategory: "bottoms", catalogSubcategory: "cargo-trousers", subcategoryHref: "/category/bottoms/cargo-trousers", subcategoryLabel: "Browse Cargo Trousers",
     blurb: "Utility bottoms with practical advice on pockets, cloth, shape and styling.",
     intro: "Cargo pants combine useful storage with a relaxed shape, but pocket placement, fabric and leg width decide whether a pair feels balanced or unnecessarily bulky. This guide looks at everyday utility trousers that can move between a simple weekday outfit and a more layered casual look.",
     sections: [
@@ -104,7 +104,7 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     path: "/cnfans-jeans-finds", title: "Men's Jeans UK | Everyday Denim Fits | CNFans UK",
     description: "Browse CNFans UK jeans finds, denim styles and casual bottoms with practical notes on fit, length and everyday styling.",
     h1: "Men's Jeans and Everyday Denim UK", categoryHref: "/category/bottoms", categoryLabel: "Browse Jeans & Bottoms",
-    catalogCategory: "bottoms", catalogSubcategory: "jeans", subcategoryHref: "/category/bottoms/jeans", subcategoryLabel: "Browse Men's Jeans",
+    catalogCategory: "bottoms", catalogSubcategory: "jeans", subcategoryHref: "/category/bottoms/jeans", subcategoryLabel: "Browse Jeans",
     blurb: "Denim fits explained through rise, wash, leg shape and finished length.",
     intro: "Jeans are simple in theory and surprisingly personal in practice. The same waist can feel completely different when the rise, thigh and denim weight change. These notes help you compare everyday denim by shape, wash and length, with an emphasis on pairs that settle naturally into a weekly wardrobe.",
     sections: [
@@ -180,9 +180,9 @@ export const PHASE_THREE_GUIDES: PhaseThreeGuide[] = [
     ], related: commonRelated,
   },
   {
-    path: "/cnfans-uk-new-in", title: "New Men's Clothing UK | Latest Styles | CNFans UK",
-    description: "Browse CNFans UK new clothing finds, recent styles and everyday apparel picks across tops, bottoms, jackets and sets.",
-    h1: "New Men's Clothing and Latest Styles UK", categoryHref: "/category/new-in", categoryLabel: "Browse New In",
+    path: "/cnfans-uk-new-in", title: "New Clothing Arrivals Guide UK | How to Shop New In | CNFans UK",
+    description: "Practical advice for shopping weekly CNFans UK clothing arrivals by season, fit and wardrobe versatility across tops, bottoms, outerwear and sets.",
+    h1: "New Clothing Arrivals Guide UK", categoryHref: "/category/new-in", categoryLabel: "Browse New In",
     blurb: "Recent clothing arrivals considered for fit, season and everyday wardrobe value.",
     intro: "New arrivals are easiest to shop when you know what is missing from your wardrobe. Rather than treating every recent style as a must-have, this guide helps you compare fresh tops, bottoms, jackets and sets by fit, season and how naturally they work with clothes you already wear.",
     sections: [

@@ -138,8 +138,12 @@ export async function fetchCatalogPage(
   const total = Number(response.total ?? response.pagination?.total ?? catalogItems.length);
   const limit = Number(response.limit ?? response.pagination?.limit ?? query.limit ?? 20);
   const totalPages = Number(response.totalPages ?? response.pagination?.totalPages ?? (limit > 0 ? Math.ceil(total / limit) : 0));
+  const activeCatalogItems = catalogItems.filter((item) => {
+    const status = cleanText(item.status).toLowerCase();
+    return !status || status === "active";
+  });
   return {
-    products: catalogItems.map(mapCatalogProduct),
+    products: activeCatalogItems.map(mapCatalogProduct),
     total,
     page: Number(response.page ?? response.pagination?.page ?? query.page ?? 1),
     limit,
@@ -315,6 +319,7 @@ function mapCatalogProduct(product: CatalogProduct): Product {
     ...(productDetails.length ? { productDetails } : {}),
     ...(sizeFit.length ? { sizeFit } : {}),
     ...(cleanText(product.material) ? { material: cleanText(product.material) } : {}),
+    ...(cleanText(product.status) ? { status: cleanText(product.status).toLowerCase() } : {}),
     featured: Number(product.sort_order || 0) <= 10,
     newIn: true,
   };

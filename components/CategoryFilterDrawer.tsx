@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/formatMoney";
 import { useClientMounted } from "@/lib/useClientMounted";
 import { useCurrency } from "@/lib/useCurrency";
 
-export type CategoryFilterDrawerId = "category" | "brand" | "price";
+export type CategoryFilterDrawerId = "category" | "brand" | "price" | "subcategory";
 
 export type CategoryFilterDrawerOption = {
   label: string;
@@ -50,7 +50,15 @@ function getInitialSelections(groups: CategoryFilterDrawerGroup[]) {
   }, {} as Record<CategoryFilterDrawerId, CategoryFilterDrawerOption[]>);
 }
 
-export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: CategoryFilterDrawerGroup[]; clearAllHref?: string }) {
+export function CategoryFilterDrawer({
+  groups,
+  clearAllHref,
+  hideDesktopClearAll = false,
+}: {
+  groups: CategoryFilterDrawerGroup[];
+  clearAllHref?: string;
+  hideDesktopClearAll?: boolean;
+}) {
   const router = useRouter();
   const { currency } = useCurrency();
   const [activeId, setActiveId] = useState<CategoryFilterDrawerId | null>(null);
@@ -146,14 +154,25 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
     const params = new URLSearchParams(currentUrl.search);
     let pathname = currentUrl.pathname;
 
-    for (const id of ["category", "brand", "price"] as const) {
+    const hasSubcategoryGroup = groups.some((item) => item.id === "subcategory");
+
+    for (const id of ["category", "brand", "price", "subcategory"] as const) {
       const options = draftSelections[id] || [];
       const option = options[0];
       if (!option) continue;
       const group = groups.find((item) => item.id === id);
 
       if (id === "category") {
-        if (group?.multiple && options.filter((item) => item.value).length > 1) {
+        if (hasSubcategoryGroup) {
+          const optionUrl = new URL(option.href, window.location.origin);
+          pathname = optionUrl.pathname;
+          params.delete("category");
+          const nextCategory = optionUrl.searchParams.get("category");
+          if (nextCategory) params.set("category", nextCategory);
+          if (activeId === "category") {
+            params.delete("subcategory");
+          }
+        } else if (group?.multiple && options.filter((item) => item.value).length > 1) {
           const currentPath = currentUrl.pathname.split("/").filter(Boolean);
           pathname = currentPath.length >= 2 ? `/${currentPath.slice(0, 2).join("/")}` : currentUrl.pathname;
           params.delete("category");
@@ -169,6 +188,13 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
             if (value) params.set(key, value);
           }
         }
+      } else if (id === "subcategory") {
+        if (activeId === "category") continue;
+        const values = options
+          .map((item) => item.value || new URL(item.href, window.location.origin).searchParams.get("subcategory"))
+          .filter((value): value is string => Boolean(value));
+        params.delete("subcategory");
+        if (values.length) params.set("subcategory", values.join(","));
       } else {
         const values = options
           .map((item) => item.value || new URL(item.href, window.location.origin).searchParams.get(id))
@@ -329,7 +355,7 @@ export function CategoryFilterDrawer({ groups, clearAllHref }: { groups: Categor
             ) : null}
           </div>
         ))}
-        {groups.some((group) => group.clearHref) ? (
+        {!hideDesktopClearAll && groups.some((group) => group.clearHref) ? (
           <button
             type="button"
             className="category-desktop-filter-clear-all"

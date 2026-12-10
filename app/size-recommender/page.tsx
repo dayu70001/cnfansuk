@@ -16,7 +16,7 @@ export const metadata: Metadata = buildGuideMetadata({
 
 export default function SizeRecommenderPage() {
   return (
-    <main className="seo-page size-recommender-page">
+    <div className="seo-page size-recommender-page">
       <JsonLd data={buildGuidePageSchemas({
         path: "/size-recommender",
         name: "CNFans Size Recommender",
@@ -113,6 +113,6 @@ export default function SizeRecommenderPage() {
         <p>For measuring advice and broader fit notes, visit the <Link href="/cnfans-size-guide">CNFANS size guide</Link>.</p>
         <p>Ready to browse? See <Link href="/how-to-order">how to order from CNFANS UK</Link>.</p>
       </section>
-    </main>
+    </div>
   );
 }

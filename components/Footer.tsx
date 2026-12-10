@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MetaPixelEventLink } from "@/components/MetaPixelEventLink";
 import { FooterBrand } from "@/components/FooterBrand";
 import { FooterNewsletter } from "@/components/FooterNewsletter";
+import { FooterTrustpilotEntry } from "@/components/FooterTrustpilotEntry";
 import { fetchSiteSettings } from "@/lib/siteSettings";
 
 export async function Footer() {
@@ -40,6 +41,7 @@ export async function Footer() {
           <div className="foot-brand">
             <FooterBrand />
             <p>Everyday apparel with practical fits and a simpler sourcing route.</p>
+            <FooterTrustpilotEntry />
           </div>
           <nav className="foot-col" aria-label="Shop">
             <h4>Shop</h4>

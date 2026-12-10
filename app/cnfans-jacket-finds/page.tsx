@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EditorialPhotoPair } from "@/components/EditorialFigure";
 import { JsonLd } from "@/components/JsonLd";
 import { GuideCta } from "@/components/GuideCta";
 import { GuideRelated } from "@/components/GuideRelated";
+import { fetchSafeGuideProducts } from "@/lib/guideProducts";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/cnfans-jacket-finds",
@@ -12,9 +16,15 @@ export const metadata: Metadata = buildGuideMetadata({
     "Browse CNFans jacket finds in the UK, including outerwear, coats and layering pieces for everyday outfits.",
 });
 
-export default function CnfansJacketFindsPage() {
+export default async function CnfansJacketFindsPage() {
+  const jacketSamples = await fetchSafeGuideProducts({
+    category: "outerwear",
+    subcategory: "jackets",
+    limit: 2,
+  });
+
   return (
-    <main className="seo-page">
+    <div className="seo-page">
       <JsonLd data={buildGuidePageSchemas({ path: "/cnfans-jacket-finds", name: "CNFans Jacket Finds UK", description: "Explore jacket, coat and everyday layering finds with practical fit notes for UK shoppers." })} />
       <header className="seo-hero">
         <p className="eyebrow">CNFANS UK guide</p>
@@ -24,6 +34,17 @@ export default function CnfansJacketFindsPage() {
           page brings together jackets, coats and layering pieces made for a normal British week.
         </p>
       </header>
+
+      {jacketSamples.length > 0 ? (
+        <EditorialPhotoPair
+          photos={jacketSamples.map((item) => ({
+            src: item.images[0],
+            alt: `${item.name} — jacket example from the CNFANS UK outerwear catalogue`,
+          }))}
+          caption="Active jacket examples from the CNFANS UK outerwear catalogue, shown for everyday silhouette and layering reference."
+          priority
+        />
+      ) : null}
 
       <section className="seo-section">
         <h2>Outerwear for everyday wear</h2>
@@ -127,7 +148,7 @@ export default function CnfansJacketFindsPage() {
         </p>
       </section>
 
-      <GuideCta browseHref="/category/outerwear/jackets" browseLabel="Browse Men's Jackets" />
+      <GuideCta browseHref="/category/outerwear/jackets" browseLabel="Browse Jackets" />
 
       <GuideRelated
         links={[
@@ -137,6 +158,6 @@ export default function CnfansJacketFindsPage() {
           { href: "/cnfans-finds", title: "CNFans Finds UK", blurb: "See finds across every clothing type." },
         ]}
       />
-    </main>
+    </div>
   );
 }

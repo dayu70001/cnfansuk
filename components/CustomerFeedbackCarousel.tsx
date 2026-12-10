@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { TrustpilotReviewEntry } from "@/components/TrustpilotReviewEntry";
 import type { CustomerFeedbackItem } from "@/data/customerFeedback";
 
 export function CustomerFeedbackCarousel({ items }: { items: readonly CustomerFeedbackItem[] }) {
@@ -56,6 +57,7 @@ export function CustomerFeedbackCarousel({ items }: { items: readonly CustomerFe
             →
           </button>
         </div>
+        <TrustpilotReviewEntry placement="feedback" showWidget={false} />
         <div className="customer-feedback-separator" aria-hidden="true" />
       </div>
     </section>

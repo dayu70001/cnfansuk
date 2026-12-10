@@ -11,7 +11,7 @@ export const metadata: Metadata = buildGuideMetadata({
 
 export default function UkCustomsAndImportChargesPage() {
   return (
-    <main className="support-page support-page-flow">
+    <div className="support-page support-page-flow">
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">UK delivery support</p>
@@ -94,7 +94,11 @@ export default function UkCustomsAndImportChargesPage() {
           <span>Coverage</span>
           <div>
             <h2>Does this page apply outside the UK?</h2>
-            <p>No. It describes the current delivery experience for UK orders only. Check with support about another destination.</p>
+            <p>
+              This page focuses on the current UK delivery experience. Across all available UK, European and US delivery
+              services, VAT and customs duties are included — see our <Link href="/delivery">delivery page</Link> for
+              destination-specific services and rates.
+            </p>
           </div>
         </article>
         <article>
@@ -113,6 +117,6 @@ export default function UkCustomsAndImportChargesPage() {
           <Link href="/how-to-order">How to Order</Link> for the steps before and after checkout.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

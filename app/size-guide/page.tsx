@@ -32,7 +32,7 @@ const fitNotes = [
 
 export default function SizeGuidePage() {
   return (
-    <main className="support-page size-page">
+    <div className="support-page size-page">
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">Support</p>
@@ -85,6 +85,6 @@ export default function SizeGuidePage() {
           dayu70001@gmail.com
         </MetaPixelEventLink>
       </section>
-    </main>
+    </div>
   );
 }

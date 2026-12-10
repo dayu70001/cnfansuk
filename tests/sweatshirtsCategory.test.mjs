@@ -43,8 +43,8 @@ test("tops taxonomy keeps Sweatshirts between Hoodies and Jumpers, with Sweaters
 test("Sweatshirts has an independent SEO landing-page configuration", () => {
   const page = taxonomy.getCatalogSeoSubcategory("tops", "sweatshirts");
   assert.equal(page?.label, "Sweatshirts");
-  assert.equal(page?.h1, "Men's Sweatshirts");
-  assert.equal(page?.title, "Men's Sweatshirts UK | CNFans UK");
+  assert.equal(page?.h1, "Sweatshirts");
+  assert.equal(page?.title, "Sweatshirts UK | Crewneck Layers | CNFans UK");
   assert.match(page?.description || "", /sweatshirts/i);
   assert.equal(taxonomy.catalogSeoSubcategoryPath("tops", "sweatshirts"), "/category/tops/sweatshirts");
 });

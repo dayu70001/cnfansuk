@@ -3,10 +3,14 @@ import Link from "next/link";
 import { JsonLd } from "@/components/JsonLd";
 import { GuideCta } from "@/components/GuideCta";
 import { GuideRelated } from "@/components/GuideRelated";
+import { BUSINESS_POLICY } from "@/lib/businessPolicy";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
+import { fetchSiteSettings } from "@/lib/siteSettings";
+
+export const revalidate = 3600;
 
 const pageDescription =
-  "Looking for a CNFans alternative in the UK or Europe? Learn how CNFANS.co.uk sells clothing directly, helps with sizing and offers retail, wholesale and custom requests.";
+  "Looking for a CNFans alternative in the UK, Europe or the US? Learn how CNFANS.co.uk sells clothing directly, helps with sizing and offers retail, wholesale and custom requests.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/cnfans-alternative",
@@ -14,46 +18,70 @@ export const metadata: Metadata = buildGuideMetadata({
   description: pageDescription,
 });
 
+const highlights = [
+  { label: "Buying model", value: "Direct catalogue", note: "Shop directly without using a separate purchasing agent." },
+  { label: "Minimum order", value: "From 1 item", note: "Single-item retail, plus wholesale discounts and custom enquiries." },
+  { label: "Before dispatch", value: "Order-based checks", note: "Photos, videos or measurements may be shared depending on the order." },
+  { label: "Delivery", value: "UK, Europe & US", note: BUSINESS_POLICY.shortDeliveryHighlight },
+];
+
+const steps = [
+  {
+    number: "01",
+    title: "Browse & submit your order",
+    body: "Choose styles from the live CNFANS.co.uk catalogue, check available options and submit your order.",
+  },
+  {
+    number: "02",
+    title: "Confirm sizing & order details",
+    body: "Message our team if you want sizing help using your height, weight, fit preference and a reference garment.",
+  },
+  {
+    number: "03",
+    title: `Preparation or production (${BUSINESS_POLICY.preparationEstimate})`,
+    body: "Your garment is prepared or produced through our factory and manufacturing partner network.",
+  },
+  {
+    number: "04",
+    title: "Pre-dispatch checks where applicable",
+    body: `${BUSINESS_POLICY.preDispatchReviewStatement} ${BUSINESS_POLICY.referenceImageBoundary}`,
+  },
+  {
+    number: "05",
+    title: "Dispatch & tracked delivery",
+    body: "Your parcel ships via the carrier you choose at Checkout (standard or FedEx Priority) with tracking updates once provided.",
+  },
+];
+
 const questions = [
   {
     question: "What is CNFANS.co.uk?",
     answer:
-      "CNFANS.co.uk is an independent clothing retailer with its own product catalogue, ordering process and customer support.",
+      "CNFANS.co.uk is an independent clothing retailer serving the UK, Europe and the US with its own catalogue, ordering process and customer support. It is not CNFans.com or an official replacement.",
   },
   {
     question: "Can I shop directly without a purchasing agent?",
     answer:
-      "Yes. Browse our clothing catalogue, place your order here and contact our team for product or sizing help.",
+      "Yes. Browse our clothing catalogue, submit your order directly on CNFANS.co.uk and contact our team for product or sizing help.",
   },
   {
-    question: "Can I order just one item?",
+    question: "Can I order just one item, or request wholesale / custom clothing?",
     answer:
-      "Yes. Retail orders start from one item. Wholesale orders and quantity-based discounts can be discussed with the team before ordering.",
+      "Retail orders start from one item. Wholesale quantities with quantity-based discounts and custom clothing requests can be discussed with the team; options, pricing and lead time must be confirmed before ordering.",
   },
   {
-    question: "How long does preparation or production take?",
-    answer:
-      "Normal preparation or production is usually 2–3 working days. Transit time is separate and starts after dispatch; see the delivery page for current estimates and destination details.",
-  },
-  {
-    question: "Can I review actual photos of my item before dispatch?",
-    answer:
-      "Yes. After your item has been made or prepared, we share actual photos or video and relevant measurements where needed for you to review before dispatch.",
+    question: "Can I receive actual photos or measurements of my item before dispatch?",
+    answer: `${BUSINESS_POLICY.preDispatchReviewStatement} Normal preparation or production takes ${BUSINESS_POLICY.preparationEstimate}, and where pre-dispatch confirmation is agreed for an order, we follow that arrangement. ${BUSINESS_POLICY.referenceImageBoundary}`,
   },
   {
     question: "Can you help me choose a clothing size?",
     answer:
-      "Yes. Share your height, weight, fit preference and the measurements of a similar garment that fits you well. Our team can discuss the available product measurements; sizing guidance is not a guarantee of fit.",
+      "Yes. Share your height, weight, fit preference and the flat measurements of a similar garment that fits you well. Our team can discuss available measurements, though online sizing guidance is not a guarantee of fit.",
   },
   {
     question: "Can you find a similar product from a reference photo?",
     answer:
-      "You can send a reference image through our existing support channels. We can check the current catalogue and supply network for a similar option, but cannot guarantee an identical match or availability.",
-  },
-  {
-    question: "Can I request wholesale or custom clothing?",
-    answer:
-      "Wholesale quantities, quantity-based discounts and custom clothing requests can be discussed with the team. Options, pricing and lead time depend on the request and must be confirmed before an order is placed.",
+      "You can send a reference image through our support channels. We can check our current catalogue and supply network for a similar option, but cannot guarantee an identical match or continuing availability.",
   },
   {
     question: "Can I cancel an order before it is dispatched?",
@@ -63,7 +91,7 @@ const questions = [
   {
     question: "Can I exchange an item for another size?",
     answer:
-      "Contact support before sending anything back. If you selected the wrong size, you would usually cover the exchange postage; if we sent the wrong size, we cover the relevant postage. Applicable consumer rights continue to apply.",
+      "Contact support before sending anything back so we can confirm the correct return address. If you selected the wrong size, you would usually cover exchange postage; if we sent the wrong size, we cover the relevant postage. Applicable consumer rights continue to apply.",
   },
   {
     question: "What if my item arrives damaged or has a quality problem?",
@@ -73,12 +101,7 @@ const questions = [
   {
     question: "What happens if the carrier confirms my parcel is lost?",
     answer:
-      "Once the carrier confirms a parcel is lost, contact us with your order number. We will arrange a replacement or another appropriate solution.",
-  },
-  {
-    question: "How do change-of-mind returns work?",
-    answer:
-      "Change-of-mind returns are handled under applicable consumer law and the conditions on our Returns page. Contact support before posting anything so we can provide the correct return address.",
+      "Once the carrier confirms your parcel is lost, contact us with your order number. We will arrange a replacement or another appropriate solution.",
   },
 ];
 
@@ -99,157 +122,189 @@ const schemas = [
   },
 ];
 
-export default function CnfansAlternativePage() {
+export default async function CnfansAlternativePage() {
+  const { homepage } = await fetchSiteSettings();
+  const { categoryImages } = homepage;
+  const cataloguePreview = [
+    { href: "/category/outerwear", label: "Outerwear", image: categoryImages[0] },
+    { href: "/category/tops", label: "Tops", image: categoryImages[1] },
+    { href: "/category/bottoms", label: "Bottoms", image: categoryImages[2] },
+    { href: "/category/co-ords-sets", label: "Co-ords & Sets", image: categoryImages[3] },
+  ];
+
   return (
-    <main className="seo-page">
+    <div className="seo-page">
       <JsonLd data={schemas} />
       <header className="seo-hero">
         <p className="eyebrow">Independent UK clothing store</p>
         <h1>A CNFans Alternative for Direct Clothing Shopping</h1>
         <p className="seo-lead">
-          Shop clothing directly from our factory and manufacturing network, without the need for a separate purchasing
-          agent. Order from just one item, get personal sizing assistance and review your actual item before dispatch.
+          Shop clothing directly from our factory and manufacturing network without using a separate purchasing agent.
+          Order from one item, get personal sizing help and choose from multi-carrier delivery options at Checkout.
         </p>
+        <nav className="seo-toc" aria-label="Page sections">
+          <a href="#direct-vs-agent">Direct vs Agent</a>
+          <a href="#how-cnfans-uk-works">How it works</a>
+          <a href="#supply-and-custom">Factory &amp; wholesale</a>
+          <a href="#delivery-and-returns">Delivery &amp; returns</a>
+          <a href="#frequently-asked-questions">FAQs</a>
+        </nav>
       </header>
 
-      <section className="seo-section">
-        <h2>Looking for a CNFans alternative?</h2>
-        <p>
-          CNFANS.co.uk is an independent clothing retailer, not CNFans.com or an official replacement. Accounts, balances
-          and order history with CNFans.com remain with that service and cannot be accessed here.
-        </p>
-        <p>
-          If you are checking an access issue or an old product link, see the dated <Link href="/cnfans-status">CNFans status note</Link>
-          and <Link href="/cnfans-dead-links">link troubleshooting guide</Link>.
-        </p>
+      <section className="seo-summary-grid" aria-label="Direct shopping highlights">
+        {highlights.map((item) => (
+          <article className="seo-summary-card" key={item.label}>
+            <span className="seo-summary-label">{item.label}</span>
+            <strong>{item.value}</strong>
+            <p>{item.note}</p>
+          </article>
+        ))}
       </section>
 
-      <section className="seo-section">
-        <h2>Shopping directly without a purchasing agent</h2>
+      <section className="seo-section" id="direct-vs-agent">
+        <h2>Direct retail vs a purchasing-agent service</h2>
         <p>
-          Browse our live clothing catalogue and order through CNFANS.co.uk. Our team can help with measurements, product
-          questions and orders placed with us.
+          CNFANS.co.uk is an independent clothing retailer, not CNFans.com or an official replacement. Accounts, balances
+          and order history held with CNFans.com remain with that service and cannot be accessed here. If you are checking
+          an access issue or old link, see the dated <Link href="/cnfans-status">CNFans status note</Link> and{" "}
+          <Link href="/cnfans-dead-links">link troubleshooting guide</Link>.
         </p>
-        <ul>
-          <li>Browse clothing by category or start with <Link href="/category/new-in">New In</Link>.</li>
-          <li>Check the current listing, available sizes and product information before ordering.</li>
-          <li>Ask our team about measurements, order details or a product question through the <Link href="/contact">contact page</Link>.</li>
-          <li>Check the delivery service, currency and charge shown for your destination at checkout.</li>
-        </ul>
         <div className="first-party-table-wrap">
-          <table className="first-party-table direct-shopping-comparison">
+          <table className="first-party-table seo-text-table direct-shopping-comparison">
             <caption>Direct shopping and purchasing-agent services have different order processes</caption>
             <thead>
-              <tr><th scope="col">What you are comparing</th><th scope="col">CNFANS.co.uk direct retail</th><th scope="col">A purchasing-agent service</th></tr>
+              <tr>
+                <th scope="col">What you are comparing</th>
+                <th scope="col">CNFANS.co.uk direct retail</th>
+                <th scope="col">A purchasing-agent service</th>
+              </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Where you order</th><td>Through our own clothing catalogue and checkout.</td><td>Through the agent service you choose.</td></tr>
-              <tr><th scope="row">Product and sizing help</th><td>Ask our team about our listings and available measurements.</td><td>Ask that service about its own buying process.</td></tr>
-              <tr><th scope="row">Order history</th><td>For orders placed with CNFANS.co.uk.</td><td>Held by the relevant agent service.</td></tr>
+              <tr>
+                <th scope="row">Where you order</th>
+                <td>Directly from our live clothing catalogue and checkout.</td>
+                <td>By pasting third-party links into an agent platform.</td>
+              </tr>
+              <tr>
+                <th scope="row">Product &amp; sizing help</th>
+                <td>Ask our team directly about our listings and available garment measurements.</td>
+                <td>Depends on the third-party seller and agent process.</td>
+              </tr>
+              <tr>
+                <th scope="row">Pre-dispatch checks</th>
+                <td>{BUSINESS_POLICY.preDispatchReviewStatement}</td>
+                <td>Handled under that agent&rsquo;s warehouse inspection terms.</td>
+              </tr>
+              <tr>
+                <th scope="row">Order history</th>
+                <td>Held for orders placed with CNFANS.co.uk.</td>
+                <td>Held separately by the agent service you used.</td>
+              </tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <section className="seo-section">
-        <h2>Our clothing factory and manufacturing partners</h2>
-        <p>
-          CNFANS.co.uk has its own clothing factory and works with a network of family factories and manufacturing partners.
-          Our own factory mainly produces clothing, and this website focuses on apparel.
-        </p>
-        <p>
-          New arrivals are added weekly. Retail orders start from one item; we also offer wholesale with quantity-based
-          discounts and discuss custom clothing requests. Share a reference photo if you would like us to look for a similar
-          product in our current range or supply network. Availability, options and price are confirmed on the live product page.
-        </p>
-      </section>
-
       <section className="seo-section" id="how-cnfans-uk-works">
         <h2>How CNFANS UK works</h2>
-        <ol>
-          <li>Choose a product from the live catalogue and submit your order through CNFANS.co.uk.</li>
-          <li>Contact the team if you want to discuss the product, size or order details.</li>
-          <li>Normal product preparation or production usually takes 2–3 working days.</li>
-          <li>After the item has been made or prepared, we provide actual product photos or video and relevant measurements where needed for your review.</li>
-          <li>Once the item is confirmed for dispatch, the selected delivery route and tracking updates are handled for the order.</li>
+        <ol className="seo-steps">
+          {steps.map((step) => (
+            <li key={step.number}>
+              <span>{step.number}</span>
+              <div>
+                <h3>{step.title}</h3>
+                <p>{step.body}</p>
+              </div>
+            </li>
+          ))}
         </ol>
         <p>
-          Preparation or production normally takes 2–3 working days, followed by typical transit of 7–12 working days after
-          dispatch. The usual overall estimate is 9–15 working days; an occasional carrier delay can add 2–3 working days.
-          These are estimates, not guaranteed delivery dates. See the <Link href="/delivery">delivery information</Link> for destination details.
+          Preparation ({BUSINESS_POLICY.preparationEstimate}) and transit are separate: standard transit after dispatch is
+          estimated at {BUSINESS_POLICY.ukStandardTransit} for the UK and Europe, or {BUSINESS_POLICY.usStandardTransit}{" "}
+          for the US, while FedEx Priority is estimated at {BUSINESS_POLICY.fedexPriorityTransit} after dispatch. All
+          timings are estimates rather than guaranteed delivery dates. For sizing help, use our{" "}
+          <Link href="/cnfans-size-guide">CNFANS size guide</Link> or <Link href="/size-recommender">Size Recommender</Link>.
         </p>
       </section>
 
-      <section className="seo-section">
-        <h2>Personal sizing assistance</h2>
+      <section className="seo-section" id="supply-and-custom">
+        <h2>Own factory, wholesale and reference-photo sourcing</h2>
         <p>
-          Clothing labels can vary by garment and cut. For a more useful conversation, share your height, weight, preferred
-          fit and the flat measurements of a similar item that fits you well. We can discuss the product&rsquo;s available
-          measurements without treating a size label as a universal standard.
+          CNFANS.co.uk operates its own factory (focused mainly on clothing) alongside a network of family factories and
+          manufacturing partners, with new styles added weekly. Retail orders start from one item; we also offer wholesale
+          with quantity-based discounts and discuss custom clothing requests (options, pricing and lead time are confirmed
+          before ordering).
         </p>
         <p>
-          Use the <Link href="/cnfans-size-guide">CNFANS size guide</Link> to measure a reference garment. Our team can help
-          interpret the information, but an online size discussion cannot guarantee how a garment will fit every person.
+          If you have a reference photo, send it through our <Link href="/connect">customer service channels</Link>. We can
+          check our live catalogue and supply network for a similar style, though we cannot guarantee an identical match or
+          continuing availability. Learn more on <Link href="/about">About CNFANS UK</Link>.
         </p>
+        <div className="alt-cat-showcase" aria-label="Browse main CNFANS UK clothing categories">
+          {cataloguePreview.map((cat) => (
+            <Link className="alt-cat-tile" href={cat.href} key={cat.href}>
+              {cat.image?.imageUrl ? (
+                <div className="alt-cat-media">
+                  <img
+                    src={cat.image.imageUrl}
+                    alt={cat.image.label || cat.label}
+                    loading="lazy"
+                    decoding="async"
+                    style={{ objectFit: cat.image.imageFit, objectPosition: cat.image.imagePosition || "center center" }}
+                  />
+                </div>
+              ) : null}
+              <span>{cat.label}</span>
+            </Link>
+          ))}
+        </div>
       </section>
 
-      <section className="seo-section" id="delivery">
-        <h2>UK and European delivery</h2>
-        <p>
-          Standard delivery starts from £5 in the UK and €5 across eligible European destinations. Free standard delivery
-          applies to eligible UK orders with a GBP merchandise subtotal of £180 or more, and eligible European orders with
-          a EUR merchandise subtotal of €180 or more. FedEx Priority is priced separately and does not qualify for free
-          standard delivery. Checkout shows the service, currency and charge for your order.
-        </p>
-        <p>
-          VAT and customs duties are included on eligible European delivery routes. The route available for your destination
-          and selected service is shown at checkout.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>Retail, wholesale and custom requests</h2>
-        <p>
-          Retail orders start from one item. Customers planning a larger quantity can ask about wholesale pricing and
-          quantity-based discounts. Custom clothing is also available for discussion; the design, minimum details, price and
-          timing depend on the request and must be confirmed with the team.
-        </p>
-        <p>
-          If you have a reference image, send it through our existing <Link href="/connect">customer service channels</Link>.
-          We can look for a similar option in the current product range or supply network, but cannot guarantee an identical
-          product, exact match or continuing availability.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>Returns and customer support</h2>
-        <p>
-          If you need to cancel or return an order, or report a damaged, faulty or incorrect item, contact us before sending
-          anything back. Read the <Link href="/returns">returns information</Link> and ask support for the correct return
-          address. You can reach us through the existing WhatsApp, Telegram and email links on our{" "}
-          <Link href="/connect">contact channels page</Link>.
-        </p>
+      <section className="seo-section" id="delivery-and-returns">
+        <h2>Delivery, customs and returns at a glance</h2>
+        <div className="seo-callout-grid">
+          <article className="seo-callout-card">
+            <h3>UK, European &amp; US delivery</h3>
+            <p>
+              {BUSINESS_POLICY.alternativeDeliverySummary}{" "}
+              {BUSINESS_POLICY.vatAndDutiesStatement}{" "}
+              <Link href="/delivery">Check country rates &amp; carriers →</Link>
+            </p>
+          </article>
+          <article className="seo-callout-card">
+            <h3>Returns, exchanges &amp; support</h3>
+            <p>
+              Always contact support before sending anything back so we can confirm the correct return address and next
+              steps. Change-of-mind returns follow applicable consumer law and our policy.{" "}
+              <Link href="/returns">Read our full returns policy →</Link>
+            </p>
+          </article>
+        </div>
       </section>
 
       <section className="seo-section" id="frequently-asked-questions">
         <h2>Frequently Asked Questions</h2>
-        {questions.map(({ question, answer }) => (
-          <article key={question}>
-            <h3>{question}</h3>
-            <p>{answer}</p>
-          </article>
-        ))}
+        <div className="seo-faq-list">
+          {questions.map(({ question, answer }, index) => (
+            <details className="seo-faq-item" key={question} open={index === 0}>
+              <summary>{question}</summary>
+              <div className="seo-faq-answer">
+                <p>{answer}</p>
+              </div>
+            </details>
+          ))}
+        </div>
       </section>
 
       <GuideCta browseHref="/category/new-in" browseLabel="Browse New In" />
       <GuideRelated
         links={[
-          { href: "/cnfans-spreadsheet", title: "CNFans Spreadsheet UK", blurb: "Understand shared clothing lists and current product links." },
-          { href: "/cnfans-finds", title: "CNFans Finds UK", blurb: "Browse clothing by product type." },
-          { href: "/about", title: "About CNFANS UK", blurb: "Learn about the independent clothing business and supply network." },
-          { href: "/delivery", title: "Delivery & Shipping", blurb: "Check preparation, transit estimates and destination details." },
+          { href: "/cnfans-spreadsheet", title: "CNFans Spreadsheet UK", blurb: "Understand shared clothing lists and browse live categories." },
+          { href: "/cnfans-finds", title: "CNFans Finds UK", blurb: "Browse clothing finds by product type." },
+          { href: "/about", title: "About CNFANS UK", blurb: "Learn about our independent clothing business and factory network." },
+          { href: "/delivery", title: "Delivery & Shipping", blurb: "Check country-specific shipping rates, transit times and carriers." },
         ]}
       />
-    </main>
+    </div>
   );
 }

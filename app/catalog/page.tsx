@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { CatalogPagination } from "@/components/CatalogPagination";
 import { CatalogSearchForm } from "@/components/CatalogSearchForm";
+import { CategoryFilterDrawer, type CategoryFilterDrawerGroup, type CategoryFilterDrawerOption } from "@/components/CategoryFilterDrawer";
 import { ProductCard } from "@/components/ProductCard";
-import { FilterDropdown, type DropdownOption } from "@/components/FilterDropdown";
 import { fetchCatalogFilters, fetchCatalogPage } from "@/lib/catalogApi";
 import { catalogSubcategories, mergeCatalogSubcategoryCount } from "@/lib/catalogTaxonomy";
 
@@ -37,13 +38,6 @@ const categoryOptions: Option[] = [
   { value: "outerwear", label: "Outerwear" },
   { value: "bottoms", label: "Bottoms" },
   { value: "co-ords-sets", label: "Co-ords & Sets" },
-];
-
-const sortOptions: Option[] = [
-  { value: "newest", label: "Newest" },
-  { value: "popular", label: "Popular" },
-  { value: "price-low-high", label: "Price: Low to High" },
-  { value: "price-high-low", label: "Price: High to Low" },
 ];
 
 export default async function CatalogPage({
@@ -97,27 +91,70 @@ export default async function CatalogPage({
   const brandOptions = getBrandOptions(catalogFilters?.brands || []);
   const totalPages = catalog?.totalPages || 0;
   const visibleSubcategories = filters.category ? subcategoryOptions[filters.category] || [] : allSubcategoryOptions;
-  const hasFilters = Boolean(filters.category || filters.subcategory || filters.brand || filters.q || (filters.sort && filters.sort !== "newest") || page > 1);
+  const hasClearableFilters = Boolean(
+    filters.category ||
+    filters.subcategory ||
+    filters.brand ||
+    filters.q ||
+    (filters.sort && filters.sort !== "newest"),
+  );
 
-  const categoryDropdownOptions = toDropdownOptions(
+  const categoryDrawerOptions = toDrawerOptions(
     [{ value: "", label: "All Categories" }, ...categoryOptions],
     filters,
-    "category"
+    "category",
+    filters.category,
   );
-  const brandDropdownOptions = toDropdownOptions(
+  const brandDrawerOptions = toDrawerOptions(
     [{ value: "", label: "All Brands" }, ...brandOptions],
     filters,
-    "brand"
+    "brand",
+    filters.brand,
   );
-  const subcategoryDropdownOptions = toDropdownOptions(
+  const styleDrawerOptions = toDrawerOptions(
     [{ value: "", label: "All Styles" }, ...visibleSubcategories],
     filters,
-    "subcategory"
+    "subcategory",
+    filters.subcategory,
   );
-  const sortDropdownOptions = toDropdownOptions(sortOptions, filters, "sort");
+
+  const totalCount = catalog?.total ?? products.length;
+  const activeCategoryLabel = categoryOptions.find((option) => option.value === filters.category)?.label;
+  const activeBrandLabel = brandOptions.find((option) => option.value === filters.brand)?.label;
+  const activeStyleLabel = visibleSubcategories.find((option) => option.value === filters.subcategory)?.label;
+
+  const catalogFilterGroups: CategoryFilterDrawerGroup[] = [
+    {
+      id: "category",
+      label: activeCategoryLabel ? `Category: ${activeCategoryLabel}` : "Category",
+      title: "Category",
+      options: categoryDrawerOptions,
+      clearHref: filters.category
+        ? buildCatalogHref({ ...filters, category: "", subcategory: "", page: "1" })
+        : undefined,
+    },
+    {
+      id: "brand",
+      label: activeBrandLabel ? `Brand: ${activeBrandLabel}` : "Brand",
+      title: "Brand",
+      options: brandDrawerOptions,
+      clearHref: filters.brand
+        ? buildCatalogHref({ ...filters, brand: "", page: "1" })
+        : undefined,
+    },
+    {
+      id: "subcategory",
+      label: activeStyleLabel ? `Style: ${activeStyleLabel}` : "Style",
+      title: "Style",
+      options: styleDrawerOptions,
+      clearHref: filters.subcategory
+        ? buildCatalogHref({ ...filters, subcategory: "", page: "1" })
+        : undefined,
+    },
+  ];
 
   return (
-    <section className="category-page">
+    <section className="category-page catalog-page">
       <div className="category-hero">
         <div>
           <nav className="category-breadcrumb" aria-label="Breadcrumb">
@@ -128,43 +165,38 @@ export default async function CatalogPage({
           <h1>Catalog</h1>
           <p>Browse the live product catalog by category, brand and style.</p>
         </div>
-        <span className="category-count">{catalog?.total ?? products.length} styles</span>
       </div>
 
-      <CatalogSearchForm
-        action="/catalog"
-        hiddenFields={[
-          filters.category ? { name: "category", value: filters.category } : null,
-          filters.subcategory ? { name: "subcategory", value: filters.subcategory } : null,
-          filters.brand ? { name: "brand", value: filters.brand } : null,
-          filters.sort && filters.sort !== "newest" ? { name: "sort", value: filters.sort } : null,
-        ].filter((field): field is { name: string; value: string } => Boolean(field))}
-        defaultQuery={filters.q}
-        placeholder="Search catalog..."
-        clearHref={hasFilters ? "/catalog" : undefined}
-      />
+      <div className="category-desktop-filter-toolbar">
+        <CatalogSearchForm
+          action="/catalog"
+          hiddenFields={[
+            filters.category ? { name: "category", value: filters.category } : null,
+            filters.subcategory ? { name: "subcategory", value: filters.subcategory } : null,
+            filters.brand ? { name: "brand", value: filters.brand } : null,
+            filters.sort && filters.sort !== "newest" ? { name: "sort", value: filters.sort } : null,
+          ].filter((field): field is { name: string; value: string } => Boolean(field))}
+          defaultQuery={filters.q}
+          placeholder="Search catalog..."
+          className="category-desktop-search"
+        />
 
-      <div className="category-filter-row" aria-label="Catalog filters">
-        <FilterDropdown
-          label={`Category: ${categoryOptions.find((option) => option.value === filters.category)?.label || "All"}`}
-          options={categoryDropdownOptions}
-          currentValue={filters.category}
+        <CategoryFilterDrawer
+          groups={catalogFilterGroups}
+          clearAllHref="/catalog"
+          hideDesktopClearAll
         />
-        <FilterDropdown
-          label={`Brand: ${brandOptions.find((option) => option.value === filters.brand)?.label || "All"}`}
-          options={brandDropdownOptions}
-          currentValue={filters.brand}
-        />
-        <FilterDropdown
-          label={`Style: ${visibleSubcategories.find((option) => option.value === filters.subcategory)?.label || "All"}`}
-          options={subcategoryDropdownOptions}
-          currentValue={filters.subcategory}
-        />
-        <FilterDropdown
-          label={`Sort: ${sortOptions.find((option) => option.value === filters.sort)?.label || "Newest"}`}
-          options={sortDropdownOptions}
-          currentValue={filters.sort}
-        />
+      </div>
+
+      <div className="catalog-meta-bar">
+        <p className="catalog-result-count">
+          {totalCount.toLocaleString("en-GB")} {totalCount === 1 ? "style" : "styles"}
+        </p>
+        {hasClearableFilters ? (
+          <Link className="catalog-clear-link" href="/catalog">
+            Clear all
+          </Link>
+        ) : null}
       </div>
 
       {products.length > 0 ? (
@@ -176,16 +208,28 @@ export default async function CatalogPage({
       ) : (
         <p className="category-empty">No products found for this filter.</p>
       )}
-      <Pagination current={filters} page={page} totalPages={totalPages} />
+      <CatalogPagination
+        basePath="/catalog"
+        queryParams={{
+          category: filters.category,
+          subcategory: filters.subcategory,
+          brand: filters.brand,
+          q: filters.q,
+          sort: filters.sort,
+        }}
+        page={page}
+        totalPages={totalPages}
+      />
     </section>
   );
 }
 
-function toDropdownOptions(
+function toDrawerOptions(
   options: Option[],
   current: NormalizedFilters,
-  param: keyof NormalizedFilters
-): DropdownOption[] {
+  param: keyof NormalizedFilters,
+  activeValue: string,
+): CategoryFilterDrawerOption[] {
   return options.map((option) => {
     const next = { ...current, [param]: option.value, page: "1" };
     if (param === "category") next.subcategory = "";
@@ -193,50 +237,9 @@ function toDropdownOptions(
       value: option.value,
       label: option.label,
       href: buildCatalogHref(next),
+      selected: option.value === "" ? !activeValue : option.value.toLowerCase() === activeValue.toLowerCase(),
     };
   });
-}
-
-function Pagination({
-  current,
-  page,
-  totalPages,
-}: {
-  current: NormalizedFilters;
-  page: number;
-  totalPages: number;
-}) {
-  if (totalPages <= 1) return null;
-
-  const prevPage = page > 1 ? String(page - 1) : "1";
-  const nextPage = page < totalPages ? String(page + 1) : String(totalPages);
-  const pages = buildPaginationPages(page, totalPages);
-
-  return (
-    <nav className="category-pagination" aria-label="Pagination">
-      {page <= 1 ? (
-        <span className="disabled">Previous</span>
-      ) : (
-        <a href={buildCatalogHref({ ...current, page: prevPage })}>Previous</a>
-      )}
-      <span className="category-pagination-status">Page {page} of {totalPages}</span>
-      {pages.map((item, index) => {
-        if (item === "...") {
-          return <span key={`ellipsis-${index}`} className="category-pagination-ellipsis">…</span>;
-        }
-        return page === item ? (
-          <span key={item} className="active category-pagination-page">{item}</span>
-        ) : (
-          <a key={item} className="category-pagination-page" href={buildCatalogHref({ ...current, page: String(item) })}>{item}</a>
-        );
-      })}
-      {page >= totalPages ? (
-        <span className="disabled">Next</span>
-      ) : (
-        <a href={buildCatalogHref({ ...current, page: nextPage })}>Next</a>
-      )}
-    </nav>
-  );
 }
 
 function getBrandOptions(items: string[]) {
@@ -245,13 +248,6 @@ function getBrandOptions(items: string[]) {
     .filter((item) => item && item !== "CNFans UK")
     .map((item) => ({ value: item, label: item }))
     .sort((a, b) => a.label.localeCompare(b.label));
-}
-
-function buildPaginationPages(page: number, totalPages: number): Array<number | "..."> {
-  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
-  if (page <= 4) return [1, 2, 3, 4, 5, "...", totalPages];
-  if (page >= totalPages - 3) return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
-  return [1, "...", page - 1, page, page + 1, "...", totalPages];
 }
 
 function buildCatalogHref(params: NormalizedFilters) {

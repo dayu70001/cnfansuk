@@ -11,7 +11,7 @@ export const metadata: Metadata = buildGuideMetadata({
 
 export default function BankTransferPaymentHelpPage() {
   return (
-    <main className="support-page support-page-flow">
+    <div className="support-page support-page-flow">
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">Order support</p>
@@ -105,6 +105,6 @@ export default function BankTransferPaymentHelpPage() {
           <Link href="/track-order">Track Your Order</Link> or read the <Link href="/delivery">delivery guidance</Link>.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

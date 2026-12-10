@@ -17,7 +17,7 @@ const emailPrep = [
 
 export default function ContactPage() {
   return (
-    <main className="support-page contact-page">
+    <div className="support-page contact-page">
       <section className="contact-hero">
         <p className="support-kicker">Support</p>
         <h1>Contact CNFANS UK</h1>
@@ -49,6 +49,6 @@ export default function ContactPage() {
           ))}
         </ul>
       </section>
-    </main>
+    </div>
   );
 }

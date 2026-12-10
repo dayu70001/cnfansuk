@@ -60,7 +60,7 @@ export default function TrackOrderPage() {
   }
 
   return (
-    <main className="support-page track-page">
+    <div className="support-page track-page">
       <section className="support-hero support-hero-centered">
         <div className="support-hero-title">
           <p className="support-kicker">Support</p>
@@ -150,6 +150,6 @@ export default function TrackOrderPage() {
           <Link href="/bank-transfer-payment-help">order and payment help</Link> if you are unsure about an existing order status.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

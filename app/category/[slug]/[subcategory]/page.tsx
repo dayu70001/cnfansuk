@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { cache } from "react";
+import { CatalogPagination } from "@/components/CatalogPagination";
 import { CatalogSearchForm } from "@/components/CatalogSearchForm";
 import { CategoryFilterDrawer, type CategoryFilterDrawerGroup } from "@/components/CategoryFilterDrawer";
 import { JsonLd } from "@/components/JsonLd";
@@ -15,6 +16,7 @@ import {
   getCatalogSeoSubcategory,
   mergeCatalogSubcategoryCount,
 } from "@/lib/catalogTaxonomy";
+import { getCategorySeoBlock } from "@/lib/categorySeoContent";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import type { Product } from "@/lib/types";
 
@@ -139,6 +141,23 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
   const brandOptions = getBrandOptionsFromLabels(filters?.brands || []);
   const categoryCanonical = SITE_URL + basePath;
   const parentCanonical = SITE_URL + "/category/" + slug;
+  const seoBlock = getCategorySeoBlock(slug, subcategory);
+  const hasActiveFilters = Boolean(q || brand || price || (sort && sort !== "newest"));
+  const siblingBaseCounts = filters?.counts.subcategories.length
+    ? filters.counts.subcategories
+    : getProductsByCategory(slug).map((product) => ({ category: slug, subcategory: product.style, count: 1 }));
+  const siblingSubcategories = availableCatalogSubcategories(
+    slug,
+    mergeCatalogSubcategoryCount(siblingBaseCounts, slug, "sweatshirts", sweatshirtsCount),
+  );
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: config.title,
+    description: config.description,
+    url: categoryCanonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+  };
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -149,9 +168,21 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
     ],
   };
 
+  const relatedSubcategoryLinks = [
+    { href: `/category/${slug}`, label: `All ${parent.name}` },
+    ...siblingSubcategories
+      .filter((item) => item.value !== subcategory)
+      .map((item) => ({
+        href: catalogSeoSubcategoryPath(slug, item.value),
+        label: item.label,
+      })),
+  ];
+  const relatedSubcategoryHrefs = new Set(relatedSubcategoryLinks.map((item) => item.href));
+  const dedupedGuideLinks = seoBlock.links.filter((item) => !relatedSubcategoryHrefs.has(item.href));
+
   return (
     <>
-      <JsonLd data={breadcrumbSchema} />
+      <JsonLd data={[collectionSchema, breadcrumbSchema]} />
       <section className="category-page">
         <div className="category-hero">
           <div>
@@ -194,7 +225,65 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
         ) : (
           <p className="category-empty">No products found for this filter.</p>
         )}
-        <Pagination current={{ q, brand, price, sort, page: String(page) }} page={page} totalPages={totalPages} basePath={basePath} />
+        <CatalogPagination
+          basePath={basePath}
+          queryParams={{ q, brand, price, sort }}
+          page={page}
+          totalPages={totalPages}
+        />
+        {page === 1 && !hasActiveFilters ? (
+          <aside className="category-guide-strip" aria-label={`${config.label} buying advice and related styles`}>
+            {relatedSubcategoryLinks.length > 0 ? (
+              <nav className="category-bottom-explore" aria-label={`Explore more ${parent.name.toLowerCase()}`}>
+                <span className="category-bottom-explore-label">
+                  Explore more {parent.name.toLowerCase()}
+                </span>
+                <div className="category-bottom-explore-links">
+                  {relatedSubcategoryLinks.map((item) => (
+                    <Link className="category-explore-link" href={item.href} key={item.href}>
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </nav>
+            ) : null}
+            <div className="category-guide-head">
+              <h2>{seoBlock.guideHeading}</h2>
+              <p>{seoBlock.guideSummary}</p>
+            </div>
+            <ul className="category-guide-points">
+              {seoBlock.tips.map((tip) => (
+                <li key={tip.title}>
+                  <strong>{tip.title}</strong>
+                  {tip.text}
+                </li>
+              ))}
+            </ul>
+            {dedupedGuideLinks.length > 0 ? (
+              <div className="category-guide-links">
+                <span className="category-guide-links-label">Related guides</span>
+                {dedupedGuideLinks.map((item) => (
+                  <Link className="category-guide-link" href={item.href} key={item.href}>
+                    {item.label} →
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </aside>
+        ) : relatedSubcategoryLinks.length > 0 ? (
+          <nav className="category-bottom-explore category-bottom-explore-compact" aria-label={`Explore more ${parent.name.toLowerCase()}`}>
+            <span className="category-bottom-explore-label">
+              Explore more {parent.name.toLowerCase()}
+            </span>
+            <div className="category-bottom-explore-links">
+              {relatedSubcategoryLinks.map((item) => (
+                <Link className="category-explore-link" href={item.href} key={item.href}>
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </nav>
+        ) : null}
       </section>
     </>
   );
@@ -317,52 +406,6 @@ function buildDesktopFilterGroups({
       ],
     },
   ];
-}
-
-function Pagination({
-  current,
-  page,
-  totalPages,
-  basePath,
-}: {
-  current: FilterState;
-  page: number;
-  totalPages: number;
-  basePath: string;
-}) {
-  if (totalPages <= 1) return null;
-  const pages = buildPaginationPages(page, totalPages);
-  const prevPage = page > 1 ? String(page - 1) : "1";
-  const nextPage = page < totalPages ? String(page + 1) : String(totalPages);
-
-  return (
-    <nav className="category-pagination" aria-label="Pagination">
-      {page <= 1 ? <span className="disabled">Previous</span> : <a href={buildHref(basePath, { ...current, page: prevPage })}>Previous</a>}
-      <span className="category-pagination-status">Page {page} of {totalPages}</span>
-      {pages.map((item, index) => item === "..."
-        ? <span key={"ellipsis-" + index} className="category-pagination-ellipsis">…</span>
-        : page === item
-          ? <span key={item} className="active category-pagination-page">{item}</span>
-          : <a key={item} className="category-pagination-page" href={buildHref(basePath, { ...current, page: String(item) })}>{item}</a>)}
-      {page >= totalPages ? <span className="disabled">Next</span> : <a href={buildHref(basePath, { ...current, page: nextPage })}>Next</a>}
-      <form className="category-pagination-jump" action={basePath} method="get">
-        <label htmlFor={`category-page-jump-${basePath.replace(/[^a-z0-9]+/gi, "-")}`}>Go to page</label>
-        {current.q ? <input type="hidden" name="q" value={current.q} /> : null}
-        {current.brand ? <input type="hidden" name="brand" value={current.brand} /> : null}
-        {current.price ? <input type="hidden" name="price" value={current.price} /> : null}
-        {current.sort && current.sort !== "newest" ? <input type="hidden" name="sort" value={current.sort} /> : null}
-        <input id={`category-page-jump-${basePath.replace(/[^a-z0-9]+/gi, "-")}`} type="number" name="page" min="1" max={totalPages} inputMode="numeric" defaultValue={page} />
-        <button type="submit">GO</button>
-      </form>
-    </nav>
-  );
-}
-
-function buildPaginationPages(page: number, totalPages: number): Array<number | "..."> {
-  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
-  if (page <= 4) return [1, 2, 3, 4, 5, "...", totalPages];
-  if (page >= totalPages - 3) return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
-  return [1, "...", page - 1, page, page + 1, "...", totalPages];
 }
 
 function buildHref(basePath: string, params: FilterState) {

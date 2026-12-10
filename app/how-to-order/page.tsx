@@ -3,6 +3,7 @@ import Link from "next/link";
 import { JsonLd } from "@/components/JsonLd";
 import { GuideCta } from "@/components/GuideCta";
 import { GuideRelated } from "@/components/GuideRelated";
+import { BUSINESS_POLICY } from "@/lib/businessPolicy";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
 
 export const metadata: Metadata = buildGuideMetadata({
@@ -15,41 +16,66 @@ export const metadata: Metadata = buildGuideMetadata({
 const steps = [
   {
     number: "01",
-    title: "Browse products",
-    body: "Start with New In or a category like tops, bottoms or outerwear. Open any style to see its photos and details.",
+    title: "Browse the live catalogue",
+    body: "Start with New In or a category like Outerwear, Tops, Bottoms or Co-ords & Sets. Open any product to check photos, options and pricing.",
   },
   {
     number: "02",
-    title: "Check size and style details",
-    body: "Read the description and our size guide, and note the colour and fit before you decide. This is the step that saves most returns.",
+    title: "Check measurements & sizing",
+    body: "Compare the fit with a similar garment you already own using our size guide. Checking chest, shoulder, waist or inside leg saves most exchanges.",
   },
   {
     number: "03",
-    title: "Contact us if unsure",
-    body: "Between sizes or not sure a style will suit you? Message us first. A quick question now beats guessing at checkout.",
+    title: "Ask before ordering if unsure",
+    body: "Between sizes or checking how a piece layers? Message our team via WhatsApp or email with your height, weight, usual size and preferred fit.",
   },
   {
     number: "04",
-    title: "Place your order",
-    body: "Add your items to the bag, enter your delivery details and follow the payment steps shown at checkout.",
+    title: "Choose delivery & submit at checkout",
+    body: "Add items to your bag, enter your delivery address, choose from the available shipping services for your country and submit your order.",
   },
   {
     number: "05",
-    title: "Check your order and track delivery",
-    body: "Keep your order number to check progress or contact support. Payment being submitted and payment being confirmed are separate steps.",
+    title: "Confirm via WhatsApp & follow updates",
+    body: `Keep your order number and use the WhatsApp button on the Payment step. Normal preparation takes ${BUSINESS_POLICY.preparationEstimate}. ${BUSINESS_POLICY.preDispatchReviewStatement}`,
+  },
+];
+
+const orderFaqs = [
+  {
+    q: "Can I change my order after checkout?",
+    a: "If you spot a mistake in your size or address, message us straight away with your order number. Once preparation has started we cannot guarantee a change, so catching it early helps.",
+  },
+  {
+    q: "What if the size is not right when it arrives?",
+    a: "Contact support before sending anything back so we can confirm return or exchange steps. See our Returns page for details.",
+  },
+  {
+    q: "How do I track my order progress?",
+    a: "Keep your order number from checkout and check updates on the Track Order page. Tracking links are shared once the carrier provides them.",
+  },
+  {
+    q: "Can I order a single item or ask about wholesale?",
+    a: "Yes — retail orders start from one item. For larger quantities or custom requests, contact the team before submitting your order.",
   },
 ];
 
 export default function HowToOrderPage() {
   return (
-    <main className="seo-page how-to-order-page">
-      <JsonLd data={buildGuidePageSchemas({ path: "/how-to-order", name: "How to Order from CNFans UK", description: "Learn how to browse products, check sizing, place an order and follow delivery updates with CNFans UK." })} />
+    <div className="seo-page how-to-order-page">
+      <JsonLd
+        data={buildGuidePageSchemas({
+          path: "/how-to-order",
+          name: "How to Order from CNFans UK",
+          description:
+            "Learn how to browse products, check sizing, place an order and follow delivery updates with CNFans UK.",
+        })}
+      />
       <header className="seo-hero">
         <p className="eyebrow">CNFANS UK guide</p>
         <h1>How to Order from CNFANS UK</h1>
         <p className="seo-lead">
-          Ordering is straightforward. CNFANS UK is an independent clothing store and product discovery site, and these five
-          simple steps take you from browsing to tracking your parcel.
+          Five clear steps from browsing the catalogue to choosing delivery, confirming via WhatsApp and tracking your parcel.
         </p>
       </header>
 
@@ -59,7 +85,7 @@ export default function HowToOrderPage() {
             <li key={step.number}>
               <span>{step.number}</span>
               <div>
-                <h3>{step.title}</h3>
+                <h2>{step.title}</h2>
                 <p>{step.body}</p>
               </div>
             </li>
@@ -68,92 +94,58 @@ export default function HowToOrderPage() {
       </section>
 
       <section className="seo-section">
-        <h2>Before you order</h2>
-        <p>
-          Two things make the biggest difference: getting the size right and having your delivery details correct. Take a
-          moment to read the <Link href="/cnfans-size-guide">size guide</Link> and double-check your name, address, postcode and
-          phone number at checkout.
-        </p>
-        <p>
-          If anything is unclear, <Link href="/contact">contact us</Link> before ordering. We would rather answer a question early
-          than sort out a swap later.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>Why these steps matter</h2>
-        <p>
-          Most problems with online clothing orders come down to two things: the wrong size, or a small mistake in the
-          delivery details. The steps above are built to catch both before they cost you time. A minute spent checking the
-          fit and your address is the easiest way to make sure the parcel that arrives is the one you wanted.
-        </p>
-        <p>
-          There is no rush. Take your time browsing, save anything you like, and come back when you are ready. Styles are
-          added in batches, so if something is not quite right today there is usually more to see soon on the{" "}
-          <Link href="/category/new-in">New In</Link> page.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>Before you commit to a size</h2>
-        <p>
-          If there is one place to slow down, it is sizing. Compare the fit described on the product page with a garment you
-          already own and like, and have a quick read of our <Link href="/cnfans-size-guide">size guide</Link> for the style you are
-          buying. Hoodies and jackets in particular can have a relaxed cut, so a moment here saves a lot of hassle later.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>At the checkout</h2>
-        <p>
-          When you are ready, add your items to the bag and open the checkout. You will enter your delivery name, address,
-          city, postcode, country and a contact number so we can keep you updated. Double-check these before you confirm
-          &mdash; a correct postcode and phone number help your parcel move smoothly.
-        </p>
-        <p>
-          Checkout shows your order total before you submit the order. Online payment is temporarily unavailable, so no payment is taken when the order is created.
-        </p>
+        <h2>Two quick checks before checkout</h2>
+        <div className="seo-callout-grid">
+          <article className="seo-callout-card">
+            <h3>1. Confirm your measurements</h3>
+            <p>
+              Relaxed hoodies, outerwear and trousers vary by cut. Measure a favourite garment laid flat with our{" "}
+              <Link href="/cnfans-size-guide">CNFANS size guide</Link> or get an approximate starting point in the{" "}
+              <Link href="/size-recommender">Size Recommender</Link>.
+            </p>
+          </article>
+          <article className="seo-callout-card">
+            <h3>2. Double-check delivery details</h3>
+            <p>
+              Confirm your street address, postcode, country and a phone number the courier can reach. A small typo is the
+              most common cause of avoidable delivery delays.
+            </p>
+          </article>
+        </div>
       </section>
 
       <section className="seo-section">
         <h2>Confirming your order</h2>
         <p>
-          After checkout creates your order, keep the order number and use the WhatsApp button on the Payment step. We will
-          confirm your order details with you and provide the next steps. An order request is not a payment confirmation.
-          Read our <Link href="/bank-transfer-payment-help">order and payment help</Link> for more information.
+          Checkout displays your order total before submission. Online payment is temporarily unavailable, so no payment is
+          taken when the order is created. Keep your order number and use the WhatsApp button on the Payment step so we can
+          confirm your order details and guide the next steps. An order request is not a payment confirmation. Read our{" "}
+          <Link href="/bank-transfer-payment-help">order and payment help</Link> for full details.
         </p>
       </section>
 
       <section className="seo-section">
         <h2>After you order</h2>
         <p>
-          Keep the order number shown after checkout &mdash; it helps us find your details quickly. Your order is prepared
-          and dispatched, and tracking is shared when the courier provides it. For timings and what to do if a parcel is
-          delayed, see the <Link href="/cnfans-delivery-uk">delivery guide</Link>.
+          Normal preparation or production takes {BUSINESS_POLICY.preparationEstimate}.{" "}
+          {BUSINESS_POLICY.preDispatchReviewStatement} For country-specific shipping rates, transit estimates after
+          dispatch and carrier choices, visit <Link href="/delivery">Delivery &amp; Shipping</Link>, or check updates
+          anytime on <Link href="/track-order">Track Order</Link>.
         </p>
       </section>
 
       <section className="seo-section">
         <h2>Common questions before ordering</h2>
-        <p>
-          <strong>Can I change my order after checkout?</strong> If you spot a mistake, message us straight away with your
-          order number. We cannot promise a change once an order is being prepared, but we will always try to help if you
-          catch it early.
-        </p>
-        <p>
-          <strong>What if my size is wrong when it arrives?</strong> This is exactly why the size step matters. If a fit is
-          not right, get in touch and we will talk through the options with you. Reading the size guide first is the surest
-          way to avoid this.
-        </p>
-        <p>
-          <strong>How do I keep track of my order?</strong> Hold on to the order number from checkout and follow updates
-          through the track order page. It is the quickest reference if you ever need to ask us anything.
-        </p>
-        <p>
-          <strong>Not sure a style will suit you?</strong> That is a good reason to message us before ordering rather than
-          after. A quick description of what you are after helps us point you towards the right piece, and it saves you the
-          hassle of guessing at checkout.
-        </p>
+        <div className="seo-faq-list">
+          {orderFaqs.map((item, index) => (
+            <details className="seo-faq-item" key={item.q} open={index === 0}>
+              <summary>{item.q}</summary>
+              <div className="seo-faq-answer">
+                <p>{item.a}</p>
+              </div>
+            </details>
+          ))}
+        </div>
       </section>
 
       <GuideCta browseLabel="Start browsing" />
@@ -161,11 +153,11 @@ export default function HowToOrderPage() {
       <GuideRelated
         links={[
           { href: "/cnfans-size-guide", title: "CNFANS UK Size Guide", blurb: "Fit notes for hoodies, jackets, tops and bottoms." },
-          { href: "/cnfans-delivery-uk", title: "CNFANS UK Delivery Guide", blurb: "Timings, tracking and order updates." },
+          { href: "/delivery", title: "Delivery & Shipping", blurb: "Country-specific carriers, shipping rates and transit estimates." },
+          { href: "/bank-transfer-payment-help", title: "Order & Payment Help", blurb: "How order confirmation and payment support work." },
           { href: "/contact", title: "Contact CNFANS UK", blurb: "Ask about sizing or an existing order." },
-          { href: "/cnfans-finds", title: "CNFANS Finds UK", blurb: "Browse hoodies, jackets, tops and sets." },
         ]}
       />
-    </main>
+    </div>
   );
 }

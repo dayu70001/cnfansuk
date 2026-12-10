@@ -33,7 +33,7 @@ const policyItems = [
 
 export default function ReturnsPage() {
   return (
-    <main className="support-page">
+    <div className="support-page">
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">Support</p>
@@ -68,6 +68,6 @@ export default function ReturnsPage() {
           bank or card details with your first message.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

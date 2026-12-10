@@ -26,6 +26,8 @@ export type Product = {
   productDetails?: string[];
   sizeFit?: string[];
   material?: string | null;
+  /** Optional publication status preserved from public catalogue API responses. */
+  status?: string;
   featured: boolean;
   newIn: boolean;
 };

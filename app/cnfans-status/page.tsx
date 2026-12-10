@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
 
 const pageDescription =
-  "Looking for a CNFans status update? See what we could verify about CNFans.com, why a failed link does not prove closure, and independent UK clothing options.";
+  "Looking for a CNFans status update? See our latest dated DNS and browser check for CNFans.com, what technical errors can and cannot establish, and independent UK clothing options.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/cnfans-status",
@@ -12,17 +12,24 @@ export const metadata: Metadata = buildGuideMetadata({
   description: pageDescription,
 });
 
-const checkedDate = "2026-11-28";
+const checkedDate = "2026-12-09";
+const checkedTimestampUtc = "2026-12-09 14:27 UTC";
+
 const questions = [
   {
-    question: "Can we confirm that CNFans.com has shut down?",
+    question: "Can this check confirm that CNFans.com has shut down permanently?",
     answer:
-      "A 502 response from our external page-check service does not establish permanent closure. Check CNFans.com and announcements from its operator for the latest information.",
+      "No. Missing public A/AAAA DNS records or a failed HTTPS connection in one test environment does not establish permanent closure, nor does it show whether the operator is using a different domain or regional route. Check announcements from the operator's own verified channels for official updates.",
   },
   {
     question: "What should I do if a CNFans product link does not open?",
     answer:
-      "A product link may have moved, expired or encountered a temporary access issue. Check the original source and current listing details; a failed link alone does not prove that a whole website is offline.",
+      "A product link may have expired, moved, or encountered a DNS or regional access problem. Check the original source and current listing details; a failed link alone does not prove an entire business has closed.",
+  },
+  {
+    question: "Can CNFANS.co.uk help recover a CNFans.com account, wallet or order?",
+    answer:
+      "No. CNFANS.co.uk is an independent clothing retailer, not CNFans.com or an official successor, and has no access to another platform's accounts, balances, warehouse items or order history.",
   },
 ];
 
@@ -45,58 +52,74 @@ const schemas = [
 
 export default function CnfansStatusPage() {
   return (
-    <main className="seo-page">
+    <div className="seo-page">
       <JsonLd data={schemas} />
       <header className="seo-hero">
         <p className="eyebrow">CNFANS UK information</p>
         <h1>Is CNFans Down? What We Know About the Website Status</h1>
         <p className="seo-lead">
-          On 28 November 2026, an external page-check service received a 502 Bad Gateway response from CNFans.com. This
-          page records that check and explains what it can—and cannot—tell you.
+          A dated record of our latest technical check on CNFans.com, its exact limitations, and how CNFANS.co.uk operates
+          as an independent clothing store.
         </p>
       </header>
 
-      <section className="seo-section" aria-labelledby="current-status-heading">
-        <h2 id="current-status-heading">Current CNFans Website Status</h2>
+      <section className="seo-status-card" aria-labelledby="current-status-heading">
+        <h2 id="current-status-heading" style={{ margin: "0 0 14px", fontSize: "18px" }}>
+          Latest Recorded Check
+        </h2>
+        <dl className="seo-status-meta">
+          <div>
+            <dt>Target checked</dt>
+            <dd>
+              <a href="https://cnfans.com/" target="_blank" rel="noreferrer">https://cnfans.com/</a>
+            </dd>
+          </div>
+          <div>
+            <dt>Last checked</dt>
+            <dd>
+              <time dateTime={checkedDate}>9 December 2026</time> ({checkedTimestampUtc})
+            </dd>
+          </div>
+          <div>
+            <dt>Public DNS (Cloudflare)</dt>
+            <dd>No A/AAAA record on apex; NXDOMAIN on www</dd>
+          </div>
+          <div>
+            <dt>Browser / HTTPS check</dt>
+            <dd>Unreachable (ERR_CONNECTION_CLOSED)</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="seo-section">
+        <h2>What our 9 December 2026 check observed</h2>
         <p>
-          <strong>Last checked: <time dateTime={checkedDate}>28 November 2026</time>.</strong> An external page-check
-          request to <a href="https://cnfans.com/" target="_blank" rel="noreferrer">CNFans.com</a> returned a 502 Bad
-          Gateway. That is the response seen by this checking service; it does not establish whether other visitors can
-          connect, why the request failed or whether the service has closed.
+          <strong>Last checked: <time dateTime={checkedDate}>9 December 2026</time> ({checkedTimestampUtc}).</strong>{" "}
+          Public DNS lookups via Cloudflare DNS-over-HTTPS showed active Cloudflare nameservers for{" "}
+          <code>cnfans.com</code>, but returned no active A or AAAA web address records on the apex domain and{" "}
+          <code>NXDOMAIN</code> for <code>www.cnfans.com</code>. Direct HTTPS and headless Chrome navigation to{" "}
+          <a href="https://cnfans.com/" target="_blank" rel="noreferrer">https://cnfans.com/</a> from our test environment
+          closed at the network/TLS handshake (<code>ERR_CONNECTION_CLOSED</code>) without rendering an HTTP page.
         </p>
         <p>
-          We could not verify an official status announcement during this check. For account or order information, use the
-          original service&rsquo;s own website and verified communication channels. Do not share login or recovery details with
-          an unrelated site.
+          <strong>Limitations of this check:</strong> this records a single point-in-time technical check from one test
+          environment alongside a public DNS query. It does not establish whether visitors on other networks can reach an
+          alternate domain, why DNS records were absent, or whether the service has closed permanently. We could not verify
+          an official status announcement during this check. Never share login or recovery details with an unrelated site.
+        </p>
+        <p>
+          <em>Historical note (not current status):</em> in an earlier check on{" "}
+          <time dateTime="2026-11-28">28 November 2026</time>, an external page-check service received an HTTP 502 Bad
+          Gateway response from <code>cnfans.com</code>. If you are troubleshooting an individual saved URL, read our{" "}
+          <Link href="/cnfans-dead-links">dead-links troubleshooting guide</Link>.
         </p>
       </section>
 
       <section className="seo-section">
-        <h2>What happened to CNFans?</h2>
-        <p>
-          A 502 means the checking service did not receive a successful response through the gateway it contacted. We have
-          no verified statement from the operator explaining the cause or scope of this response.
-        </p>
-        <p>
-          If you are troubleshooting a saved product URL, read our guide to{" "}
-          <Link href="/cnfans-dead-links">CNFans links that stop working</Link>. It covers moved listings, expired links
-          and temporary access problems separately.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>Has CNFans shut down permanently?</h2>
-        <p>
-          The 502 response recorded above does not establish permanent closure. Check the original service and its verified
-          announcements for newer information.
-        </p>
-      </section>
-
-      <section className="seo-section">
-        <h2>Is CNFANS UK the same website as CNFans.com?</h2>
+        <h2>Is CNFANS.co.uk the same website as CNFans.com?</h2>
         <p>
           No. CNFANS.co.uk is an independent clothing retailer with its own catalogue, customer service and order process.
-          It is not an official replacement or successor to CNFans.com. CNFANS.co.uk cannot sign in to or retrieve another
+          It is not an official replacement or successor to CNFans.com, and cannot access, transfer or retrieve another
           service&rsquo;s account, wallet, warehouse stock, refund or order history.
         </p>
       </section>
@@ -104,30 +127,26 @@ export default function CnfansStatusPage() {
       <section className="seo-section">
         <h2>Independent clothing shopping options</h2>
         <p>
-          If you are looking for a separate way to shop for clothes, read about the{" "}
-          <Link href="/cnfans-alternative">CNFANS.co.uk direct-shopping model</Link>, browse the current{" "}
-          <Link href="/category/new-in">clothing catalogue</Link>, or explore the <Link href="/cnfans-spreadsheet">CNFans spreadsheet guide</Link>.
+          If you are looking for a separate direct-retail clothing store serving the UK, Europe and the US, explore how our{" "}
+          <Link href="/cnfans-alternative">direct-shopping model works</Link>, browse the live{" "}
+          <Link href="/category/new-in">New In clothing catalogue</Link>, or view live category totals in our{" "}
+          <Link href="/cnfans-spreadsheet">CNFans spreadsheet &amp; catalogue guide</Link>.
         </p>
       </section>
 
       <section className="seo-section" id="frequently-asked-questions">
         <h2>Frequently Asked Questions</h2>
-        {questions.map(({ question, answer }) => (
-          <article key={question}>
-            <h3>{question}</h3>
-            <p>{answer}</p>
-          </article>
-        ))}
+        <div className="seo-faq-list">
+          {questions.map(({ question, answer }, index) => (
+            <details className="seo-faq-item" key={question} open={index === 0}>
+              <summary>{question}</summary>
+              <div className="seo-faq-answer">
+                <p>{answer}</p>
+              </div>
+            </details>
+          ))}
+        </div>
       </section>
-
-      <section className="seo-section">
-        <h2>Sources and last checked date</h2>
-        <p>
-          Source: an external page-check request to <a href="https://cnfans.com/" target="_blank" rel="noreferrer">CNFans.com</a>,
-          which returned 502 Bad Gateway on <time dateTime={checkedDate}>28 November 2026</time>. This page reports that
-          observation only, not a confirmed service-wide status.
-        </p>
-      </section>
-    </main>
+    </div>
   );
 }

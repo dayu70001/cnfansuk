@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { CatalogPagination } from "@/components/CatalogPagination";
 import { CatalogSearchForm } from "@/components/CatalogSearchForm";
 import { CategoryFilterDrawer, type CategoryFilterDrawerGroup, type CategoryFilterDrawerOption } from "@/components/CategoryFilterDrawer";
 import { ProductCard } from "@/components/ProductCard";
@@ -15,6 +16,7 @@ import {
   catalogCategories,
   mergeCatalogSubcategoryCount,
 } from "@/lib/catalogTaxonomy";
+import { getCategorySeoBlock } from "@/lib/categorySeoContent";
 import type { Product } from "@/lib/types";
 
 // Rendered dynamically because it reads searchParams (filters/sort/page).
@@ -23,27 +25,27 @@ import type { Product } from "@/lib/types";
 
 const CATEGORY_META: Record<string, { title: string; description: string }> = {
   "new-in": {
-    title: "New Men's Clothing UK | Latest Styles | CNFans UK",
+    title: "New Clothing UK | Latest Styles | CNFans UK",
     description:
       "Shop the latest CNFans UK arrivals, including hoodies, jackets, trousers, tops and matching sets for everyday wear.",
   },
   outerwear: {
-    title: "Men's Jackets & Outerwear UK | CNFans UK",
+    title: "Jackets & Outerwear UK | CNFans UK",
     description:
       "Shop CNFans UK outerwear, including jackets, puffer jackets, coats, gilets, bombers, windbreakers and overshirts for everyday layering.",
   },
   tops: {
-    title: "Men's Hoodies, T-Shirts & Knitwear UK | CNFans UK",
+    title: "Hoodies, T-Shirts & Knitwear UK | CNFans UK",
     description:
       "Shop CNFans UK tops, including T-shirts, polo shirts, shirts, hoodies, sweatshirts, jumpers and cardigans.",
   },
   bottoms: {
-    title: "Men's Trousers, Joggers & Jeans UK | CNFans UK",
+    title: "Trousers, Joggers & Jeans UK | CNFans UK",
     description:
       "Shop CNFans UK bottoms, including jeans, trousers, cargo trousers, joggers and shorts.",
   },
   "co-ords-sets": {
-    title: "Men's Co-ords & Tracksuits UK | CNFans UK",
+    title: "Co-ords & Tracksuits UK | CNFans UK",
     description:
       "Browse CNFANS co-ords and sets, including tracksuits, casual co-ords, tailored sets, knitwear sets, denim sets and matching sets.",
   },
@@ -240,6 +242,34 @@ export default async function CategoryPage({
   });
 
   const categoryCanonical = `${SITE_URL}/category/${slug}`;
+  const seoBlock = getCategorySeoBlock(isNewIn ? "new-in" : filterCategory);
+  const categoryMeta = CATEGORY_META[slug];
+  const hasActiveFilters = Boolean(categoryFilter || q || brand || subcategory || price || (sort && sort !== "newest"));
+  const crawlableSubcategories = isNewIn
+    ? catalogCategories.map((item) => ({ label: item.label, href: `/category/${item.value}` }))
+    : availableCatalogSubcategories(
+      filterCategory,
+      mergeCatalogSubcategoryCount(
+        filters?.counts.subcategories.length
+          ? filters.counts.subcategories
+          : countProductStyles(collectionProducts, filterCategory),
+        filterCategory,
+        "sweatshirts",
+        sweatshirtsCount,
+      ),
+    ).map((item) => ({
+      label: item.label,
+      href: catalogSeoSubcategoryPath(filterCategory, item.value),
+    }));
+
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: categoryMeta?.title || `${category.name} | ${SITE_NAME}`,
+    description: categoryMeta?.description || seoBlock.heroIntro,
+    url: categoryCanonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+  };
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -249,9 +279,12 @@ export default async function CategoryPage({
     ],
   };
 
+  const exploreHrefs = new Set(crawlableSubcategories.map((item) => item.href));
+  const dedupedGuideLinks = seoBlock.links.filter((item) => !exploreHrefs.has(item.href));
+
   return (
     <>
-      <JsonLd data={breadcrumbSchema} />
+      <JsonLd data={[collectionSchema, breadcrumbSchema]} />
       <section className="category-page">
       <div className="category-hero">
         <div>
@@ -261,7 +294,7 @@ export default async function CategoryPage({
             <span>{category.name}</span>
           </nav>
           <h1>{category.name}</h1>
-          <p>{category.description}</p>
+          <p>{seoBlock.heroIntro}</p>
         </div>
       </div>
 
@@ -296,12 +329,72 @@ export default async function CategoryPage({
       ) : (
         <p className="category-empty">No products found for this filter.</p>
       )}
-      <Pagination
-        slug={slug}
-        current={currentFilters}
+      <CatalogPagination
+        basePath={`/category/${slug}`}
+        queryParams={{
+          category: currentFilters.category,
+          q: currentFilters.q,
+          brand: currentFilters.brand,
+          subcategory: currentFilters.subcategory,
+          price: currentFilters.price,
+          sort: currentFilters.sort,
+        }}
         page={page}
         totalPages={totalPages}
       />
+      {page === 1 && !hasActiveFilters ? (
+        <aside className="category-guide-strip" aria-label={`${category.name} buying advice and styles`}>
+          {crawlableSubcategories.length > 0 ? (
+            <nav className="category-bottom-explore" aria-label={`Browse ${category.name} subcategories`}>
+              <span className="category-bottom-explore-label">
+                {isNewIn ? "Browse by category" : `Explore ${category.name.toLowerCase()}`}
+              </span>
+              <div className="category-bottom-explore-links">
+                {crawlableSubcategories.map((item) => (
+                  <Link className="category-explore-link" href={item.href} key={item.href}>
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            </nav>
+          ) : null}
+          <div className="category-guide-head">
+            <h2>{seoBlock.guideHeading}</h2>
+            <p>{seoBlock.guideSummary}</p>
+          </div>
+          <ul className="category-guide-points">
+            {seoBlock.tips.map((tip) => (
+              <li key={tip.title}>
+                <strong>{tip.title}</strong>
+                {tip.text}
+              </li>
+            ))}
+          </ul>
+          {dedupedGuideLinks.length > 0 ? (
+            <div className="category-guide-links">
+              <span className="category-guide-links-label">Related guides</span>
+              {dedupedGuideLinks.map((item) => (
+                <Link className="category-guide-link" href={item.href} key={item.href}>
+                  {item.label} →
+                </Link>
+              ))}
+            </div>
+          ) : null}
+        </aside>
+      ) : crawlableSubcategories.length > 0 ? (
+        <nav className="category-bottom-explore category-bottom-explore-compact" aria-label={`Browse ${category.name} subcategories`}>
+          <span className="category-bottom-explore-label">
+            {isNewIn ? "Browse by category" : `Explore ${category.name.toLowerCase()}`}
+          </span>
+          <div className="category-bottom-explore-links">
+            {crawlableSubcategories.map((item) => (
+              <Link className="category-explore-link" href={item.href} key={item.href}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      ) : null}
     </section>
     </>
   );
@@ -507,61 +600,6 @@ function buildDesktopCategoryOptions({
   ];
 }
 
-function Pagination({
-  slug,
-  current,
-  page,
-  totalPages,
-}: {
-  slug: string;
-  current: NormalizedFilters;
-  page: number;
-  totalPages: number;
-}) {
-  if (totalPages <= 1) return null;
-
-  const prevPage = page > 1 ? String(page - 1) : "1";
-  const nextPage = page < totalPages ? String(page + 1) : String(totalPages);
-  const pages = buildPaginationPages(page, totalPages);
-
-  return (
-    <nav className="category-pagination" aria-label="Pagination">
-      {page <= 1 ? (
-        <span className="disabled">Previous</span>
-      ) : (
-        <a href={buildCategoryHref(slug, { ...current, page: prevPage })}>Previous</a>
-      )}
-      <span className="category-pagination-status">Page {page} of {totalPages}</span>
-      {pages.map((item, index) => {
-        if (item === "...") {
-          return <span key={`ellipsis-${index}`} className="category-pagination-ellipsis">…</span>;
-        }
-        return page === item ? (
-          <span key={item} className="active category-pagination-page">{item}</span>
-        ) : (
-          <a key={item} className="category-pagination-page" href={buildCategoryHref(slug, { ...current, page: String(item) })}>{item}</a>
-        );
-      })}
-      {page >= totalPages ? (
-        <span className="disabled">Next</span>
-      ) : (
-        <a href={buildCategoryHref(slug, { ...current, page: nextPage })}>Next</a>
-      )}
-      <form className="category-pagination-jump" action={`/category/${slug}`} method="get">
-        <label htmlFor={`category-page-jump-${slug}`}>Go to page</label>
-        {current.category ? <input type="hidden" name="category" value={current.category} /> : null}
-        {current.q ? <input type="hidden" name="q" value={current.q} /> : null}
-        {current.brand ? <input type="hidden" name="brand" value={current.brand} /> : null}
-        {current.subcategory ? <input type="hidden" name="subcategory" value={current.subcategory} /> : null}
-        {current.price ? <input type="hidden" name="price" value={current.price} /> : null}
-        {current.sort && current.sort !== "newest" ? <input type="hidden" name="sort" value={current.sort} /> : null}
-        <input id={`category-page-jump-${slug}`} type="number" name="page" min="1" max={totalPages} inputMode="numeric" defaultValue={page} />
-        <button type="submit">GO</button>
-      </form>
-    </nav>
-  );
-}
-
 function cleanParam(value: string | string[] | undefined) {
   return Array.isArray(value)
     ? value.map((item) => item.trim()).filter(Boolean).join(",")
@@ -588,13 +626,6 @@ function getBrandOptionsFromLabels(items: string[]) {
     .filter((item) => item && item !== "CNFans UK")
     .map((item) => ({ value: item, label: item }))
     .sort((a, b) => a.label.localeCompare(b.label));
-}
-
-function buildPaginationPages(page: number, totalPages: number): Array<number | "..."> {
-  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
-  if (page <= 4) return [1, 2, 3, 4, 5, "...", totalPages];
-  if (page >= totalPages - 3) return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
-  return [1, "...", page - 1, page, page + 1, "...", totalPages];
 }
 
 function sortProducts(items: Product[], sort: string, preserveNewestOrder = false) {

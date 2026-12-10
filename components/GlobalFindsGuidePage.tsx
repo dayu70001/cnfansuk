@@ -4,50 +4,56 @@ import { GuideCta } from "@/components/GuideCta";
 import { GuideRelated } from "@/components/GuideRelated";
 import { JsonLd } from "@/components/JsonLd";
 import { ProductCard } from "@/components/ProductCard";
-import { getProductsByCategory } from "@/data/products";
-import { fetchCatalogPage } from "@/lib/catalogApi";
+import { fetchSafeGuideProducts } from "@/lib/guideProducts";
 import { buildGuidePageSchemas } from "@/lib/seoPage";
 import type { GlobalFindsGuide } from "@/lib/phaseFiveGuides";
 
+function toAnchorId(heading: string) {
+  return heading.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 /**
  * Product-discovery guide renderer for the global 2026 expansion. Product
- * cards come from the live catalogue and are filtered by explicit title
- * signals; an empty narrow result is left empty rather than padded with an
- * unrelated item.
+ * cards come strictly from live active catalog responses filtered by explicit
+ * title signals; an empty or unavailable response never falls back to local
+ * demo items.
  */
 export async function GlobalFindsGuidePage({ guide }: { guide: GlobalFindsGuide }) {
-  const catalog = await fetchCatalogPage(
+  const relatedProducts = await fetchSafeGuideProducts(
     {
       category: guide.catalogCategory,
       subcategory: guide.catalogSubcategory,
-      ...(guide.catalogQuery ? { q: guide.catalogQuery } : {}),
-      page: 1,
+      q: guide.catalogQuery,
       limit: 50,
     },
-    { bypassNextCache: true },
+    {
+      limit: 4,
+      productPattern: guide.productPattern,
+      productExcludePattern: guide.productExcludePattern,
+    },
   );
-  const localProducts = getProductsByCategory(guide.catalogCategory)
-    .filter((product) => !guide.catalogSubcategory || product.style === guide.catalogSubcategory);
-  const sourceProducts = catalog?.products || localProducts;
-  const relatedProducts = sourceProducts
-    // Use the stored product title as the primary signal. Descriptions often
-    // contain generic fit language (for example “relaxed”), which should not
-    // relabel a slim or unrelated item as a narrow discovery intent.
-    .filter((product) => guide.productPattern ? guide.productPattern.test(product.name) : true)
-    .filter((product) => guide.productExcludePattern ? !guide.productExcludePattern.test(product.name) : true)
-    .slice(0, 4);
 
   return (
-    <main className="seo-page seo-global-finds-page">
+    <div className="seo-page seo-global-finds-page">
       <JsonLd data={buildGuidePageSchemas({ path: guide.path, name: guide.h1, description: guide.description })} />
       <header className="seo-hero">
         <p className="eyebrow">CNFANS clothing discovery · 2026</p>
         <h1>{guide.h1}</h1>
         <p className="seo-lead">{guide.intro}</p>
+        {guide.sections.length >= 3 ? (
+          <nav className="seo-toc" aria-label="Guide sections">
+            {guide.sections.map((section) => (
+              <a href={`#${toAnchorId(section.heading)}`} key={section.heading}>
+                {section.heading}
+              </a>
+            ))}
+            {relatedProducts.length ? <a href="#global-finds-products-heading">Related styles</a> : null}
+          </nav>
+        ) : null}
       </header>
 
       {guide.sections.map((section) => (
-        <section className="seo-section" key={section.heading}>
+        <section className="seo-section" id={toAnchorId(section.heading)} key={section.heading}>
           <h2>{section.heading}</h2>
           {section.paragraphs.map((paragraph) => <p key={paragraph}>{renderGuideText(paragraph)}</p>)}
           {section.items ? (
@@ -61,7 +67,7 @@ export async function GlobalFindsGuidePage({ guide }: { guide: GlobalFindsGuide 
       {relatedProducts.length ? (
         <section className="seo-section" aria-labelledby="global-finds-products-heading">
           <h2 id="global-finds-products-heading">{guide.productHeading}</h2>
-          <p>These links are drawn from the live catalogue and give the editorial notes a real product reference. Stock, options and prices can change between batches.</p>
+          <p>Selected styles from our catalogue for editorial reference. Open each product page to confirm current availability, options and pricing.</p>
           <div className="category-product-grid">
             {relatedProducts.map((product) => <ProductCard key={product.id} product={product} />)}
           </div>
@@ -80,7 +86,7 @@ export async function GlobalFindsGuidePage({ guide }: { guide: GlobalFindsGuide 
 
       <GuideCta browseHref={guide.browseHref} browseLabel={guide.browseLabel} />
       <GuideRelated heading="Related clothing guides" links={guide.related} />
-    </main>
+    </div>
   );
 }
 

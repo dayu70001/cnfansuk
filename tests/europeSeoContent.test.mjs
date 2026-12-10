@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadProjectTypeScript } from "../workers/catalog-api/src/test-support/loadWorker.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -16,10 +17,12 @@ const guides = read("app/guides/page.tsx");
 const seoPage = read("lib/seoPage.ts");
 const sitemap = read("lib/sitemap.ts");
 const phaseFour = read("lib/phaseFourGuides.ts");
+const policy = read("lib/businessPolicy.ts");
+const policyModule = loadProjectTypeScript(path.join(root, "lib/businessPolicy.ts"));
 
 const routes = ["/cnfans-status", "/cnfans-alternative"];
 
-test("new status and alternative routes use unique metadata, self-canonicals and sitemap/index entries", () => {
+test("status and alternative routes use unique metadata, self-canonicals and sitemap/index entries", () => {
   assert.match(status, /path:\s*"\/cnfans-status"/);
   assert.match(status, /title:\s*"Is CNFans Down\? Website Status & Updates"/);
   assert.match(status, /<h1>Is CNFans Down\? What We Know About the Website Status<\/h1>/);
@@ -36,19 +39,19 @@ test("new status and alternative routes use unique metadata, self-canonicals and
   }
 });
 
-test("status copy is dated, source-qualified and does not infer shutdown or official succession", () => {
-  assert.match(status, /const checkedDate = "2026-11-28"/);
+test("status copy is dated (2026-12-09), source-qualified and does not infer permanent shutdown or official succession", () => {
+  assert.match(status, /const checkedDate = "2026-12-09"/);
   assert.match(status, /Last checked:/);
   assert.match(status, /https:\/\/cnfans\.com\//);
-  assert.match(compact(status), /returned a 502 Bad Gateway/);
-  assert.match(compact(status), /does not establish whether other visitors can connect/);
-  assert.match(status, /We could not verify an official status announcement/);
+  assert.match(compact(status), /ERR_CONNECTION_CLOSED/);
+  assert.match(compact(status), /does not establish whether visitors on other networks/i);
+  assert.match(status, /We could not verify\s+an official status announcement/);
   assert.match(status, /is not an official replacement or successor/);
   assert.doesNotMatch(status, /CNFans\.com (?:has|is) (?:permanently )?shut down\./i);
   assert.doesNotMatch(status, /The New Official CNFans Website|Authorised Successor/);
 });
 
-test("alternative page states the independent clothing model and qualified order facts", () => {
+test("alternative page states the independent clothing model and qualified V3.1 order facts", () => {
   const alternativeText = compact(alternative);
   for (const phrase of [
     "independent clothing retailer",
@@ -57,16 +60,19 @@ test("alternative page states the independent clothing model and qualified order
     "manufacturing partners",
     "Retail orders start from one item",
     "added weekly",
-    "2–3 working days",
-    "item has been made or prepared",
     "cannot guarantee an identical",
-    "starts from £5",
-    "€5 across eligible European destinations",
-    "not guaranteed delivery dates",
     "discounts and discuss custom clothing requests",
-    "review before dispatch",
   ]) assert.ok(alternativeText.includes(phrase), `alternative page contains: ${phrase}`);
 
+  assert.match(alternative, /BUSINESS_POLICY\.shortDeliveryHighlight/);
+  assert.match(alternative, /BUSINESS_POLICY\.alternativeDeliverySummary/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /UK standard delivery is £5/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /recommended standard delivery is €7/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /optional €10 DHL is paid only/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /US USPS standard delivery is \$10/);
+
+  assert.match(alternative, /BUSINESS_POLICY\.preDispatchReviewStatement/);
+  assert.match(alternative, /BUSINESS_POLICY\.vatAndDutiesStatement/);
   assert.match(alternative, /<h2>Frequently Asked Questions<\/h2>/);
   assert.match(alternative, /@type": "FAQPage"/);
   assert.match(alternative, /<caption>Direct shopping and purchasing-agent services have different order processes<\/caption>/);
@@ -76,23 +82,25 @@ test("alternative page states the independent clothing model and qualified order
   assert.match(alternativeText, /carrier confirms my parcel is lost/i);
   assert.match(alternativeText, /correct return address/i);
   assert.match(alternativeText, /independent clothing retailer, not CNFans\.com or an official replacement/);
+  assert.doesNotMatch(alternativeText, /€5|9–15 working days|5–9 working days/);
 });
 
-test("delivery FAQ is visible, schema-backed and keeps costs, transit and tax scope qualified", () => {
+test("delivery page and FAQ use live shared shipping plans, updated rates, transit estimates and unified VAT statement", () => {
   assert.match(delivery, /const deliveryQuestions = \[/);
   assert.match(delivery, /@type": "FAQPage"/);
+  assert.match(delivery, /DeliveryCountryExplorer/);
+  assert.match(delivery, /getPublicDeliveryOptionsForCountry/);
+  assert.match(delivery, /PUBLIC_DELIVERY_COUNTRY_CODES/);
   assert.match(delivery, /What should I do if a parcel appears to be lost\?/);
-  assert.match(delivery, /Does CNFANS UK ship to Europe\?/);
-  assert.match(delivery, /Standard delivery starts from £5 in the UK and €5 across eligible European destinations/);
-  assert.match(delivery, /GBP merchandise subtotal of £180 or more/);
-  assert.match(delivery, /EUR merchandise subtotal of €180 or more/);
-  assert.match(delivery, /FedEx Priority is priced separately and does not qualify/);
-  assert.match(delivery, /7–12 working days after dispatch/);
-  assert.match(delivery, /9–15 working days/);
-  assert.match(compact(delivery), /VAT and customs duties are included on eligible European delivery routes/);
-  assert.match(delivery, /getLastMileCarrier\(countryCode\)/);
-  assert.match(delivery, /lastMileDestinations = \[/);
-  assert.equal((delivery.match(/\["(?:United Kingdom|Netherlands|Germany|Ireland|Italy|France|Spain|Portugal|Poland|Belgium|United States|Estonia|Lithuania|Latvia|Cyprus|Hungary|Romania|Greece|Malta|Slovenia|Sweden|Slovakia|Bulgaria|Croatia|Finland|Luxembourg|Austria|Denmark|Czechia)", "[A-Z]{2}"\]/g) || []).length, 29);
+  assert.match(delivery, /Which countries does CNFANS UK ship to\?/);
+  assert.match(delivery, /BUSINESS_POLICY\.deliveryRatesFaqAnswer/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /recommended standard delivery is €7/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /optional DHL standard delivery \(where offered\) is €10 and does not qualify for free delivery/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /USPS standard delivery is \$10 \(free at \$180\+ USD\) and FedEx Priority is \$35/);
+  assert.match(delivery, /BUSINESS_POLICY\.vatAndDutiesStatement/);
+  assert.match(policy, /VAT and customs duties are included in all available delivery services\./);
+  assert.match(policy, /Depending on the order, we may provide actual product photos, videos or relevant measurements before dispatch\./);
+  assert.doesNotMatch(delivery, /€5|9–15 working days|5–9 working days/);
 });
 
 test("spreadsheet, dead-link, Reddit and About copy connect the topic cluster without invented community claims", () => {
@@ -104,8 +112,8 @@ test("spreadsheet, dead-link, Reddit and About copy connect the topic cluster wi
   assert.match(phaseFour, /href=\\"\/cnfans-alternative\\"/);
   assert.match(phaseFour, /Reddit replies are individual experiences/);
   assert.doesNotMatch(phaseFour, /This guide does not quote Reddit users or claim community consensus/);
-  assert.match(about, /independent clothing retailer serving customers across the UK and Europe/);
+  assert.match(about, /independent clothing retailer serving customers across the UK, Europe and the US/);
   assert.match(about, /Factory-Direct Clothing for the UK &amp; Europe/);
   assert.match(compact(about), /not CNFans\.com or an official replacement/);
-  assert.match(compact(about), /after your item has been made or prepared/i);
+  assert.match(about, /BUSINESS_POLICY\.preDispatchReviewStatement/);
 });
