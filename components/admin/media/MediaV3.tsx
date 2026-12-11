@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { QuickOrderItem, QuickProduct } from "@/lib/mediaQuickUpload";
-import { mediaApi, mediaCategories, mediaManagementCategories, privateMedia, relationsApi, requestMedia, uploadMedia, writeMedia, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
+import { mediaApi, mediaCategories, mediaManagementCategories, privateMedia, relationsApi, requestMedia, uploadBatch, writeMedia, type BatchItem, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
+import { summarizeProgress } from "@/lib/mediaUploadQueue";
 import { FileControl, MediaV3CaseEditor, type CaseDetail, type CaseSource, type CaseSummary } from "./MediaV3CaseEditor";
 import { MediaV3Modal } from "./MediaV3Modal";
 import type { QuickSource } from "./QuickProductUpload";
@@ -50,33 +51,41 @@ function Thumb({ asset }: { asset: Asset }) {
 function SimpleUpload({ category, onDone, close }: { category:MediaCategory; onDone:()=>void; close:()=>void }) {
   const [files,setFiles] = useState<UploadDraft[]>([]);
   const [busy,setBusy] = useState(false);
-  const [status,setStatus] = useState("");
+  const [items,setItems] = useState<BatchItem[]>([]);
   const [error,setError] = useState("");
   const batch = useRef(crypto.randomUUID());
   const running = useRef(false);
+  const progress = summarizeProgress(items);
   async function save(event:FormEvent) {
     event.preventDefault();
     if (running.current || !files.length) return;
     running.current=true; setBusy(true); setError("");
     try {
-      for (const [i, draft] of files.entries()) await uploadMedia(draft,batch.current,category.id,{
-        precise:["cat-review","cat-packing"].includes(category.id) || draft.file.type === "image/png",
-        onProgress:(percent) => setStatus(`${i+1}/${files.length} · ${percent}%`),
+      const result = await uploadBatch(files,batch.current,category.id,{
+        precise:(draft) => ["cat-review","cat-packing"].includes(category.id) || draft.file.type === "image/png",
+        onUpdate:setItems,
       });
-      onDone();
+      const failed = result.filter((item) => item.status === "failed").length;
+      if (failed) setError(`${failed} 个文件上传失败，可再次点击“重试失败项”；已完成的文件不会重复上传。`);
+      else onDone();
     } catch (cause) { setError(message(cause)); }
-    finally { running.current=false;setBusy(false);setStatus(""); }
+    finally { running.current=false;setBusy(false); }
   }
   return <MediaV3Modal title={`${category.label} · 上传`} busy={busy} dirty={files.length > 0} onClose={close} onSubmit={save}
-    actions={<button type="submit" className={styles.primary} disabled={busy || !files.length}>保存</button>}>
+    actions={<button type="submit" className={styles.primary} disabled={busy || !files.length}>{progress.failed ? "重试失败项" : "保存"}</button>}>
     <fieldset disabled={busy}>
     <FileControl label="选择或拖入图片、视频" video multiple onFiles={(added) => setFiles((current) => [
       ...current, ...added.map((file) => ({ file,requestId:crypto.randomUUID() })),
     ])}/>
-    {files.map((draft) => <div className={styles.row} key={draft.requestId}>{draft.file.name}
-      <button type="button" onClick={() => setFiles(files.filter((item) => item !== draft))}>移除</button></div>)}
+    {items.length > 0 && <p role="status">共 {progress.total} · 已完成 {progress.finished} · 处理中 {progress.running}（原图 {progress.original} / 预览 {progress.preview}） · 等待中 {progress.waiting} · 失败 {progress.failed} · {progress.percent}%</p>}
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {files.map((draft,i) => <div className={styles.row} key={draft.requestId}>{draft.file.name}
+      {items[i] && <small>{{waiting:"等待中",original:"原图上传中",preview:"生成预览中",done:"已完成",failed:`失败：${items[i].error || ""}`}[items[i].status]}</small>}
+      <button type="button" onClick={() => {
+        setFiles((current) => current.filter((item) => item !== draft));
+        setItems((current) => current.filter((_, idx) => idx !== i));
+      }}>移除</button></div>)}
   </fieldset>
-  {(error || status) && <p className={error ? styles.error : undefined} role={error?"alert":"status"}>{error || status}</p>}
   </MediaV3Modal>;
 }
 

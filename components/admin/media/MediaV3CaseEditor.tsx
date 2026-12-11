@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { initialGarment, measureRoles, photoRoles, extraMeasureRoles, namingForQuickPhoto, type PhotoRole, type QuickProduct } from "@/lib/mediaQuickUpload";
-import { mediaCaseCategories, privateMedia, relationsApi, uploadMedia, writeMedia, type UploadDraft } from "@/lib/mediaV3Upload";
+import { mediaCaseCategories, privateMedia, relationsApi, uploadMedia, writeMedia, type BatchItem, type UploadDraft } from "@/lib/mediaV3Upload";
+import { createOrderedExecutor, mediaQueueConfig, runPool, summarizeProgress } from "@/lib/mediaUploadQueue";
 import { MediaV3Modal } from "./MediaV3Modal";
 import styles from "./MediaV3.module.css";
 
@@ -18,7 +19,7 @@ export type CaseDetail = {
   measurements: { measurement_key: string; measurement_label: string; measurement_kind: string; value_cm: number; source_unit: string }[];
 };
 export type CaseSource = { product: QuickProduct; order?: { number: string; id: number; size: string } };
-type Photo = { id?: string; draft?: UploadDraft; name: string; savedSlot?: string };
+type Photo = { id?: string; draft?: UploadDraft; name: string; savedSlot?: string; applied?: boolean };
 type ExtraPhoto = Photo & { key: string; role: PhotoRole };
 const photos = photoRoles.upper.map((role) => ({ ...role, zh: role.key === "back" ? "背面" : role.key === "inside" ? "内部" : role.zh }));
 const supplemental: PhotoRole = { key: "supplemental", zh: "补充照片", en: "Additional View" };
@@ -187,20 +188,67 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
         });
         created.current = true;
       }
-      const linked = [];
-      for (const [index,{role,photo}] of entries.entries()) {
-        if (photo.draft) {
+      const draftEntries = entries.filter(({ photo }) => Boolean(photo.draft));
+      if (draftEntries.length) {
+        const items: BatchItem[] = draftEntries.map(({ photo }) => photo.draft?.complete
+          ? { status: "done", percent: 100 }
+          : { status: "waiting", percent: photo.draft?.originalDone ? 75 : 0 });
+        const report = () => {
+          const summary = summarizeProgress(items);
+          setProgress(`上传图片：共 ${summary.total} · 已完成 ${summary.finished} · 处理中 ${summary.running} · 等待 ${summary.waiting} · 失败 ${summary.failed} · ${summary.percent}%`);
+        };
+        const orderedByCategory = new Map<string, { next: number; run: ReturnType<typeof createOrderedExecutor> }>();
+        const categoryPosition = draftEntries.map(({ role }) => {
           const category = role.kind ? "cat-sizing" : "cat-product";
-          photo.id = await uploadMedia(photo.draft, caseId.current, category, {
-            precise: Boolean(role.kind),
-            displayName: namingForQuickPhoto(source.product.title,size,role,undefined,source.order?.number).base,
-            onProgress: (percent) => setProgress(`第 ${index+1}/${entries.length} 张 · ${percent}%`),
-          });
+          let group = orderedByCategory.get(category);
+          if (!group) {
+            group = { next: 0, run: createOrderedExecutor() };
+            orderedByCategory.set(category, group);
+          }
+          const position = group.next;
+          group.next += 1;
+          return { category, position, run: group.run };
+        });
+        report();
+        await runPool(draftEntries, async ({ role, photo }, index) => {
+          const draft = photo.draft!;
+          const { category, position, run } = categoryPosition[index];
+          const noop = () => run(position, async () => undefined);
+          if (draft.complete && photo.id) { await noop(); return; }
+          if (draft.originalDone) void noop();
+          try {
+            photo.id = await uploadMedia(draft, caseId.current, category, {
+              precise: Boolean(role.kind),
+              displayName: namingForQuickPhoto(source.product.title, size, role, undefined, source.order?.number).base,
+              ordered: (task) => run(position, task),
+              onStage: (stage) => { items[index] = { ...items[index], status: stage }; report(); },
+              onProgress: (percent) => { items[index] = { ...items[index], percent }; report(); },
+            });
+            items[index] = { status: "done", percent: 100 };
+            report();
+          } catch (cause) {
+            items[index] = { ...items[index], status: "failed", error: cause instanceof Error ? cause.message : "上传失败" };
+            report();
+            throw cause;
+          } finally {
+            await noop();
+          }
+        }, mediaQueueConfig.fileConcurrency);
+        const failed = items.filter((item) => item.status === "failed");
+        if (failed.length) {
+          throw new Error(`${failed.length} 张照片上传失败（${failed[0].error || "请重试"}）；已完成照片已保留，再次点击保存即可续传。`);
+        }
+      }
+      const linked = [];
+      for (const [index, { role, photo }] of entries.entries()) {
+        if (photo.draft && photo.id && !photo.applied) {
+          setProgress(`关联业务关系 ${index + 1}/${entries.length}…`);
           await writeMedia(`${relationsApi}/assets/${photo.id}/apply`, "POST", {
             mode:"append", products:[{productCode:source.product.product_code}],
             orders: source.order ? [{orderNumber:source.order.number, orderItemId:source.order.id,
               productCode:source.product.product_code, actualMadeSize:size.trim()}] : [],
           });
+          photo.applied = true;
         }
         if (photo.id) linked.push({ id:photo.id, slot:photo.savedSlot ?? role.key });
       }

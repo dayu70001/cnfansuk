@@ -5,6 +5,8 @@ import { standaloneMedia, standaloneProductMatches, unfiledProductMedia } from "
 const IMAGE_LIMIT = 20 * 1024 * 1024;
 const VIDEO_LIMIT = 50 * 1024 * 1024;
 const CHUNK_SIZE = 4 * 1024 * 1024;
+const MULTIPART_HEAD_CONCURRENCY = 4;
+const MULTIPART_PART_CONCURRENCY = 2;
 const MAX_UPLOADS_PER_BATCH = 100;
 const UPLOAD_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TAGS = 20;
@@ -445,6 +447,22 @@ async function getAsset(env: MediaEnv, id: string) {
   return env.DB.prepare("SELECT * FROM media_assets WHERE id = ? LIMIT 1").bind(id).first<MediaAssetRow>();
 }
 
+async function runBounded<T, R>(items: readonly T[], limit: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  if (!items.length) return [];
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const size = Math.max(1, Math.min(Math.floor(limit) || 1, items.length));
+  async function runner() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await worker(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: size }, runner));
+  return results;
+}
+
 async function createUpload(request: Request, env: MediaEnv) {
   await cleanupExpiredMediaUploads(env);
   const body = await parseJson(request);
@@ -487,7 +505,6 @@ async function createUpload(request: Request, env: MediaEnv) {
   }
   if (mediaType === "video" && durationMs !== null && (durationMs < 0 || durationMs > 86_400_000)) return error(request, "视频时长无效。", 400);
   if (!displayNameBase) return error(request, "素材名称不能为空。", 400);
-  if (!await categoryExists(env, categoryId)) return error(request, "所选分类不存在。", 400);
   const requestLookup = env.DB.prepare(`SELECT a.*, s.id AS session_id, s.expected_chunks FROM media_assets a
     LEFT JOIN media_upload_sessions s ON s.asset_id=a.id AND s.target='original'
     WHERE a.upload_request_id=? ORDER BY s.created_at DESC LIMIT 1`)
@@ -500,36 +517,42 @@ async function createUpload(request: Request, env: MediaEnv) {
     return json(request, { assetId: retried.id, uploadSessionId: retried.session_id, chunkSize: CHUNK_SIZE,
       chunks: retried.expected_chunks, reusedRequest: true, ready: retried.upload_status === "ready" }, 200);
   }
-  const replayed = await replayRequest();
+  const [hasCategory, replayed, duplicate] = await Promise.all([
+    categoryExists(env, categoryId),
+    replayRequest(),
+    duplicatePolicy !== "independent"
+      ? env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
+          f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
+          f.name AS folder_name,f.product_code,f.product_title_snapshot
+          FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id
+          WHERE a.client_sha256=? AND a.upload_status IN ('uploading','processing','ready')
+          ORDER BY CASE WHEN a.upload_status='ready' THEN 0 ELSE 1 END, a.created_at LIMIT 1`)
+          .bind(clientSha256).first<Record<string, unknown>>()
+      : Promise.resolve(null),
+  ]);
+  if (!hasCategory) return error(request, "所选分类不存在。", 400);
   if (replayed) return replayed;
-  if (duplicatePolicy !== "independent") {
-    const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
-      f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
-      f.name AS folder_name,f.product_code,f.product_title_snapshot
-      FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id
-      WHERE a.client_sha256=? AND a.upload_status IN ('uploading','processing','ready')
-      ORDER BY CASE WHEN a.upload_status='ready' THEN 0 ELSE 1 END, a.created_at LIMIT 1`)
-      .bind(clientSha256).first<Record<string, unknown>>();
-    if (duplicate) return json(request, { duplicate: true, duplicatePolicy, existing: duplicate }, 409);
-  }
+  if (duplicate) return json(request, { duplicate: true, duplicatePolicy, existing: duplicate }, 409);
   let folder;
   try {
     folder = await ensureUploadFolder(env, { folderId: folderId || undefined, categoryKey, productCode: productCode || undefined,
       orderNumber: orderNumber || undefined, orderItemId: orderItemId || undefined, productTitle: text(body?.productTitle, 180) || undefined });
   } catch (cause) { return error(request, cause instanceof Error ? cause.message : "素材归档目录无效。", 409); }
   if (!folder) return error(request, "未能确定素材保存目录。", 409);
-  const sequenceScope = await env.DB.prepare(`WITH RECURSIVE ancestors(id,parent_id,folder_type,depth) AS (
-      SELECT id,parent_id,folder_type,0 FROM media_folders WHERE id=?
-      UNION ALL SELECT parent.id,parent.parent_id,parent.folder_type,ancestors.depth+1
-      FROM media_folders parent JOIN ancestors ON parent.id=ancestors.parent_id
-    ) SELECT id FROM ancestors WHERE folder_type='product' ORDER BY depth DESC LIMIT 1`)
-    .bind(folder.id).first<{ id: string }>();
+  const [sequenceScope, batchCount, existingAllocation] = await Promise.all([
+    env.DB.prepare(`WITH RECURSIVE ancestors(id,parent_id,folder_type,depth) AS (
+        SELECT id,parent_id,folder_type,0 FROM media_folders WHERE id=?
+        UNION ALL SELECT parent.id,parent.parent_id,parent.folder_type,ancestors.depth+1
+        FROM media_folders parent JOIN ancestors ON parent.id=ancestors.parent_id
+      ) SELECT id FROM ancestors WHERE folder_type='product' ORDER BY depth DESC LIMIT 1`)
+      .bind(folder.id).first<{ id: string }>(),
+    env.DB.prepare("SELECT COUNT(DISTINCT asset_id) AS count FROM media_upload_sessions WHERE batch_id = ?")
+      .bind(batchId).first<{ count: number }>(),
+    env.DB.prepare("SELECT folder_id,scope_folder_id,sequence_number,asset_id FROM media_folder_sequence_allocations WHERE idempotency_key=? LIMIT 1")
+      .bind(clientRequestId).first<{ folder_id: string; scope_folder_id: string; sequence_number: number; asset_id: string }>(),
+  ]);
   const sequenceScopeId = sequenceScope?.id || folder.id;
-  const batchCount = await env.DB.prepare("SELECT COUNT(DISTINCT asset_id) AS count FROM media_upload_sessions WHERE batch_id = ?")
-    .bind(batchId).first<{ count: number }>();
   if (Number(batchCount?.count || 0) >= MAX_UPLOADS_PER_BATCH) return error(request, "每批最多上传100个文件。", 413);
-  const existingAllocation = await env.DB.prepare("SELECT folder_id,scope_folder_id,sequence_number,asset_id FROM media_folder_sequence_allocations WHERE idempotency_key=? LIMIT 1")
-    .bind(clientRequestId).first<{ folder_id: string; scope_folder_id: string; sequence_number: number; asset_id: string }>();
   if (existingAllocation && (existingAllocation.folder_id !== folder.id || existingAllocation.scope_folder_id !== sequenceScopeId)) return error(request, "同一文件任务的目标文件夹已变化；请使用原上传任务恢复，不要重复创建。", 409);
   let id = existingAllocation?.asset_id || crypto.randomUUID();
   let sequenceNumber = existingAllocation?.sequence_number;
@@ -571,7 +594,8 @@ async function createUpload(request: Request, env: MediaEnv) {
     VALUES (?, ?, ?, 'original', ?, ?, ?, 'open', ?)`).bind(sessionId, batchId, id, size, chunkCount, mimeType, duplicatePolicy);
   const statements = [insert, createSession];
   if (duplicatePolicy !== "independent") statements.push(env.DB.prepare("INSERT INTO media_content_hash_claims(sha256,asset_id) VALUES(?,?)").bind(clientSha256, id));
-  statements.push(...assetTagStatements(env, id, tags), ...assetReferenceStatements(env, id, references));
+  if (tags.length) statements.push(...assetTagStatements(env, id, tags));
+  if (references.length) statements.push(...assetReferenceStatements(env, id, references));
   try {
     await env.DB.batch(statements);
   } catch (cause) {
@@ -672,12 +696,98 @@ async function inspectStoredObject(bucket: R2Bucket, key: string, session: Uploa
   return { actualSha256, actualType, bytesRead };
 }
 
+function inspectBuffer(bytes: Uint8Array, session: Pick<UploadSessionRow, "target" | "mime_type" | "expected_bytes">) {
+  if (bytes.byteLength !== session.expected_bytes) throw new Error("buffer size mismatch");
+  const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+  const prefix = bytes.subarray(0, Math.min(32, bytes.byteLength));
+  const tail = bytes.subarray(Math.max(0, bytes.byteLength - 12));
+  const actualType = validCompleteSignature(session.target, session.mime_type, prefix, tail, bytes.byteLength);
+  return { actualSha256, actualType, bytesRead: bytes.byteLength };
+}
+
+async function commitVerifiedOriginal(
+  request: Request,
+  env: MediaEnv,
+  asset: MediaAssetRow,
+  session: UploadSessionRow,
+  actualSha256: string,
+  options: { cleanupChunks: boolean; extra?: Record<string, unknown> },
+) {
+  let results: D1Result[];
+  try {
+    results = await env.DB.batch([
+      env.DB.prepare(`UPDATE media_assets SET sha256 = ?, upload_status = CASE WHEN visibility = 'private' THEN 'ready' ELSE 'processing' END,
+        failed_reason = '', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND upload_status = 'uploading'
+        AND original_bytes = ? AND client_sha256 = ? AND original_key = ?
+        AND EXISTS (SELECT 1 FROM media_upload_sessions WHERE id = ? AND status = 'open')`)
+        .bind(actualSha256, asset.id, session.expected_bytes, asset.client_sha256, asset.original_key, session.id),
+      env.DB.prepare(`UPDATE media_upload_sessions SET status = 'complete', completed_at = CURRENT_TIMESTAMP, last_error = ''
+        WHERE id = ? AND status = 'open' AND changes() = 1`).bind(session.id),
+    ]);
+  } catch (cause) {
+    const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
+      f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
+      f.name AS folder_name,f.product_code,f.product_title_snapshot
+      FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE a.sha256 = ? AND a.id <> ?
+      AND a.upload_status IN ('processing','ready') ORDER BY a.created_at LIMIT 1`)
+      .bind(actualSha256, asset.id).first<Record<string, unknown>>().catch(() => null);
+    if (duplicate) {
+      await removeDuplicateOriginal(env, asset, session, String(duplicate.id));
+      return json(request, { duplicate: true, existing: duplicate }, 409);
+    }
+    console.error(JSON.stringify({ event: "media_original_database_finalize_failed", sessionId: session.id, cause: cause instanceof Error ? cause.message : "unknown" }));
+    return error(request, "文件已通过完整性校验，但数据库暂时未确认；可安全重试。", 503);
+  }
+  if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) {
+    const latest = await env.DB.prepare("SELECT status FROM media_upload_sessions WHERE id = ? LIMIT 1").bind(session.id).first<{ status: string }>();
+    if (latest?.status !== "complete") return error(request, "上传状态并发变化，文件已保留，可安全重试。", 409);
+  }
+  const fresh = await getAsset(env, asset.id);
+  if (!fresh) return error(request, "素材状态读取失败；已验证文件保留在私有存储，可重试。", 503);
+  let response: Response;
+  if (fresh.visibility === "public" && fresh.media_type === "video") {
+    response = await publishVerifiedVideo(env, fresh, request);
+  } else {
+    response = json(request, {
+      ok: true, duplicate: false,
+      needsDerivatives: fresh.visibility === "public" && fresh.media_type === "image",
+      asset: publicAsset(env, fresh),
+      ...options.extra,
+    });
+  }
+  if (response.ok && options.cleanupChunks) {
+    try { await removeChunkObjects(env, session); }
+    catch { console.error(JSON.stringify({ event: "media_chunk_cleanup_failed", sessionId: session.id })); }
+  }
+  return response;
+}
+
 async function uploadChunk(request: Request, env: MediaEnv, sessionId: string, indexText: string) {
   if (!validId(sessionId) || !/^\d{1,4}$/.test(indexText)) return error(request, "上传任务无效。", 400);
   const index = Number(indexText);
+  const completeRequested = new URL(request.url).searchParams.get("complete") === "1";
   const session = await env.DB.prepare("SELECT * FROM media_upload_sessions WHERE id = ? LIMIT 1")
     .bind(sessionId).first<UploadSessionRow>();
-  if (!session || session.status !== "open") return error(request, "上传任务不存在或已结束。", 404);
+  if (!session) return error(request, "上传任务不存在或已结束。", 404);
+  if (completeRequested && index === 0 && session.expected_chunks === 1 && session.target === "original") {
+    if (session.status === "complete") {
+      const asset = await getAsset(env, session.asset_id);
+      if (!asset) return error(request, "未找到素材记录。", 404);
+      if (!asset.sha256 || asset.sha256.toLowerCase() !== asset.client_sha256.toLowerCase()) {
+        return error(request, "已完成任务缺少可信服务端哈希，未返回公开地址。", 409);
+      }
+      if (asset.visibility === "public" && asset.media_type === "video" && asset.upload_status === "processing") {
+        return publishVerifiedVideo(env, asset, request);
+      }
+      return json(request, {
+        ok: true, index: 0, bytes: session.expected_bytes, completed: true, duplicate: false,
+        needsDerivatives: asset.visibility === "public" && asset.media_type === "image" && asset.upload_status === "processing",
+        asset: publicAsset(env, asset),
+      });
+    }
+    if (session.status === "failed") return error(request, "上传任务已失败，请重新上传。", 409);
+  }
+  if (session.status !== "open") return error(request, "上传任务不存在或已结束。", 404);
   if (uploadSessionExpired(session.created_at, Date.now())) {
     await expireUploadSession(env, session);
     return error(request, "上传任务已超过24小时有效期，请重新选择文件上传。", 410);
@@ -690,11 +800,61 @@ async function uploadChunk(request: Request, env: MediaEnv, sessionId: string, i
   if (announcedLength > CHUNK_SIZE) return error(request, "单个上传分片不能超过4MiB。", 413);
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength !== expectedChunkBytes) return error(request, "上传分片大小与任务不一致。", 400);
-  if (index === 0 && !validSignature(session.target, session.mime_type, new Uint8Array(bytes).subarray(0, 32))) {
+  const view = new Uint8Array(bytes);
+
+  // Small-file fast path (<= 4 MiB, single chunk): verify bytes & SHA-256 directly,
+  // write once to the private original key with R2 SHA-256 verification, and commit D1.
+  if (completeRequested && index === 0 && session.expected_chunks === 1 && session.target === "original") {
+    const asset = await getAsset(env, session.asset_id);
+    if (!asset) return error(request, "未找到素材记录。", 404);
+    const info = inspectBuffer(view, session);
+    if (!info.actualType) {
+      if (asset.upload_status === "uploading" && info.actualSha256 === asset.client_sha256.toLowerCase()) {
+        await failOriginalUpload(env, asset.id, session.id, "content_signature_mismatch");
+        return error(request, "文件内容与声明的图片或视频格式不匹配；未生成公开地址。", 415);
+      }
+      return error(request, "文件内容与声明格式不匹配。", 415);
+    }
+    if (!SHA256_PATTERN.test(asset.client_sha256) || info.actualSha256 !== asset.client_sha256.toLowerCase()) {
+      await failOriginalUpload(env, asset.id, session.id, "client_server_sha256_mismatch");
+      return error(request, "文件完整性校验失败；服务端计算值与客户端不一致，素材未就绪且未生成公开地址。", 422);
+    }
+    try {
+      const existing = await env.MEDIA_PRIVATE.head(asset.original_key);
+      if (existing) {
+        if (existing.size !== session.expected_bytes) {
+          await failOriginalUpload(env, asset.id, session.id, "existing_original_size_mismatch");
+          return error(request, "已存在的私有原文件大小异常，任务已安全停止；原文件已保留供核查。", 409);
+        }
+        const verified = await inspectStoredObject(env.MEDIA_PRIVATE, asset.original_key, session);
+        if (!verified.actualType || verified.actualSha256 !== info.actualSha256) {
+          await failOriginalUpload(env, asset.id, session.id, "existing_original_checksum_mismatch");
+          return error(request, "已存在的私有原文件校验异常，任务已安全停止；原文件已保留供核查。", 409);
+        }
+      } else {
+        const written = await env.MEDIA_PRIVATE.put(asset.original_key, bytes, {
+          sha256: info.actualSha256,
+          httpMetadata: { contentType: session.mime_type, cacheControl: PRIVATE_CACHE },
+        });
+        if (!written || written.size !== session.expected_bytes) {
+          throw new Error("direct original put size mismatch");
+        }
+      }
+    } catch (cause) {
+      console.error(JSON.stringify({ event: "media_direct_original_put_failed", sessionId, cause: cause instanceof Error ? cause.message : "unknown" }));
+      return error(request, "原文件写入或校验失败；任务记录已保留，可安全重试。", 503);
+    }
+    return commitVerifiedOriginal(request, env, asset, session, info.actualSha256, {
+      cleanupChunks: false,
+      extra: { index: 0, bytes: bytes.byteLength, completed: true },
+    });
+  }
+
+  if (index === 0 && !validSignature(session.target, session.mime_type, view.subarray(0, 32))) {
     // A bad part alone is retryable. Only a full, hash-matching file proves this declaration is unusable.
     if (session.target === "original" && session.expected_chunks === 1) {
       const asset = await getAsset(env, session.asset_id);
-      if (asset?.upload_status === "uploading" && createHash("sha256").update(new Uint8Array(bytes)).digest("hex") === asset.client_sha256) {
+      if (asset?.upload_status === "uploading" && createHash("sha256").update(view).digest("hex") === asset.client_sha256) {
         await failOriginalUpload(env, asset.id, session.id, "first_part_signature_mismatch");
         return error(request, "文件内容与声明格式不匹配。请重新选择文件上传。", 415);
       }
@@ -707,33 +867,40 @@ async function uploadChunk(request: Request, env: MediaEnv, sessionId: string, i
 }
 
 async function finishMultipart(env: MediaEnv, bucket: R2Bucket, key: string, session: UploadSessionRow, cacheControl: string) {
-  for (let index = 0; index < session.expected_chunks; index += 1) {
+  const chunkIndexes = Array.from({ length: session.expected_chunks }, (_, index) => index);
+  await runBounded(chunkIndexes, MULTIPART_HEAD_CONCURRENCY, async (index) => {
     const staged = await env.MEDIA_PRIVATE.head(uploadChunkKey(session.id, index));
     const expectedBytes = index === session.expected_chunks - 1
       ? session.expected_bytes - CHUNK_SIZE * index
       : CHUNK_SIZE;
     if (!staged || staged.size !== expectedBytes) throw new Error("missing or invalid upload chunk");
-  }
+  });
   const upload = await bucket.createMultipartUpload(key, {
     httpMetadata: { contentType: session.mime_type, cacheControl },
   });
-  const uploadedParts: R2UploadedPart[] = [];
+  const pairStarts: number[] = [];
+  for (let index = 0; index < session.expected_chunks; index += 2) pairStarts.push(index);
   try {
-    for (let index = 0; index < session.expected_chunks; index += 2) {
-      const pair: Uint8Array[] = [];
-      for (let chunkIndex = index; chunkIndex < Math.min(index + 2, session.expected_chunks); chunkIndex += 1) {
+    const uploadedParts = await runBounded(pairStarts, MULTIPART_PART_CONCURRENCY, async (start, pairIndex) => {
+      const pairIndexes = start + 1 < session.expected_chunks ? [start, start + 1] : [start];
+      const pair = await Promise.all(pairIndexes.map(async (chunkIndex) => {
         const object = await env.MEDIA_PRIVATE.get(uploadChunkKey(session.id, chunkIndex));
         const expectedBytes = chunkIndex === session.expected_chunks - 1
           ? session.expected_bytes - CHUNK_SIZE * chunkIndex
           : CHUNK_SIZE;
         if (!object || object.size !== expectedBytes) throw new Error("missing or invalid upload chunk");
-        pair.push(new Uint8Array(await object.arrayBuffer()));
+        return new Uint8Array(await object.arrayBuffer());
+      }));
+      let value: Uint8Array;
+      if (pair.length === 1) {
+        value = pair[0];
+      } else {
+        value = new Uint8Array(pair[0].byteLength + pair[1].byteLength);
+        value.set(pair[0], 0);
+        value.set(pair[1], pair[0].byteLength);
       }
-      const value = new Uint8Array(pair.reduce((total, chunk) => total + chunk.byteLength, 0));
-      let cursor = 0;
-      for (const chunk of pair) { value.set(chunk, cursor); cursor += chunk.byteLength; }
-      uploadedParts.push(await upload.uploadPart(uploadedParts.length + 1, value));
-    }
+      return upload.uploadPart(pairIndex + 1, value);
+    });
     return await upload.complete(uploadedParts);
   } catch (cause) {
     await upload.abort().catch(() => undefined);
@@ -792,21 +959,24 @@ async function expireUploadSession(env: MediaEnv, session: UploadSessionRow) {
 }
 
 export async function cleanupExpiredMediaUploads(env: MediaEnv, now = Date.now(), limit = 50) {
-  const sessions = await env.DB.prepare(`SELECT s.*, a.original_extension, a.visibility AS asset_visibility,
-    a.upload_status AS asset_status FROM media_upload_sessions s
-    JOIN media_assets a ON a.id = s.asset_id
-    WHERE s.status = 'open' ORDER BY s.created_at ASC LIMIT ?`).bind(Math.min(100, Math.max(1, limit)))
-    .all<UploadSessionRow>();
+  const safeLimit = Math.min(100, Math.max(1, limit));
+  const [sessions, terminalSessions] = await Promise.all([
+    env.DB.prepare(`SELECT s.*, a.original_extension, a.visibility AS asset_visibility,
+      a.upload_status AS asset_status FROM media_upload_sessions s
+      JOIN media_assets a ON a.id = s.asset_id
+      WHERE s.status = 'open' ORDER BY s.created_at ASC LIMIT ?`).bind(safeLimit)
+      .all<UploadSessionRow>(),
+    env.DB.prepare(`SELECT * FROM media_upload_sessions
+      WHERE status IN ('complete', 'failed') AND created_at < datetime(?, '-24 hours')
+      ORDER BY created_at ASC LIMIT ?`).bind(new Date(now).toISOString().slice(0, 19).replace("T", " "), safeLimit)
+      .all<UploadSessionRow>(),
+  ]);
   let expired = 0;
   for (const session of sessions.results || []) {
     if (!uploadSessionExpired(session.created_at, now)) break;
     await expireUploadSession(env, session);
     expired += 1;
   }
-  const terminalSessions = await env.DB.prepare(`SELECT * FROM media_upload_sessions
-    WHERE status IN ('complete', 'failed') AND created_at < datetime(?, '-24 hours')
-    ORDER BY created_at ASC LIMIT ?`).bind(new Date(now).toISOString().slice(0, 19).replace("T", " "), Math.min(100, Math.max(1, limit)))
-    .all<UploadSessionRow>();
   for (const session of terminalSessions.results || []) {
     try {
       await removeChunkObjects(env, session);
@@ -1032,8 +1202,24 @@ async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string
           await failOriginalUpload(env, asset.id, session.id, "existing_original_size_mismatch");
           return error(request, "已存在的私有原文件大小异常，任务已安全停止；原文件已保留供核查。", 409);
         }
-        if (!existing) await finishMultipart(env, env.MEDIA_PRIVATE, asset.original_key, session, PRIVATE_CACHE);
-        info = await inspectStoredObject(env.MEDIA_PRIVATE, asset.original_key, session);
+        if (!existing) {
+          if (session.expected_chunks === 1 && typeof env.MEDIA_PRIVATE.put === "function") {
+            const staged = await env.MEDIA_PRIVATE.get(uploadChunkKey(session.id, 0));
+            if (!staged || staged.size !== session.expected_bytes) throw new Error("missing or invalid upload chunk");
+            const chunkBytes = await staged.arrayBuffer();
+            info = inspectBuffer(new Uint8Array(chunkBytes), session);
+            const written = await env.MEDIA_PRIVATE.put(asset.original_key, chunkBytes, {
+              sha256: info.actualSha256,
+              httpMetadata: { contentType: session.mime_type, cacheControl: PRIVATE_CACHE },
+            });
+            if (!written || written.size !== session.expected_bytes) throw new Error("single-part original put failed");
+          } else {
+            await finishMultipart(env, env.MEDIA_PRIVATE, asset.original_key, session, PRIVATE_CACHE);
+            info = await inspectStoredObject(env.MEDIA_PRIVATE, asset.original_key, session);
+          }
+        } else {
+          info = await inspectStoredObject(env.MEDIA_PRIVATE, asset.original_key, session);
+        }
       } catch (cause) {
         console.error(JSON.stringify({ event: "media_original_verify_failed", sessionId, cause: cause instanceof Error ? cause.message : "unknown" }));
         return error(request, "原文件尚未完整写入或无法验证；分片和任务记录已保留，可重试。", 503);
@@ -1046,49 +1232,7 @@ async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string
         await failOriginalUpload(env, asset.id, session.id, "client_server_sha256_mismatch");
         return error(request, "文件完整性校验失败；服务端计算值与客户端不一致，素材未就绪且未生成公开地址。", 422);
       }
-      let results: D1Result[];
-      try {
-        results = await env.DB.batch([
-          env.DB.prepare(`UPDATE media_assets SET sha256 = ?, upload_status = CASE WHEN visibility = 'private' THEN 'ready' ELSE 'processing' END,
-            failed_reason = '', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND upload_status = 'uploading'
-            AND original_bytes = ? AND client_sha256 = ? AND original_key = ?
-            AND EXISTS (SELECT 1 FROM media_upload_sessions WHERE id = ? AND status = 'open')`)
-            .bind(info.actualSha256, asset.id, session.expected_bytes, asset.client_sha256, asset.original_key, session.id),
-          env.DB.prepare(`UPDATE media_upload_sessions SET status = 'complete', completed_at = CURRENT_TIMESTAMP, last_error = ''
-            WHERE id = ? AND status = 'open' AND changes() = 1`).bind(session.id),
-        ]);
-      } catch (cause) {
-        const duplicate = await env.DB.prepare(`SELECT a.id,a.display_name,a.upload_status,a.folder_id,a.sequence_number,
-          f.id AS resolved_folder_id,f.parent_id AS folder_parent_id,f.category_key,f.folder_type,
-          f.name AS folder_name,f.product_code,f.product_title_snapshot
-          FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE a.sha256 = ? AND a.id <> ?
-          AND a.upload_status IN ('processing','ready') ORDER BY a.created_at LIMIT 1`)
-          .bind(info.actualSha256, asset.id).first<Record<string, unknown>>().catch(() => null);
-        if (duplicate) {
-          await removeDuplicateOriginal(env, asset, session, String(duplicate.id));
-          return json(request, { duplicate: true, existing: duplicate }, 409);
-        }
-        console.error(JSON.stringify({ event: "media_original_database_finalize_failed", sessionId, cause: cause instanceof Error ? cause.message : "unknown" }));
-        return error(request, "文件已通过完整性校验，但数据库暂时未确认；可安全重试。", 503);
-      }
-      if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) {
-        const latest = await env.DB.prepare("SELECT status FROM media_upload_sessions WHERE id = ? LIMIT 1").bind(session.id).first<{ status: string }>();
-        if (latest?.status !== "complete") return error(request, "上传状态并发变化，文件已保留，可安全重试。", 409);
-      }
-      const fresh = await getAsset(env, asset.id);
-      if (!fresh) return error(request, "素材状态读取失败；已验证文件保留在私有存储，可重试。", 503);
-      let response: Response;
-      if (fresh.visibility === "public" && fresh.media_type === "video") {
-        response = await publishVerifiedVideo(env, fresh, request);
-      } else {
-        response = json(request, { ok: true, duplicate: false,
-          needsDerivatives: fresh.visibility === "public" && fresh.media_type === "image", asset: publicAsset(env, fresh) });
-      }
-      if (response.ok) {
-        try { await removeChunkObjects(env, session); }
-        catch { console.error(JSON.stringify({ event: "media_chunk_cleanup_failed", sessionId })); }
-      }
-      return response;
+      return commitVerifiedOriginal(request, env, asset, session, info.actualSha256, { cleanupChunks: true });
     }
     if (session.status === "complete") {
       if (!asset.sha256 || asset.sha256.toLowerCase() !== asset.client_sha256.toLowerCase()) {
@@ -1125,9 +1269,31 @@ async function finalizeUpload(request: Request, env: MediaEnv, sessionId: string
   const targetKey = session.target === "thumbnail" ? assetThumbKey(asset.id) : assetPublicKey(asset);
   try {
     const existing = await env.PRODUCT_IMAGES.head(targetKey);
-    if (existing && existing.size !== session.expected_bytes) await env.PRODUCT_IMAGES.delete(targetKey);
-    if (!await env.PRODUCT_IMAGES.head(targetKey)) await finishMultipart(env, env.PRODUCT_IMAGES, targetKey, session, PUBLIC_CACHE);
-    const verified = await inspectStoredObject(env.PRODUCT_IMAGES, targetKey, session);
+    let verified: { actualSha256: string; actualType: boolean; bytesRead: number };
+    if (existing && existing.size === session.expected_bytes) {
+      verified = await inspectStoredObject(env.PRODUCT_IMAGES, targetKey, session);
+    } else {
+      if (existing) await env.PRODUCT_IMAGES.delete(targetKey);
+      if (session.expected_chunks === 1 && typeof env.PRODUCT_IMAGES.put === "function") {
+        const staged = await env.MEDIA_PRIVATE.get(uploadChunkKey(session.id, 0));
+        if (!staged || staged.size !== session.expected_bytes) throw new Error("missing or invalid upload chunk");
+        const chunkBytes = await staged.arrayBuffer();
+        verified = inspectBuffer(new Uint8Array(chunkBytes), session);
+        if (!verified.actualType) {
+          await env.DB.prepare("UPDATE media_upload_sessions SET status = 'failed', last_error = 'content_signature_mismatch' WHERE id = ? AND status = 'open'")
+            .bind(session.id).run();
+          return error(request, "公开衍生文件不是有效的WebP容器，未关联到素材。", 415);
+        }
+        const written = await env.PRODUCT_IMAGES.put(targetKey, chunkBytes, {
+          sha256: verified.actualSha256,
+          httpMetadata: { contentType: session.mime_type, cacheControl: PUBLIC_CACHE },
+        });
+        if (!written || written.size !== session.expected_bytes) throw new Error("single-part derivative put failed");
+      } else {
+        await finishMultipart(env, env.PRODUCT_IMAGES, targetKey, session, PUBLIC_CACHE);
+        verified = await inspectStoredObject(env.PRODUCT_IMAGES, targetKey, session);
+      }
+    }
     if (!verified.actualType) {
       await env.PRODUCT_IMAGES.delete(targetKey);
       await env.DB.prepare("UPDATE media_upload_sessions SET status = 'failed', last_error = 'content_signature_mismatch' WHERE id = ? AND status = 'open'")
@@ -1814,6 +1980,9 @@ export const mediaConstants = {
   imageLimit: IMAGE_LIMIT,
   videoLimit: VIDEO_LIMIT,
   chunkSize: CHUNK_SIZE,
+  multipartHeadConcurrency: MULTIPART_HEAD_CONCURRENCY,
+  multipartPartConcurrency: MULTIPART_PART_CONCURRENCY,
+  smallFileFastPath: true,
   maxBatch: MAX_UPLOADS_PER_BATCH,
   defaultCategories: CATEGORY_NAMES,
   privateCache: PRIVATE_CACHE,
