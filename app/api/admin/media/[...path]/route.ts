@@ -25,22 +25,35 @@ async function proxy(request: Request, context: RouteContext) {
   if (!path.length || path.some((part) => !/^[A-Za-z0-9._-]+$/.test(part))) return jsonError("媒体接口路径无效。", 404);
 
   const isPrivatePreview = path[0] === "private";
-  const isPrivateThumbnail = isPrivatePreview && path.length === 4 && path[1] === "assets" && path[3] === "thumbnail";
+  const isVariant = isPrivatePreview && path.length === 4 && path[1] === "assets" && ["thumbnail","preview"].includes(path[3]);
+  const isVariantUpload = isVariant && request.method === "PUT";
   const isBinaryUpload = request.method === "PUT" && isChunkPath(path);
-  if (request.method === "PUT" && !isBinaryUpload) return jsonError("不支持此写入操作。", 405);
-  if (isPrivatePreview && !["GET", "HEAD"].includes(request.method)) return jsonError("不支持此私有预览操作。", 405);
+  if (request.method === "PUT" && !isBinaryUpload && !isVariantUpload) return jsonError("不支持此写入操作。", 405);
+  if (isPrivatePreview && !isVariantUpload && !["GET", "HEAD"].includes(request.method)) return jsonError("不支持此私有预览操作。", 405);
   const isManagedDelete = request.method === "DELETE" && path.length === 2
     && (path[0] === "assets" || path[0] === "folders");
   if (!isPrivatePreview && !isManagedDelete && !["GET", "POST", "PATCH", "PUT"].includes(request.method)) return jsonError("不支持此媒体操作。", 405);
 
   let body: ArrayBuffer | string | undefined;
   const contentType = request.headers.get("Content-Type") || "application/json";
-  if (isBinaryUpload) {
+  if (isBinaryUpload || isVariantUpload) {
     const announced = Number(request.headers.get("Content-Length") || 0);
     if (announced > MAX_BINARY_CHUNK_BYTES) return jsonError("上传分片不能超过4MiB。", 413);
     body = await request.arrayBuffer();
     if (body.byteLength > MAX_BINARY_CHUNK_BYTES) return jsonError("上传分片不能超过4MiB。", 413);
-    if (contentType !== "application/octet-stream") return jsonError("上传分片类型无效。", 415);
+    if (contentType !== (isVariantUpload ? "image/webp" : "application/octet-stream")) return jsonError("上传分片类型无效。", 415);
+    if (isVariantUpload) {
+      const edge = path[3] === "thumbnail" ? 400 : 2600;
+      try {
+        const metadata = await sharp(Buffer.from(body), { limitInputPixels: edge * edge }).metadata();
+        if (metadata.format !== "webp" || (metadata.pages || 1) !== 1
+          || !metadata.width || !metadata.height || Math.max(metadata.width,metadata.height) > edge) {
+          return jsonError("WebP 预览尺寸或格式无效。", 415);
+        }
+      } catch {
+        return jsonError("无法读取 WebP 预览。", 415);
+      }
+    }
   } else if (request.method !== "GET" && request.method !== "HEAD") {
     body = await request.text();
     if (new TextEncoder().encode(body).byteLength > MAX_JSON_BYTES) return jsonError("媒体管理请求不能超过64KB。", 413);
@@ -52,36 +65,24 @@ async function proxy(request: Request, context: RouteContext) {
   } catch {
     return jsonError("素材库 Preview 尚未完成 Staging 隔离配置，已阻止连接生产目录。", 503);
   }
-  const upstreamPath = isPrivateThumbnail ? [...path.slice(0, 3), "original"] : path;
-  const target = new URL(`${base}/admin/media/${upstreamPath.map(encodeURIComponent).join("/")}`);
+  const target = new URL(`${base}/admin/media/${path.map(encodeURIComponent).join("/")}`);
   target.search = new URL(request.url).search;
   const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
   if (body !== undefined) headers.set("Content-Type", isBinaryUpload ? "application/octet-stream" : contentType);
-  if (isPrivatePreview && !isPrivateThumbnail && request.headers.has("Range")) headers.set("Range", request.headers.get("Range") || "");
+  if (isPrivatePreview && !isVariant && request.headers.has("Range")) headers.set("Range", request.headers.get("Range") || "");
 
   let upstream: Response;
   try {
     upstream = await fetch(target, { method: request.method, headers, body, cache: "no-store" });
+    if (isVariant && !isVariantUpload && upstream.status === 404) {
+      // Legacy assets remain read-only until an approved production backfill.
+      const original = new URL(target);
+      original.pathname = original.pathname.replace(/\/[^/]+$/, "/original");
+      upstream = await fetch(original, { method: request.method, headers, cache: "no-store" });
+      if (upstream.ok) return legacyVariant(upstream, path[3], request.method);
+    }
   } catch {
     return jsonError("媒体服务暂时无法连接，请检查本地隔离 Worker。", 502);
-  }
-
-  if (isPrivateThumbnail && upstream.ok) {
-    const size = Number(upstream.headers.get("Content-Length"));
-    const mime = upstream.headers.get("Content-Type") || "";
-    if (!size || size > MAX_PREVIEW_IMAGE_BYTES || !/^image\/(?:jpeg|png|webp)$/.test(mime)) {
-      await upstream.body?.cancel();
-      return jsonError("此文件无可用图片缩略图。", 404);
-    }
-    const headers = { "Content-Type": "image/webp", "Cache-Control": NO_STORE, "X-Content-Type-Options": "nosniff" };
-    if (request.method === "HEAD") return new NextResponse(null, { headers });
-    try {
-      const image = await sharp(Buffer.from(await upstream.arrayBuffer()), { limitInputPixels: 75_000_000 })
-        .rotate().resize(400, 400, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
-      return new NextResponse(new Uint8Array(image), { headers });
-    } catch {
-      return jsonError("此图片暂时无法生成缩略图，可在详情中打开原件。", 422);
-    }
   }
 
   if (isPrivatePreview) {
@@ -99,6 +100,26 @@ async function proxy(request: Request, context: RouteContext) {
   });
   return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
 }
+
+async function legacyVariant(upstream: Response, kind: string, method: string) {
+    const size = Number(upstream.headers.get("Content-Length"));
+    const mime = upstream.headers.get("Content-Type") || "";
+    if (!size || size > MAX_PREVIEW_IMAGE_BYTES || !/^image\/(?:jpeg|png|webp)$/.test(mime)) {
+      await upstream.body?.cancel();
+      return jsonError("此文件无可用图片缩略图。", 404);
+    }
+    const headers = { "Content-Type": "image/webp", "Cache-Control": NO_STORE, "X-Content-Type-Options": "nosniff" };
+    if (method === "HEAD") return new NextResponse(null, { headers });
+    const edge = kind === "thumbnail" ? 400 : 2600;
+    try {
+      const image = await sharp(Buffer.from(await upstream.arrayBuffer()), { limitInputPixels: 75_000_000 })
+        .rotate().resize(edge, edge, { fit: "inside", withoutEnlargement: true }).webp({ quality: kind === "thumbnail" ? 82 : 92 }).toBuffer();
+      return new NextResponse(new Uint8Array(image), { headers });
+    } catch {
+      return jsonError("此图片暂时无法生成缩略图，可在详情中打开原件。", 422);
+    }
+  }
+
 
 export async function GET(request: Request, context: RouteContext) { return proxy(request, context); }
 export async function HEAD(request: Request, context: RouteContext) { return proxy(request, context); }

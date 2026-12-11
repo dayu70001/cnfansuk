@@ -1,3 +1,5 @@
+import { mediaV3CaseCategory, mediaV3CasePhotoIds, standaloneMedia, unfiledProductMedia } from "./mediaV3Queries";
+
 type CrmEnv = { DB: D1Database };
 type Row = Record<string, unknown>;
 
@@ -766,9 +768,187 @@ function moveFitAssets(env: CrmEnv, caseId: string, folderId: string, assetIds: 
   ]);
 }
 
+async function mediaV3CaseAssets(env: CrmEnv, fitCase: Row) {
+  return all(env, `SELECT a.id,a.display_name,a.category_id,a.media_type,a.visibility,a.public_key,a.thumbnail_key,
+      COALESCE(link.media_slot,'') AS slot,
+      (SELECT GROUP_CONCAT(t.name,'|') FROM media_asset_tags at JOIN media_tags t ON t.id=at.tag_id WHERE at.asset_id=a.id) AS tags
+    FROM media_assets a LEFT JOIN media_fit_case_assets link ON link.asset_id=a.id AND link.case_id=?
+    WHERE a.deleted_at IS NULL AND a.upload_status='ready' AND (link.case_id IS NOT NULL OR
+      (? = '' AND a.category_id IN ('cat-product','cat-sizing') AND EXISTS
+       (SELECT 1 FROM media_upload_sessions s WHERE s.asset_id=a.id AND s.batch_id=? AND s.target='original')))
+    ORDER BY a.sequence_number,a.id`, [fitCase.id, fitCase.media_edit_token, fitCase.id]);
+}
+
+async function listMediaV3Folders(request: Request, env: CrmEnv, url: URL, limit: number, offset: number) {
+  const category = url.searchParams.get("categoryId");
+  if (category !== "cat-product" && category !== "cat-sizing") return fail(request, "分类无效。", 400);
+  const query = text(url.searchParams.get("q"), 120);
+  const rows = await all(env, `WITH standalone AS (
+    SELECT a.id,a.updated_at,a.folder_id FROM media_assets a
+    WHERE a.category_id=? AND a.deleted_at IS NULL AND a.upload_status='ready' AND a.is_archived=0 AND ${standaloneMedia}
+  ), asset_products AS (
+    SELECT a.id,a.updated_at,ap.product_code,ap.product_title_snapshot FROM standalone a JOIN media_asset_products ap ON ap.asset_id=a.id
+    UNION ALL SELECT a.id,a.updated_at,f.product_code,f.product_title_snapshot FROM standalone a JOIN media_folders f ON f.id=a.folder_id
+    UNION ALL SELECT a.id,a.updated_at,o.product_code,'' FROM standalone a JOIN media_asset_orders o ON o.asset_id=a.id
+  ), records AS (
+    SELECT c.product_code,c.product_title_snapshot,c.order_number,c.updated_at FROM media_fit_cases c
+    WHERE c.media_archived_at IS NULL AND ${mediaV3CaseCategory(category)}
+    UNION ALL SELECT a.product_code,a.product_title_snapshot,COALESCE(o.order_number,''),a.updated_at FROM asset_products a
+      LEFT JOIN media_asset_orders o ON o.asset_id=a.id AND (o.product_code='' OR o.product_code=a.product_code)
+  ), matched AS (
+    SELECT r.product_code,COALESCE(NULLIF(p.title,''),MAX(NULLIF(r.product_title_snapshot,'')),r.product_code) AS title,
+      MAX(r.updated_at) AS updated_at
+    FROM records r LEFT JOIN products p ON p.product_code=r.product_code WHERE r.product_code<>''
+      ${query ? "AND (r.product_code LIKE ? ESCAPE '\\' OR r.product_title_snapshot LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\' OR r.order_number LIKE ? ESCAPE '\\')" : ""}
+    GROUP BY r.product_code,p.title
+  ), page AS (
+    SELECT * FROM matched ORDER BY updated_at DESC,product_code LIMIT ? OFFSET ?
+  )
+  SELECT product_code,title,updated_at,0 AS unfiled FROM page
+  UNION ALL SELECT '','',NULL,1 WHERE ?=0 AND EXISTS (SELECT 1 FROM standalone a WHERE ${unfiledProductMedia})
+  ORDER BY unfiled DESC,updated_at DESC,product_code`,
+  [category, category, ...(query ? Array(4).fill(sqlLike(query)) : []), limit + 1, offset, query ? 1 : offset]);
+  // Unassociated historical assets remain accessible, without inventing a product code.
+  const folders = rows.filter((row) => !row.unfiled);
+  return json(request, { folders: folders.slice(0, limit), more: folders.length > limit, unfiled: rows.some((row) => row.unfiled) });
+}
+
+async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string) {
+  const url = new URL(request.url);
+  if (request.method === "GET" && !caseId) {
+    const offset = Math.max(0, Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0);
+    const limit = Math.min(24, Math.max(1, Number.parseInt(url.searchParams.get("limit") || "24", 10) || 24));
+    if (url.searchParams.get("view") === "folders") return listMediaV3Folders(request, env, url, limit, offset);
+    const filter = [url.searchParams.get("archived") === "1" ? "c.media_archived_at IS NOT NULL" : "c.media_archived_at IS NULL"];
+    const values: unknown[] = [];
+    const productCode = text(url.searchParams.get("productCode"), 120);
+    if (productCode) { filter.push("c.product_code=?"); values.push(productCode); }
+    if (url.searchParams.has("orderItemId")) {
+      filter.push("c.order_number=? AND COALESCE(c.order_item_id,0)=?");
+      values.push(text(url.searchParams.get("orderNumber"), 40), Number(url.searchParams.get("orderItemId")) || 0);
+    }
+    const q = text(url.searchParams.get("q"), 120);
+    if (q) {
+      filter.push(`(c.product_code LIKE ? ESCAPE '\\' OR c.product_title_snapshot LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\'
+        OR c.order_number LIKE ? ESCAPE '\\' OR c.actual_made_size LIKE ? ESCAPE '\\')`);
+      values.push(...Array(5).fill(sqlLike(q)));
+    }
+    const category = url.searchParams.get("categoryId");
+    if (category === "cat-product" || category === "cat-sizing") {
+      filter.push(mediaV3CaseCategory(category));
+      values.push(category);
+    }
+    const rows = await all(env, `SELECT c.id,c.product_code,c.product_title_snapshot,c.order_number,c.order_item_id,c.actual_made_size,
+      c.measured_at,c.updated_at,c.media_edit_token,p.category,
+      EXISTS(SELECT 1 FROM media_fit_measurements m WHERE m.case_id=c.id AND m.value_cm IS NOT NULL) AS has_measurements,
+      CASE WHEN ?='cat-product' THEN (SELECT a.id FROM media_assets a
+        LEFT JOIN media_fit_case_assets l ON l.asset_id=a.id AND l.case_id=c.id
+        WHERE a.id IN (${mediaV3CasePhotoIds}) AND a.category_id='cat-product' AND a.media_type='image'
+          AND a.upload_status='ready' AND a.deleted_at IS NULL
+        ORDER BY CASE WHEN l.media_slot='front' THEN 0 ELSE 1 END,a.sequence_number,a.id LIMIT 1) END AS cover_id
+      FROM media_fit_cases c LEFT JOIN products p ON p.product_code=c.product_code
+      WHERE ${filter.join(" AND ")} ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?`, [category || "", ...values, limit+1, offset]);
+    return json(request, { cases: rows.slice(0,limit), more: rows.length > limit });
+  }
+  if (!caseId || !ID.test(caseId)) return fail(request, "实测案例无效。", 404);
+  const fitCase = await first(env, `SELECT c.*, p.category FROM media_fit_cases c LEFT JOIN products p
+    ON p.product_code=c.product_code WHERE c.id=?`, [caseId]);
+  if (!fitCase) return fail(request, "未找到实测案例。", 404);
+  if (request.method === "GET") {
+    if (fitCase.media_archived_at) return fail(request, "请先恢复归档案例。", 409);
+    const [assets, measurements] = await Promise.all([
+      mediaV3CaseAssets(env, fitCase),
+      all(env, "SELECT * FROM media_fit_measurements WHERE case_id=? ORDER BY measurement_label", [caseId]),
+    ]);
+    return json(request, { case: fitCase, assets, measurements });
+  }
+  if (request.method !== "PATCH") return fail(request, "不支持此案例操作。", 405);
+  const input = await body(request);
+  const operation = text(input?.operationId, 36);
+  if (!input || !ID.test(operation) || typeof input.revision !== "string") return fail(request, "保存请求无效。", 400);
+  if (fitCase.media_edit_token === operation) return json(request, { ok: true, revision: operation });
+  if (fitCase.media_edit_token !== input.revision) return fail(request, "案例已经更新，请刷新后再编辑。", 409);
+  if (input.restore === true && fitCase.media_archived_at) {
+    const result = await env.DB.prepare(`UPDATE media_fit_cases SET media_archived_at=NULL,media_edit_token=?,updated_at=CURRENT_TIMESTAMP
+      WHERE id=? AND media_edit_token=? AND media_archived_at IS NOT NULL`).bind(operation,caseId,input.revision).run();
+    return result.meta.changes ? json(request,{ok:true,revision:operation}) : fail(request,"案例已经更新。",409);
+  }
+  if (fitCase.media_archived_at) return fail(request,"请先恢复归档案例。",409);
+  const previousAssets = await mediaV3CaseAssets(env, fitCase);
+  const archived = input.archive === true;
+  const size = text(input.actualMadeSize, 60);
+  const measurements = fitMeasurements(input.measurements);
+  const removeKeys = input.removeMeasurements ?? [];
+  const photos = input.photos;
+  if (!archived && (!size || !measurements || !Array.isArray(removeKeys) || removeKeys.length > 30
+    || !removeKeys.every((key) => typeof key === "string" && key.length > 0 && key.length <= 80)
+    || !Array.isArray(photos) || photos.length > 60)) return fail(request, "请核对实际尺码、照片和测量数值。", 400);
+  const selected = new Map<string,string>();
+  if (!archived && Array.isArray(photos)) {
+    for (const photo of photos) {
+      if (!isRecord(photo) || !ID.test(String(photo.id)) || selected.has(String(photo.id))
+        || typeof photo.slot !== "string" || !/^[a-z0-9-]{0,60}$/.test(photo.slot)) return fail(request, "照片位置无效。", 400);
+      const assetId = String(photo.id);
+      if (!previousAssets.some((asset) => asset.id === assetId) && !await first(env, `SELECT a.id FROM media_assets a
+        WHERE a.id=? AND a.visibility='private' AND a.media_type='image' AND a.upload_status='ready' AND a.deleted_at IS NULL
+        AND a.category_id IN ('cat-product','cat-sizing') AND EXISTS (SELECT 1 FROM media_upload_sessions s
+          WHERE s.asset_id=a.id AND s.batch_id=? AND s.target='original')
+        AND NOT EXISTS (SELECT 1 FROM media_fit_case_assets l WHERE l.asset_id=a.id AND l.case_id<>?)`,
+      [assetId, caseId, caseId])) return fail(request, "照片未上传完成，或不属于当前案例。", 409);
+      selected.set(assetId, photo.slot);
+    }
+  }
+  // Published URLs and actual-size lookups depend on these links and the actual size, not on numeric values.
+  const changesPublicContext = archived || size !== fitCase.actual_made_size;
+  const protectedAssets = previousAssets.filter((asset) => changesPublicContext || selected.get(String(asset.id)) !== asset.slot);
+  if (protectedAssets.some((asset) => asset.visibility === "public")) {
+    return fail(request, "修改实际尺码、公开照片关联或归档前，请先核对并撤销相关素材的公开状态。", 409);
+  }
+  const changedIds = JSON.stringify(protectedAssets.map((asset) => asset.id));
+  const guard = "EXISTS (SELECT 1 FROM media_fit_cases WHERE id=? AND media_edit_token=?)";
+  const statements = [env.DB.prepare(`UPDATE media_fit_cases SET media_edit_token=?, updated_at=CURRENT_TIMESTAMP,
+    media_archived_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+    actual_made_size=CASE WHEN ?=1 THEN actual_made_size ELSE ? END,
+    measurements_confirmed=CASE WHEN ?=1 AND NOT EXISTS (SELECT 1 FROM media_assets a
+      WHERE a.visibility='public' AND (EXISTS (SELECT 1 FROM media_fit_case_assets l WHERE l.asset_id=a.id AND l.case_id=?)
+        OR (?='' AND EXISTS (SELECT 1 FROM media_upload_sessions s WHERE s.asset_id=a.id AND s.batch_id=? AND s.target='original'))))
+      THEN 0 ELSE measurements_confirmed END
+    WHERE id=? AND media_edit_token=? AND media_archived_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM json_each(?) changed JOIN media_assets a ON a.id=changed.value WHERE a.visibility='public')`)
+    .bind(operation, Number(archived), Number(archived), size,
+      Number(Boolean(archived || measurements?.length || (Array.isArray(removeKeys) && removeKeys.length))),
+      caseId,input.revision,caseId,caseId,input.revision,changedIds)];
+  if (archived) {
+    for (const asset of previousAssets) statements.push(env.DB.prepare(
+      `INSERT OR IGNORE INTO media_fit_case_assets(case_id,asset_id) SELECT ?,? WHERE ${guard}`)
+      .bind(caseId,String(asset.id),caseId,operation));
+  }
+  if (!archived && measurements && Array.isArray(removeKeys)) {
+    for (const asset of previousAssets) {
+      if (!selected.has(String(asset.id))) statements.push(env.DB.prepare(
+        `DELETE FROM media_fit_case_assets WHERE case_id=? AND asset_id=? AND ${guard}`).bind(caseId, String(asset.id), caseId, operation));
+    }
+    for (const [assetId, slot] of selected) statements.push(env.DB.prepare(
+      `INSERT INTO media_fit_case_assets(case_id,asset_id,media_slot) SELECT ?,?,? WHERE ${guard}
+        ON CONFLICT(case_id,asset_id) DO UPDATE SET media_slot=excluded.media_slot`).bind(caseId, assetId, slot, caseId, operation));
+    for (const key of removeKeys) statements.push(env.DB.prepare(
+      `DELETE FROM media_fit_measurements WHERE case_id=? AND measurement_key=? AND ${guard}`).bind(caseId, key, caseId, operation));
+    for (const m of measurements) statements.push(env.DB.prepare(
+      `INSERT INTO media_fit_measurements(id,case_id,measurement_key,measurement_label,value_cm,source_value,source_unit,measurement_kind)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${guard} ON CONFLICT(case_id,measurement_key) DO UPDATE SET
+      measurement_label=excluded.measurement_label,value_cm=excluded.value_cm,source_value=excluded.source_value,
+      source_unit=excluded.source_unit,measurement_kind=excluded.measurement_kind,updated_at=CURRENT_TIMESTAMP`)
+      .bind(id(),caseId,m.key,m.label,m.unit==="inch"?m.value*2.54:m.value,m.value,m.unit,m.kind,caseId,operation));
+  }
+  const result = await env.DB.batch(statements);
+  return result[0].meta.changes ? json(request, { ok: true, revision: operation, archived })
+    : fail(request, "案例已经更新，请刷新后再编辑。", 409);
+}
+
 export async function handleMediaRelations(request: Request, env: CrmEnv, pathname: string): Promise<Response> {
   const rest = pathname.replace(/^\/admin\/media-relations\/?/, "").split("/").filter(Boolean).map((part) => decodeURIComponent(part));
   const url = new URL(request.url);
+  if (rest[0] === "fit-cases-v3" && rest.length <= 2) return handleMediaV3Cases(request, env, rest[1]);
   if (rest[0] === "products" && request.method === "GET") {
     const q = text(url.searchParams.get("q"), 500);
     if (!q) return json(request, { products: [] });
