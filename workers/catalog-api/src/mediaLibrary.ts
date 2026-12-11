@@ -372,7 +372,7 @@ async function listAssets(request: Request, env: MediaEnv) {
   if (type === "image" || type === "video") { clauses.push("a.media_type = ?"); values.push(type); }
   if (visibility === "public" || visibility === "private") { clauses.push("a.visibility = ?"); values.push(visibility); }
   if (categoryId) {
-    const aliases: Record<string, string[]> = { "cat-other": ["cat-other","cat-campaign"], "cat-production": ["cat-production","cat-factory"], "cat-packing": ["cat-packing","cat-delivery"] };
+    const aliases: Record<string, string[]> = { "cat-product": ["cat-product", "cat-sizing"], "cat-other": ["cat-other","cat-campaign"], "cat-production": ["cat-production","cat-factory"], "cat-packing": ["cat-packing","cat-delivery"] };
     const ids = url.searchParams.get("flat") === "1" ? aliases[categoryId] || [categoryId] : [categoryId];
     clauses.push(`(a.category_id IN (${ids.map(() => "?").join(",")})${categoryId === "cat-other" && ids.length > 1 ? " OR a.category_id IS NULL" : ""})`);
     values.push(...ids);

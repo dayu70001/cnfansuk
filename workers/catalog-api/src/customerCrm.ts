@@ -782,10 +782,11 @@ async function mediaV3CaseAssets(env: CrmEnv, fitCase: Row) {
 async function listMediaV3Folders(request: Request, env: CrmEnv, url: URL, limit: number, offset: number) {
   const category = url.searchParams.get("categoryId");
   if (category !== "cat-product" && category !== "cat-sizing") return fail(request, "分类无效。", 400);
+  const sourceCategories = category === "cat-product" ? "'cat-product','cat-sizing'" : `'${category}'`;
   const query = text(url.searchParams.get("q"), 120);
   const rows = await all(env, `WITH standalone AS (
     SELECT a.id,a.updated_at,a.folder_id FROM media_assets a
-    WHERE a.category_id=? AND a.deleted_at IS NULL AND a.upload_status='ready' AND a.is_archived=0 AND ${standaloneMedia}
+     WHERE a.category_id IN (${sourceCategories}) AND a.deleted_at IS NULL AND a.upload_status='ready' AND a.is_archived=0 AND ${standaloneMedia}
   ), asset_products AS (
     SELECT a.id,a.updated_at,ap.product_code,ap.product_title_snapshot FROM standalone a JOIN media_asset_products ap ON ap.asset_id=a.id
     UNION ALL SELECT a.id,a.updated_at,f.product_code,f.product_title_snapshot FROM standalone a JOIN media_folders f ON f.id=a.folder_id
@@ -807,7 +808,7 @@ async function listMediaV3Folders(request: Request, env: CrmEnv, url: URL, limit
   SELECT product_code,title,updated_at,0 AS unfiled FROM page
   UNION ALL SELECT '','',NULL,1 WHERE ?=0 AND EXISTS (SELECT 1 FROM standalone a WHERE ${unfiledProductMedia})
   ORDER BY unfiled DESC,updated_at DESC,product_code`,
-  [category, category, ...(query ? Array(4).fill(sqlLike(query)) : []), limit + 1, offset, query ? 1 : offset]);
+  [(category === "cat-sizing" ? category : undefined), ...(query ? Array(4).fill(sqlLike(query)) : []), limit + 1, offset, query ? 1 : offset].filter((value) => value !== undefined));
   // Unassociated historical assets remain accessible, without inventing a product code.
   const folders = rows.filter((row) => !row.unfiled);
   return json(request, { folders: folders.slice(0, limit), more: folders.length > limit, unfiled: rows.some((row) => row.unfiled) });
@@ -836,11 +837,15 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
     const category = url.searchParams.get("categoryId");
     if (category === "cat-product" || category === "cat-sizing") {
       filter.push(mediaV3CaseCategory(category));
-      values.push(category);
+      if (category === "cat-sizing") values.push(category);
     }
     const rows = await all(env, `SELECT c.id,c.product_code,c.product_title_snapshot,c.order_number,c.order_item_id,c.actual_made_size,
       c.measured_at,c.updated_at,c.media_edit_token,p.category,
-      EXISTS(SELECT 1 FROM media_fit_measurements m WHERE m.case_id=c.id AND m.value_cm IS NOT NULL) AS has_measurements,
+       EXISTS(SELECT 1 FROM media_fit_measurements m WHERE m.case_id=c.id AND m.value_cm IS NOT NULL) AS has_measurements,
+       (SELECT COUNT(*) FROM media_assets a WHERE a.id IN (${mediaV3CasePhotoIds})
+         AND a.category_id='cat-product' AND a.media_type='image' AND a.upload_status='ready' AND a.deleted_at IS NULL) AS product_photo_count,
+       (SELECT COUNT(*) FROM media_assets a WHERE a.id IN (${mediaV3CasePhotoIds})
+         AND a.category_id='cat-sizing' AND a.media_type='image' AND a.upload_status='ready' AND a.deleted_at IS NULL) AS measurement_photo_count,
       CASE WHEN ?='cat-product' THEN (SELECT a.id FROM media_assets a
         LEFT JOIN media_fit_case_assets l ON l.asset_id=a.id AND l.case_id=c.id
         WHERE a.id IN (${mediaV3CasePhotoIds}) AND a.category_id='cat-product' AND a.media_type='image'

@@ -19,6 +19,10 @@ export const mediaV3CasePhotoIds = `SELECT l.asset_id FROM media_fit_case_assets
 export function mediaV3CaseCategory(category: string) {
   const photos = `EXISTS (SELECT 1 FROM media_assets a WHERE a.id IN (${mediaV3CasePhotoIds})
     AND a.category_id=? AND a.deleted_at IS NULL AND a.upload_status='ready')`;
+  if (category === "cat-product") {
+    return `(${photos.replace("a.category_id=?", "a.category_id IN ('cat-product','cat-sizing')")}
+      OR EXISTS (SELECT 1 FROM media_fit_measurements m WHERE m.case_id=c.id AND m.value_cm IS NOT NULL))`;
+  }
   return category === "cat-sizing"
     ? `(${photos} OR EXISTS (SELECT 1 FROM media_fit_measurements m WHERE m.case_id=c.id AND m.value_cm IS NOT NULL))`
     : photos;

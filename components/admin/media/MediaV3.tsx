@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { QuickOrderItem, QuickProduct } from "@/lib/mediaQuickUpload";
-import { mediaApi, mediaCategories, privateMedia, relationsApi, requestMedia, uploadMedia, writeMedia, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
+import { mediaApi, mediaCategories, mediaManagementCategories, privateMedia, relationsApi, requestMedia, uploadMedia, writeMedia, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
 import { FileControl, MediaV3CaseEditor, type CaseDetail, type CaseSource, type CaseSummary } from "./MediaV3CaseEditor";
 import { MediaV3Modal } from "./MediaV3Modal";
 import type { QuickSource } from "./QuickProductUpload";
@@ -106,8 +106,8 @@ function AssetEditor({ asset, edit, close, saved }: { asset:Asset; edit:boolean;
     {asset.media_type === "image" && !original && <button type="button" onClick={() => setOriginal(true)}>查看原图</button>}
     {edit && <><label>名称 <input value={name} aria-label="名称" required maxLength={150} onChange={(event) => setName(event.target.value)} /></label>
       <label>分类 <select value={category} onChange={(event) => setCategory(event.target.value)}>
-        {!mediaCategories.some((item) => item.id === category) && <option value={category}>原有分类</option>}
-        {mediaCategories.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label></>}
+        {!mediaManagementCategories.some((item) => item.id === category) && <option value={category}>原有分类</option>}
+        {mediaManagementCategories.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label></>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
   </MediaV3Modal>;
 }
@@ -351,7 +351,7 @@ export function MediaV3({ initialQuickSource }: { initialQuickSource?: QuickSour
           {item.cover_id && <img className={styles.thumb} src={privateMedia(item.cover_id,"thumbnail")} alt="" loading="lazy" decoding="async" />}
           <div className={styles.identity}>
             {archived && <strong>{item.product_title_snapshot}</strong>}
-            <span>{item.actual_made_size || "未填尺码"} · {item.order_number || "无订单"}{category?.id === "cat-sizing" && ` · ${item.has_measurements ? "已填写" : "待补录"}`}</span>
+            <span>{item.actual_made_size || "未填尺码"} · {item.order_number || "无订单"} · {item.product_photo_count || 0} 张实拍 · {item.measurement_photo_count || 0} 张尺寸 · {item.has_measurements ? "已填写" : "待补录"}</span>
             <small>{archived && `${item.product_code} · `}{caseDate(item)}</small>
           </div>
         </div>
@@ -359,7 +359,7 @@ export function MediaV3({ initialQuickSource }: { initialQuickSource?: QuickSour
           : <button type="button" onClick={() => void openCase(item)}>编辑</button>}</div>
       </div>)}</div>}
       {selected.length > 0 && <label>已选 {selected.length} 件 · 移至 <select value="" onChange={(event) => void moveSelected(event.target.value)}>
-        <option value="">选择分类</option>{mediaCategories.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>}
+        <option value="">选择分类</option>{mediaManagementCategories.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>}
       {assets.length > 0 && <div className={styles.grid}>{assets.map((asset) => <article className={styles.tile} key={asset.id}>
         <Thumb asset={asset} /><label><input type="checkbox" checked={selected.includes(asset.id)} onChange={(event) =>
           setSelected(event.target.checked ? [...selected,asset.id] : selected.filter((id) => id!==asset.id))} /> {asset.display_name}</label>

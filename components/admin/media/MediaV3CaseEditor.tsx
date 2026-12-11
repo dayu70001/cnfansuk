@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { initialGarment, measureRoles, photoRoles, extraMeasureRoles, namingForQuickPhoto, type PhotoRole, type QuickProduct } from "@/lib/mediaQuickUpload";
-import { mediaCategories, privateMedia, relationsApi, uploadMedia, writeMedia, type UploadDraft } from "@/lib/mediaV3Upload";
+import { mediaCaseCategories, privateMedia, relationsApi, uploadMedia, writeMedia, type UploadDraft } from "@/lib/mediaV3Upload";
 import { MediaV3Modal } from "./MediaV3Modal";
 import styles from "./MediaV3.module.css";
 
@@ -10,6 +10,7 @@ export type CaseSummary = {
   id: string; product_code: string; product_title_snapshot: string; order_number: string;
   order_item_id: number | null; actual_made_size: string; category: string | null; media_edit_token?: string; cover_id?: string | null;
   measured_at?: string | null; updated_at?: string; has_measurements?: number;
+  product_photo_count?: number; measurement_photo_count?: number;
 };
 export type CaseDetail = {
   case: CaseSummary & { order_size_snapshot: string; media_edit_token: string };
@@ -264,8 +265,8 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
     </div>
     <fieldset disabled={busy}>
       <label className={styles.size}>实际尺码 <input aria-label="实际尺码" value={size} maxLength={60} onChange={(event) => setSize(event.target.value)} /></label>
-      <div><h3>{mediaCategories[0].label}</h3><div className={styles.slots}>{photos.map(slotInput)}</div></div>
-      <div><h3>{mediaCategories[1].label}</h3><div className={styles.slots}>{measures.map(slotInput)}</div></div>
+      <div><h3>{mediaCaseCategories[0].label}</h3><div className={styles.slots}>{photos.map(slotInput)}</div></div>
+      <div><h3>{mediaCaseCategories[1].label}</h3><div className={styles.slots}>{measures.map(slotInput)}</div></div>
       <details>
         <summary>补充照片与测量{pictures.extras.length ? `（${pictures.extras.length} 张）` : ""}</summary>
         <div className={styles.grid}>{pictures.extras.map((photo) => <div className={styles.tile} key={photo.key}>

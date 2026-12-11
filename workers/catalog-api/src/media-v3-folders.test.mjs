@@ -73,11 +73,13 @@ test("product folders paginate by stable code; cases, standalone links and old b
     VALUES (?,'CNF-260101-1003',4,'CNF-C')`).run(standalone);
   addPhoto("cat-product");
   sql.prepare(`INSERT INTO media_fit_measurements(id,case_id,measurement_key,value_cm) VALUES (?,?,'upper:chest-width',53)`).run(randomUUID(),second);
+  const measurementOnly = addCase("CNF-D", "", "L", null);
+  sql.prepare(`INSERT INTO media_fit_measurements(id,case_id,measurement_key,value_cm) VALUES (?,?,'upper:length',70)`).run(randomUUID(),measurementOnly);
 
   const folders = "?view=folders&categoryId=cat-product";
   const page1 = await (await request(`${folders}&limit=2`)).json();
   const page2 = await (await request(`${folders}&limit=2&offset=2`)).json();
-  assert.deepEqual([...page1.folders,...page2.folders].map((row) => row.product_code),["CNF-A","CNF-B","CNF-C"]);
+  assert.deepEqual([...page1.folders,...page2.folders].map((row) => row.product_code),["CNF-A","CNF-B","CNF-C","CNF-D"]);
   assert.equal(page1.unfiled,true);
   assert.equal(page2.unfiled,false);
   assert.equal(page1.more,true);
@@ -85,11 +87,15 @@ test("product folders paginate by stable code; cases, standalone links and old b
   assert.deepEqual((await (await request(`${folders}&q=CNF-260101-1003`)).json()).folders.map((row) => row.product_code),["CNF-C"]);
   const records = await (await request("?productCode=CNF-A&categoryId=cat-product")).json();
   assert.deepEqual(new Set(records.cases.map((row) => row.id)),new Set([first,second]));
+  assert.equal(records.cases.find((row) => row.id === first).product_photo_count, 2);
+  assert.equal(records.cases.find((row) => row.id === second).measurement_photo_count, 0);
   const exact = await (await request("?productCode=CNF-A&orderNumber=CNF-260101-1002&orderItemId=2")).json();
   assert.deepEqual(exact.cases.map((row) => row.id),[second]);
   const sizing = await (await request("?productCode=CNF-A&categoryId=cat-sizing")).json();
   assert.deepEqual(sizing.cases.map((row) => row.id),[second]);
   assert.equal(sizing.cases[0].has_measurements,1);
+  const mergedMeasurementOnly = await (await request("?productCode=CNF-D&categoryId=cat-product")).json();
+  assert.deepEqual(mergedMeasurementOnly.cases.map((row) => row.id),[measurementOnly]);
   assert.ok((await (await request(`/${first}`)).json()).assets.some((row) => row.id === oldPhoto));
 });
 

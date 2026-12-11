@@ -3,11 +3,20 @@ export const relationsApi = "/api/admin/media-relations";
 export type MediaCategory = { id: string; label: string; cases?: boolean };
 export const mediaCategories: MediaCategory[] = [
   { id: "cat-product", label: "商品实拍", cases: true },
-  { id: "cat-sizing", label: "商品尺寸", cases: true },
   { id: "cat-review", label: "客户反馈" },
   { id: "cat-packing", label: "包装物流" },
   { id: "cat-production", label: "工厂素材" },
   { id: "cat-other", label: "其他素材" },
+];
+
+// 商品尺寸仍然是独立的存储分类，但在 V3 中和商品实拍共用一个入口。
+export const mediaCaseCategories: MediaCategory[] = [
+  mediaCategories[0],
+  { id: "cat-sizing", label: "商品尺寸", cases: true },
+];
+export const mediaManagementCategories: MediaCategory[] = [
+  ...mediaCaseCategories,
+  ...mediaCategories.slice(1),
 ];
 
 export class MediaError extends Error {
