@@ -52,3 +52,25 @@
 - 某一层的源码与当前生产一致时，不得重复部署该层。
 - 不得重复执行已应用的 D1 migration，不得重复处理已完成的 R2 数据。
 - 仅修改文档的提交通过既有 Git 集成触发的 Vercel 部署属于正常行为，但不得手动额外部署。
+
+## 8. 当前正式生产版本基准（Media Library V3.0.3 / SEO-GEO V3.2.4）
+
+- **SEO / GEO 当前正式版本**：`V3.2.4`（完整保留）
+- **Media Library 当前正式版本**：`V3.0.3 — Upload Performance & Concurrency`
+- **正式发布时间**：`2026-12-12 15:36–16:36 (Asia/Shanghai)`（UTC `2026-12-12T07:36Z–08:36Z`）
+- **功能发布 Commit SHA**：`f57f9a4261bc604cb620da6ca248a3d486448395`（Git Tree `85028e7482f686f4658b4d0101114c6277190d98`，父提交 `1623acf30569080d824c24a026afe26fcb3837ac`）
+- **Vercel Production 功能部署 ID**：`dpl_3BPn82ARYgP7bjnPek7vBjET7kHE`（READY，正式域名 `https://www.cnfans.co.uk`、`https://cnfans.co.uk`）
+- **Cloudflare Worker Production**：`cnfansuk-catalog-api`，Version ID `3f45ce19-13c3-455e-aa4b-afce5b413220`，部署时间 `2026-12-12T07:36:39.207Z`，流量 `100%`，Tag `media-v3.0.3`，源码 Commit `f57f9a4261bc604cb620da6ca248a3d486448395`
+- **D1 / R2 变更**：本次无 D1 Migration（生产最新已应用迁移维持 `0022_media_library_v3.sql`），未变更 R2 绑定（`cnfansuk-products` / `cnfansuk-media-private`）及公开权限策略
+- **已生效上传并发配置**：
+  - 前端文件级并发 `fileConcurrency = 4`、图片解码/编码并发 `prepareConcurrency = 2`、单文件分片并发 `chunkConcurrency = 2`、浏览器全局请求上限 `requestConcurrency = 6`、瞬断重试 `retryAttempts = 2`
+  - Worker / R2：多分片 `HEAD` 预检并发 `4`、Multipart `uploadPart` 并发 `2`、`createUpload` 与过期清理独立 D1 读查询并行化、`MediaV3CaseEditor` 三阶段安全并发（并发上传 → 保序 `/apply` → 原子 `PATCH`）
+- **R2 小文件快速路径**：`PUT /admin/media/uploads/:sessionId/parts/0?complete=1`（≤ 4 MiB 单分片在内存校验签名与 SHA-256 后单次 `MEDIA_PRIVATE.put(..., { sha256 })` 直写正式路径并原子提交 D1，单图上传请求 `5 → 4`，R2 操作 `11 → 4`，0 临时分片、0 Multipart；前端对旧 Worker 保留自动回退 `POST /complete`）
+- **双端同步发布要求**：后续涉及上传协议、查询字段或快速路径变更时，Vercel 前端与 Cloudflare Worker 必须同步发布并验证，不得仅发单端后宣称功能完整生效
+- **已知限制**：
+  1. 全仓存在既有无关 ESLint 报错 `components/CartProvider.tsx:35`（非 Media Library 引入）。
+  2. 极端不可压缩大尺寸随机噪声 PNG 的 `2600px / 0.94` WebP 预览图可能超过 Vercel 单请求 4 MiB 上限而返回 413（真实业务图片压缩率正常不受影响，失败可独立识别与恢复）。
+  3. 本地隔离环境或模拟 60ms 延迟性能测试数据仅用于架构对比，不代表真实公网上传耗时。
+- **回滚基准**：
+  - Vercel 上一正式部署：`dpl_TpGDuSB4L5CC4ttrnP9uKkfXqJQ2`（Commit `1623acf30569080d824c24a026afe26fcb3837ac`，V3.0.2 前端）
+  - Cloudflare Worker 上一正式版本：`b0187e46-9687-437e-be28-c2235cf53e64`（Tag `media-v3.0.2`，Commit `2c589166eb5673d2df66dab8e4c61605de1af956`）
