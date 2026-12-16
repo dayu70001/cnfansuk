@@ -8,7 +8,7 @@ import {
   getPublicDeliveryOptionsForCountry,
 } from "@/lib/businessPolicy";
 import { checkoutCountries } from "@/lib/checkoutCountries";
-import { FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
+import { getFreeShippingThreshold } from "@/lib/shipping";
 
 const QUICK_DESTINATIONS = [
   { code: "GB", label: "United Kingdom" },
@@ -27,7 +27,7 @@ export function DeliveryCountryExplorer({ initialCountry = "GB" }: { initialCoun
   const selectedCountry = PUBLIC_COUNTRIES.find((c) => c.code === countryCode) || PUBLIC_COUNTRIES[0];
   const options = getPublicDeliveryOptionsForCountry(selectedCountry.code);
   const currency = options[0]?.currency || "GBP";
-  const thresholdLabel = formatPolicyMoney(FREE_SHIPPING_THRESHOLD, currency);
+  const thresholdLabel = formatPolicyMoney(getFreeShippingThreshold(currency), currency);
 
   return (
     <div className="delivery-explorer" data-country={selectedCountry.code}>

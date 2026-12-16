@@ -35,9 +35,7 @@ const expectedCountries = [
   ["LT", "LTU", "Lithuania", ["LIT", "Lietuva"]],
   ["LU", "LUX", "Luxembourg", ["Luxemburg", "Lëtzebuerg"]],
   ["MT", "MLT", "Malta", ["Malta"]],
-  ["MC", "MCO", "Monaco", ["MON", "Principality of Monaco"]],
   ["NL", "NLD", "Netherlands", ["NED", "Holland", "Nederland"]],
-  ["NO", "NOR", "Norway", ["Norge", "Noreg"]],
   ["PL", "POL", "Poland", ["Polska"]],
   ["PT", "PRT", "Portugal", ["POR", "Portugal"]],
   ["RO", "ROU", "Romania", ["ROM", "România", "Romania"]],
@@ -45,20 +43,26 @@ const expectedCountries = [
   ["SI", "SVN", "Slovenia", ["SLO", "Slovenija"]],
   ["ES", "ESP", "Spain", ["España", "Espana"]],
   ["SE", "SWE", "Sweden", ["Sverige"]],
-  ["CH", "CHE", "Switzerland", ["SUI", "Swiss", "Schweiz", "Suisse", "Svizzera"]],
   ["GB", "GBR", "United Kingdom", ["UK", "U.K.", "Britain", "Great Britain", "England", "Scotland", "Wales", "Northern Ireland"]],
   ["US", "USA", "United States", ["U.S.", "U.S.A.", "America", "United States of America"]],
 ];
 
 const codesFor = (query) => countries.searchCheckoutCountries(query).map(({ code }) => code);
 
-test("all 32 existing checkout destinations have the approved ISO and alias metadata", () => {
-  assert.equal(countries.checkoutCountries.length, 32);
+test("all 29 confirmed checkout destinations have the approved ISO and alias metadata and exclude CH, NO, MC", () => {
+  assert.equal(countries.checkoutCountries.length, 29);
   assert.equal(
     JSON.stringify(countries.checkoutCountries.map(({ code, alpha3, name, aliases }) => [code, alpha3, name, [...aliases]])),
     JSON.stringify(expectedCountries),
   );
-  assert.equal(new Set(countries.checkoutCountries.map(({ code }) => code)).size, 32);
+  assert.equal(new Set(countries.checkoutCountries.map(({ code }) => code)).size, 29);
+  for (const removedCode of ["CH", "NO", "MC"]) {
+    assert.equal(countries.getCheckoutCountryName(removedCode), "", `${removedCode} is removed from checkoutCountries`);
+    assert.ok(!countries.checkoutCountries.some(({ code }) => code === removedCode), `${removedCode} is not selectable`);
+  }
+  for (const removedQuery of ["Switzerland", "Schweiz", "CH", "CHE", "Norway", "Norge", "NO", "NOR", "Monaco", "MC", "MCO"]) {
+    assert.ok(!codesFor(removedQuery).some((code) => ["CH", "NO", "MC"].includes(code)), `${removedQuery} never resolves to CH/NO/MC`);
+  }
   assert.deepEqual([...countries.checkoutCountries].map(({ name }) => name),
     [...countries.checkoutCountries].map(({ name }) => name).sort((left, right) => left.localeCompare(right)));
 });
@@ -71,7 +75,7 @@ test("every full English name, ISO alpha-2 code, and ISO alpha-3 code finds the 
       checks += 1;
     }
   }
-  assert.equal(checks, 96);
+  assert.equal(checks, 87);
 });
 
 test("every configured alias resolves to its country and never creates a new destination", () => {
@@ -93,8 +97,7 @@ test("search is case, punctuation, and accent insensitive with exact ISO priorit
   const cases = [
     [" be ", "BE"], ["BEL", "BE"], ["U.K.", "GB"], ["gb", "GB"], ["GBR", "GB"],
     ["USA", "US"], ["U.S.A.", "US"], ["America", "US"], ["GER", "DE"], ["Deutschland", "DE"],
-    ["NED", "NL"], ["Holland", "NL"], ["SUI", "CH"], ["Schweiz", "CH"], ["NOR", "NO"],
-    ["Norge", "NO"], ["MCO", "MC"], ["MON", "MC"], ["España", "ES"], ["Espana", "ES"],
+    ["NED", "NL"], ["Holland", "NL"], ["España", "ES"], ["Espana", "ES"],
     ["CZE", "CZ"], ["Czech Republic", "CZ"], ["ÖSTERREICH", "AT"], [" Magyarorszag ", "HU"],
   ];
   for (const [query, expectedCode] of cases) assert.equal(codesFor(query)[0], expectedCode, query);

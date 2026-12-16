@@ -20,16 +20,17 @@ import {
 } from "@/lib/googleAnalytics";
 import { trackContactWhatsApp, trackInitiateCheckout } from "@/lib/metaPixel";
 import {
-  DEFAULT_SHIPPING_METHOD_ID,
   getDefaultDeliveryOptionId,
   getDeliveryOption,
   getDeliveryOptionPrice,
   getDeliveryOptionsForCountry,
+  getFreeShippingThreshold,
   getVisibleDeliveryOptions,
   getCheckoutCurrency,
   getShippingMethod,
   hasFreeShipping,
   isDeliveryOptionAvailable,
+  isSupportedDeliveryCountry,
   type DeliveryOption,
   type DeliveryOptionId,
   type ShippingMethodId,
@@ -193,7 +194,7 @@ type PersistedCheckout = {
   cartFingerprint?: string;
   contact?: ContactForm;
   shipping?: ShippingForm;
-  shippingMethodId: DeliveryOptionId;
+  shippingMethodId: DeliveryOptionId | null;
   order: Partial<PersistedOrder> | null;
 };
 
@@ -216,7 +217,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [shippingMethodId, setShippingMethodId] = useState<DeliveryOptionId>(DEFAULT_SHIPPING_METHOD_ID);
+  const [shippingMethodId, setShippingMethodId] = useState<DeliveryOptionId | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [contact, setContact] = useState<ContactForm>({ email: "" });
   const [shipping, setShipping] = useState<ShippingForm>(createEmptyShippingForm);
@@ -264,9 +265,15 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     () => getDeliveryOptionsForCountry(shipping.countryCode, selectedCurrency),
     [selectedCurrency, shipping.countryCode],
   );
-  const selectedDeliveryOption = getDeliveryOption(shippingMethodId, shipping.countryCode, selectedCurrency)
-    || getDeliveryOption(getDefaultDeliveryOptionId(shipping.countryCode), shipping.countryCode, selectedCurrency)
-    || deliveryOptions[0];
+  const defaultDeliveryOptionId = getDefaultDeliveryOptionId(shipping.countryCode);
+  const selectedDeliveryOption = (shippingMethodId
+    ? getDeliveryOption(shippingMethodId, shipping.countryCode, selectedCurrency)
+    : null)
+    || (defaultDeliveryOptionId
+      ? getDeliveryOption(defaultDeliveryOptionId, shipping.countryCode, selectedCurrency)
+      : null)
+    || deliveryOptions[0]
+    || null;
   const eligibilityCurrency = checkoutCurrency;
   const subtotalInEligibilityCurrency = useMemo(() => getCartSubtotal(items, eligibilityCurrency), [eligibilityCurrency, items]);
   const localSubtotal = useMemo(() => getCartSubtotal(items, checkoutCurrency), [checkoutCurrency, items]);
@@ -310,19 +317,39 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
     : undefined;
   const subtotal = activeQuote?.subtotal ?? lastQuoteForCurrentCart?.subtotal ?? localSubtotal;
   const estimatedShippingPrice = selectedDeliveryOption
-    ? getDeliveryOptionPrice(shippingMethodId, subtotalInEligibilityCurrency, eligibilityCurrency, shipping.countryCode) ?? selectedDeliveryOption.price
+    ? (shippingMethodId
+      ? getDeliveryOptionPrice(shippingMethodId, subtotalInEligibilityCurrency, eligibilityCurrency, shipping.countryCode)
+      : getDeliveryOptionPrice(selectedDeliveryOption.id, subtotalInEligibilityCurrency, eligibilityCurrency, shipping.countryCode)) ?? selectedDeliveryOption.price
     : 0;
   const shippingPrice = activeQuote?.shippingFee ?? estimatedShippingPrice;
   const total = activeQuote?.finalTotal ?? subtotal + shippingPrice;
   const checkoutTracked = useRef(false);
 
+  function sanitizeActiveShipping(savedShipping?: Partial<ShippingForm>): { shipping: ShippingForm; removedUnsupportedCountry: boolean } {
+    const merged = { ...(savedShipping ? createEmptyShippingForm() : createEmptyShippingForm(confirmedCheckoutCountry)), ...savedShipping };
+    if (merged.countryCode && !isSupportedDeliveryCountry(merged.countryCode)) {
+      return {
+        shipping: { ...merged, countryCode: "", countryName: "" },
+        removedUnsupportedCountry: true,
+      };
+    }
+    return { shipping: merged, removedUnsupportedCountry: false };
+  }
+
   function restoreCheckoutSession(saved: Partial<PersistedCheckout>) {
     if (saved.sessionId) setCheckoutSessionId(saved.sessionId);
+    const hasCompletedOrder = hasCompletedOrderSnapshot(saved.order);
     if (saved.step && steps.some((item) => item.id === saved.step)) setStep(saved.step);
     if (typeof saved.maxStep === "number") setMaxStep(Math.min(Math.max(saved.maxStep, 0), 2));
     if (saved.contact?.email !== undefined) setContact({ email: saved.contact.email });
-    const restoredShipping = { ...(saved.shipping ? createEmptyShippingForm() : createEmptyShippingForm(confirmedCheckoutCountry)), ...saved.shipping };
-    if (saved.shipping) setShipping((current) => ({ ...current, ...saved.shipping }));
+    const sanitized = hasCompletedOrder
+      ? {
+          shipping: { ...(saved.shipping ? createEmptyShippingForm() : createEmptyShippingForm(confirmedCheckoutCountry)), ...saved.shipping },
+          removedUnsupportedCountry: false,
+        }
+      : sanitizeActiveShipping(saved.shipping);
+    const restoredShipping = sanitized.shipping;
+    if (saved.shipping) setShipping((current) => ({ ...current, ...restoredShipping }));
     else setShipping(restoredShipping);
     const restoredMethod = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, restoredShipping.countryCode)
       ? saved.shippingMethodId
@@ -333,6 +360,10 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
       setOrder({ ...saved.order, orderAccessToken });
       setStep("payment");
       setMaxStep(2);
+    } else if (sanitized.removedUnsupportedCountry) {
+      setStep("details");
+      setMaxStep(0);
+      setSubmitError("Your previously selected country is not currently available in online checkout. Please select a supported delivery country.");
     } else if (saved.step === "payment" || saved.order?.orderNumber) {
       // Older saved sessions may have an order summary without the receipt
       // snapshot. Revisit Delivery; the same session can safely retrieve its
@@ -385,15 +416,18 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         const nextShipping = hasCompletedOrder
           ? createEmptyShippingForm(confirmedCheckoutCountry)
           : saved.shipping ?? (shipping.countryCode ? shipping : createEmptyShippingForm(confirmedCheckoutCountry));
-        const nextMethodId = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, nextShipping.countryCode)
+        const safeNextShipping = nextShipping.countryCode && !isSupportedDeliveryCountry(nextShipping.countryCode)
+          ? { ...nextShipping, countryCode: "", countryName: "" }
+          : nextShipping;
+        const nextMethodId = saved.shippingMethodId && isDeliveryOptionAvailable(saved.shippingMethodId, safeNextShipping.countryCode)
           ? saved.shippingMethodId
-          : getDefaultDeliveryOptionId(nextShipping.countryCode);
+          : getDefaultDeliveryOptionId(safeNextShipping.countryCode);
         const freshSession: PersistedCheckout = {
           sessionId: nextSessionId,
           step: "details",
           maxStep: 0,
           contact: nextContact,
-          shipping: nextShipping,
+          shipping: safeNextShipping,
           shippingMethodId: nextMethodId,
           cartFingerprint: currentCartFingerprint,
           order: null,
@@ -405,7 +439,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         }
         setCheckoutSessionId(nextSessionId);
         setContact(nextContact);
-        setShipping(nextShipping);
+        setShipping(safeNextShipping);
         setShippingMethodId(nextMethodId);
         setOrder(null);
         setStep("details");
@@ -437,7 +471,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
       setQuoteState(null);
       setLastConfirmedPricingQuote(null);
       setSubmitError("");
-    } else if (!isDeliveryOptionAvailable(shippingMethodId, nextCountryCode)) {
+    } else if (!shippingMethodId || !isDeliveryOptionAvailable(shippingMethodId, nextCountryCode)) {
       setShippingMethodId(getDefaultDeliveryOptionId(nextCountryCode));
       setQuoteState(null);
       setLastConfirmedPricingQuote(null);
@@ -447,7 +481,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
 
   useEffect(() => {
     if (!hydrated || !cartRestored || !currencyReady || step !== "delivery" || order || items.length === 0) return;
-    if (!isDeliveryOptionAvailable(shippingMethodId, shipping.countryCode)) return;
+    if (!shippingMethodId || !isDeliveryOptionAvailable(shippingMethodId, shipping.countryCode)) return;
     if (!hasCompleteSizes) return;
 
     const controller = new AbortController();
@@ -549,6 +583,9 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         nextErrors[field] = "This field is required.";
       }
     });
+    if (shipping.countryCode.trim() && !isSupportedDeliveryCountry(shipping.countryCode)) {
+      nextErrors.countryCode = "Delivery to this country is not currently available in online checkout. Please select a supported delivery country.";
+    }
     const maxLengths: Partial<Record<keyof ShippingForm, number>> = {
       addressLine1: 200,
       addressLine2: 200,
@@ -1132,7 +1169,7 @@ function DeliveryStep({
   countryCode: string;
   eligibilitySubtotal: number;
   options: DeliveryOption[];
-  selectedMethodId: DeliveryOptionId;
+  selectedMethodId: DeliveryOptionId | null;
   quoteError: string;
   quoteReady: boolean;
   canRetryQuote: boolean;
@@ -1144,12 +1181,17 @@ function DeliveryStep({
   submitError: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const visibleOptions = getVisibleDeliveryOptions(options, selectedMethodId, expanded);
+  const visibleOptions = getVisibleDeliveryOptions(options, selectedMethodId || "", expanded);
   const freeStandardDeliveryAvailable = hasFreeShipping(eligibilitySubtotal, eligibilityCurrency);
   return (
     <div className="checkout-step-panel checkout-delivery-step-panel">
       <h2>Choose your delivery</h2>
       <p className="checkout-delivery-recommendation">We&apos;ve recommended a delivery service based on your shipping address.</p>
+      {visibleOptions.length === 0 ? (
+        <p className="checkout-submit-error" role="alert">
+          Delivery to this country is not currently available in online checkout. Please return to Details and select a supported delivery country.
+        </p>
+      ) : (
       <div className="ship-options">
         {visibleOptions.map((option) => {
           const optionPrice = option.id === selectedMethodId && quoteReady
@@ -1178,6 +1220,7 @@ function DeliveryStep({
           );
         })}
       </div>
+      )}
       {options.length > 3 ? (
         <button type="button" className="checkout-delivery-options-toggle" onClick={() => setExpanded((value) => !value)}>
           {expanded ? "View fewer delivery options" : "View more delivery options"}
@@ -1571,7 +1614,7 @@ function formatReceiptDate(value?: string | null) {
 }
 
 function currencyThresholdLabel(currency: CurrencyCode) {
-  return `${currencySymbols[currency]}180`;
+  return `${currencySymbols[currency]}${getFreeShippingThreshold(currency)}`;
 }
 
 function isCheckoutQuote(value: unknown): value is CheckoutQuote {
@@ -1621,6 +1664,9 @@ function quoteErrorForCustomer(error?: string, code?: string) {
   }
   if (code === "SIZE_UNAVAILABLE" || error === "One or more selected sizes are no longer available. Please review your cart.") {
     return "One or more selected sizes are no longer available. Please review your cart.";
+  }
+  if (code === "UNSUPPORTED_DELIVERY_COUNTRY") {
+    return "Delivery to this country is not currently available in online checkout. Please select a supported delivery country or contact us.";
   }
   return "We couldn't verify the current order total. Please try again.";
 }

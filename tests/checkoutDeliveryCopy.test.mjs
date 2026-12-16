@@ -12,10 +12,15 @@ const deliveryStep = flow.slice(flow.indexOf("function DeliveryStep("), flow.ind
 
 test("delivery service descriptions use Standard delivery except for Express delivery", () => {
   assert.doesNotMatch(shipping, /serviceType: "Alternative delivery"|serviceType: "Priority delivery"/);
+  assert.match(shipping, /serviceType: "Standard delivery", currency: "GBP", price: 10/);
   assert.match(shipping, /serviceType: "Standard delivery", currency: "EUR", price: 10/);
-  assert.match(shipping, /serviceType: "Express delivery", currency: "GBP", price: 25/);
-  assert.match(shipping, /serviceType: "Express delivery", currency: "EUR", price: 25/);
-  assert.match(shipping, /serviceType: "Express delivery", currency: "USD", price: 35/);
+  assert.match(shipping, /serviceType: "Standard delivery", currency: "EUR", price: 15/);
+  assert.match(shipping, /serviceType: "Standard delivery", currency: "USD", price: 12/);
+  assert.match(shipping, /serviceType: "Express delivery", currency: "GBP", price: 35/);
+  assert.match(shipping, /serviceType: "Express delivery", currency: "EUR", price: 40/);
+  assert.match(shipping, /serviceType: "Express delivery", currency: "USD", price: 45/);
+  assert.doesNotMatch(flow, /currencySymbols\[currency\]\}180/);
+  assert.match(flow, /getFreeShippingThreshold\(currency\)/);
 });
 
 test("recommended label stays independent from customer selection and is green", () => {

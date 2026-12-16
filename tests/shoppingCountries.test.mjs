@@ -60,15 +60,15 @@ test("all configured global shopping-country aliases resolve without expanding C
       aliasChecks += 1;
     }
   }
-  assert.ok(aliasChecks >= 90, `expected broad alias coverage, saw ${aliasChecks}`);
-  assert.equal(checkoutCountries.checkoutCountries.length, 32);
+  assert.ok(aliasChecks >= 85, `expected broad alias coverage, saw ${aliasChecks}`);
+  assert.equal(checkoutCountries.checkoutCountries.length, 29);
   assert.equal(JSON.stringify(checkoutCountries.checkoutCountries.map(({ code }) => code).filter((code) => !shoppingCountries.getShoppingCountry(code))), "[]");
   assert.equal(checkoutCountries.getCheckoutCountryName("CA"), "", "Canada remains outside online Checkout destinations");
   for (const code of checkoutCountries.checkoutCountries.map(({ code }) => code)) {
     assert.equal(shoppingCountries.getShoppingCountryCheckoutPrefill(code, true)?.code, code, `${code} can prefill only when confirmed`);
     assert.equal(shoppingCountries.getShoppingCountryCheckoutPrefill(code, false), null, `${code} IP recommendation cannot prefill delivery`);
   }
-  for (const code of ["CA", "AU", "JP"]) assert.equal(shoppingCountries.getShoppingCountryCheckoutPrefill(code, true), null, `${code} stays outside Checkout`);
+  for (const code of ["CH", "NO", "MC", "CA", "AU", "JP"]) assert.equal(shoppingCountries.getShoppingCountryCheckoutPrefill(code, true), null, `${code} stays outside Checkout`);
 });
 
 test("explicit country and region policy maps UK to GBP, Europe to EUR and all other ISO locations to USD", () => {

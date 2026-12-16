@@ -1,9 +1,11 @@
 import type { CurrencyCode } from "./currency";
 import { formatMoney } from "./formatMoney";
 import {
-  FREE_SHIPPING_THRESHOLD,
+  FREE_SHIPPING_THRESHOLDS,
   getDeliveryOption,
   getDeliveryOptionsForCountry,
+  getFreeShippingThreshold,
+  isSupportedDeliveryCountry,
   lastMileCarrierByCountry,
   type DeliveryOption,
 } from "./shipping";
@@ -34,7 +36,7 @@ function withPublicEstimate(option: DeliveryOption): DeliveryOption {
 
 export function getPublicDeliveryOptionsForCountry(countryCode: string): DeliveryOption[] {
   const code = countryCode.trim().toUpperCase();
-  if (!Object.prototype.hasOwnProperty.call(lastMileCarrierByCountry, code)) {
+  if (!isSupportedDeliveryCountry(code)) {
     return [];
   }
   return getDeliveryOptionsForCountry(code).map(withPublicEstimate);
@@ -59,9 +61,9 @@ export function getShippingPolicySnapshot() {
   const usFedEx = requirePublicOption("us-fedex-priority", "US");
 
   const thresholds = {
-    GBP: formatPolicyMoney(FREE_SHIPPING_THRESHOLD, "GBP"),
-    EUR: formatPolicyMoney(FREE_SHIPPING_THRESHOLD, "EUR"),
-    USD: formatPolicyMoney(FREE_SHIPPING_THRESHOLD, "USD"),
+    GBP: formatPolicyMoney(getFreeShippingThreshold("GBP"), "GBP"),
+    EUR: formatPolicyMoney(getFreeShippingThreshold("EUR"), "EUR"),
+    USD: formatPolicyMoney(getFreeShippingThreshold("USD"), "USD"),
   } as const;
 
   const prices = {
@@ -85,7 +87,7 @@ export function getShippingPolicySnapshot() {
   const otherDestinationsNotice = "For other destinations, please contact us to confirm delivery availability.";
 
   return {
-    freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+    freeShippingThresholds: FREE_SHIPPING_THRESHOLDS,
     confirmedCountryCount: PUBLIC_DELIVERY_COUNTRY_CODES.length,
     options: {
       ukRoyalMail,

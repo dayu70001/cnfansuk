@@ -66,10 +66,11 @@ test("alternative page states the independent clothing model and qualified V3.1 
 
   assert.match(alternative, /BUSINESS_POLICY\.shortDeliveryHighlight/);
   assert.match(alternative, /BUSINESS_POLICY\.alternativeDeliverySummary/);
-  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /UK standard delivery is £5/);
-  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /recommended standard delivery is €7/);
-  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /optional €10 DHL is paid only/);
-  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /US USPS standard delivery is \$10/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /UK standard delivery is £10/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /recommended standard delivery is €10/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /free at €200\+ EUR; optional €15 DHL is paid only/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /US USPS standard delivery is \$12 \(free at \$250\+ USD\)/);
+  assert.match(policyModule.BUSINESS_POLICY.alternativeDeliverySummary, /FedEx Priority \(£35 \/ €40 \/ \$45\)/);
 
   assert.match(alternative, /BUSINESS_POLICY\.preDispatchReviewStatement/);
   assert.match(alternative, /BUSINESS_POLICY\.vatAndDutiesStatement/);
@@ -94,9 +95,10 @@ test("delivery page and FAQ use live shared shipping plans, updated rates, trans
   assert.match(delivery, /What should I do if a parcel appears to be lost\?/);
   assert.match(delivery, /Which countries does CNFANS UK ship to\?/);
   assert.match(delivery, /BUSINESS_POLICY\.deliveryRatesFaqAnswer/);
-  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /recommended standard delivery is €7/);
-  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /optional DHL standard delivery \(where offered\) is €10 and does not qualify for free delivery/);
-  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /USPS standard delivery is \$10 \(free at \$180\+ USD\) and FedEx Priority is \$35/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /UK standard delivery is £10.*free standard delivery at £180\+ GBP.*FedEx Priority is £35/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /recommended standard delivery is €10 \(free at €200\+ EUR\)/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /optional DHL standard delivery \(where offered\) is €15 and does not qualify for free delivery, and FedEx Priority is €40/);
+  assert.match(policyModule.BUSINESS_POLICY.deliveryRatesFaqAnswer, /USPS standard delivery is \$12 \(free at \$250\+ USD\) and FedEx Priority is \$45/);
   assert.match(delivery, /BUSINESS_POLICY\.vatAndDutiesStatement/);
   assert.match(policy, /VAT and customs duties are included in all available delivery services\./);
   assert.match(policy, /Depending on the order, we may provide actual product photos, videos or relevant measurements before dispatch\./);

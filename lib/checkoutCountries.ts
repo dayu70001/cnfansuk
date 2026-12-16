@@ -26,9 +26,7 @@ export const checkoutCountries: readonly CheckoutCountry[] = [
   { code: "LT", alpha3: "LTU", name: "Lithuania", aliases: ["LIT", "Lietuva"] },
   { code: "LU", alpha3: "LUX", name: "Luxembourg", aliases: ["Luxemburg", "Lëtzebuerg"] },
   { code: "MT", alpha3: "MLT", name: "Malta", aliases: ["Malta"] },
-  { code: "MC", alpha3: "MCO", name: "Monaco", aliases: ["MON", "Principality of Monaco"] },
   { code: "NL", alpha3: "NLD", name: "Netherlands", aliases: ["NED", "Holland", "Nederland"] },
-  { code: "NO", alpha3: "NOR", name: "Norway", aliases: ["Norge", "Noreg"] },
   { code: "PL", alpha3: "POL", name: "Poland", aliases: ["Polska"] },
   { code: "PT", alpha3: "PRT", name: "Portugal", aliases: ["POR", "Portugal"] },
   { code: "RO", alpha3: "ROU", name: "Romania", aliases: ["ROM", "România", "Romania"] },
@@ -36,7 +34,6 @@ export const checkoutCountries: readonly CheckoutCountry[] = [
   { code: "SI", alpha3: "SVN", name: "Slovenia", aliases: ["SLO", "Slovenija"] },
   { code: "ES", alpha3: "ESP", name: "Spain", aliases: ["España", "Espana"] },
   { code: "SE", alpha3: "SWE", name: "Sweden", aliases: ["Sverige"] },
-  { code: "CH", alpha3: "CHE", name: "Switzerland", aliases: ["SUI", "Swiss", "Schweiz", "Suisse", "Svizzera"] },
   {
     code: "GB",
     alpha3: "GBR",

@@ -15,7 +15,7 @@ const EUROPE_18_POSTPLUS = [
   "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO",
 ];
 
-test("V3.1.2 public delivery display covers exactly the 29 confirmed countries with accurate carriers, rates, estimates and free-delivery rules", () => {
+test("V3.2 public delivery display covers exactly the 29 confirmed countries with accurate carriers, rates, estimates and free-delivery rules", () => {
   const publicCodes = policy.PUBLIC_DELIVERY_COUNTRY_CODES;
   assert.equal(publicCodes.length, 29);
 
@@ -23,19 +23,19 @@ test("V3.1.2 public delivery display covers exactly the 29 confirmed countries w
   assert.equal(
     JSON.stringify(policy.getPublicDeliveryOptionsForCountry("GB").map((o) => [o.label, o.currency, o.price, o.recommended, o.freeShippingEligible, o.estimate])),
     JSON.stringify([
-      ["Royal Mail Tracked", "GBP", 5, true, true, "7–12 working days"],
-      ["Evri", "GBP", 5, false, true, "7–12 working days"],
-      ["FedEx Priority", "GBP", 25, false, false, "5–7 working days"],
+      ["Royal Mail Tracked", "GBP", 10, true, true, "7–12 working days"],
+      ["Evri", "GBP", 10, false, true, "7–12 working days"],
+      ["FedEx Priority", "GBP", 35, false, false, "5–7 working days"],
     ]),
   );
 
-  // DE / NL / IE: €7 DHL recommended (free eligible), €25 FedEx, NO €10 optional DHL
+  // DE / NL / IE: €10 DHL recommended (free eligible at €200+), €40 FedEx, NO €15 optional DHL
   for (const code of ["DE", "NL", "IE"]) {
     assert.equal(
       JSON.stringify(policy.getPublicDeliveryOptionsForCountry(code).map((o) => [o.label, o.currency, o.price, o.recommended, o.freeShippingEligible, o.estimate])),
       JSON.stringify([
-        ["DHL", "EUR", 7, true, true, "7–12 working days"],
-        ["FedEx Priority", "EUR", 25, false, false, "5–7 working days"],
+        ["DHL", "EUR", 10, true, true, "7–12 working days"],
+        ["FedEx Priority", "EUR", 40, false, false, "5–7 working days"],
       ]),
       code,
     );
@@ -55,29 +55,32 @@ test("V3.1.2 public delivery display covers exactly the 29 confirmed countries w
     assert.equal(
       JSON.stringify(policy.getPublicDeliveryOptionsForCountry(code).map((o) => [o.label, o.currency, o.price, o.recommended, o.freeShippingEligible, o.estimate])),
       JSON.stringify([
-        [localLabel, "EUR", 7, true, true, "7–12 working days"],
-        ["DHL", "EUR", 10, false, false, "7–12 working days"],
-        ["FedEx Priority", "EUR", 25, false, false, "5–7 working days"],
+        [localLabel, "EUR", 10, true, true, "7–12 working days"],
+        ["DHL", "EUR", 15, false, false, "7–12 working days"],
+        ["FedEx Priority", "EUR", 40, false, false, "5–7 working days"],
       ]),
       code,
     );
   }
 
-  // US: $10 USPS (free eligible, 10–15 working days), $35 FedEx (NOT free, 5–7 working days)
+  // US: $12 USPS (free eligible at $250+, 10–15 working days), $45 FedEx (NOT free, 5–7 working days)
   assert.equal(
     JSON.stringify(policy.getPublicDeliveryOptionsForCountry("US").map((o) => [o.label, o.currency, o.price, o.recommended, o.freeShippingEligible, o.estimate])),
     JSON.stringify([
-      ["USPS", "USD", 10, true, true, "10–15 working days"],
-      ["FedEx Priority", "USD", 35, false, false, "5–7 working days"],
+      ["USPS", "USD", 12, true, true, "10–15 working days"],
+      ["FedEx Priority", "USD", 45, false, false, "5–7 working days"],
     ]),
   );
 });
 
-test("V3.1.2 public delivery display excludes unconfirmed CH, NO, MC without altering Checkout/Worker country rules", () => {
+test("V3.2 public delivery display and shipping helpers exclude CH, NO, MC", () => {
   const publicCodes = policy.PUBLIC_DELIVERY_COUNTRY_CODES;
   for (const excluded of ["CH", "NO", "MC", "CA", "AU"]) {
     assert.ok(!publicCodes.includes(excluded), `Public Delivery list excludes ${excluded}`);
     assert.equal(policy.getPublicDeliveryOptionsForCountry(excluded).length, 0, `${excluded} not displayed publicly`);
+    assert.equal(shipping.isSupportedDeliveryCountry(excluded), false, `${excluded} is not a supported delivery country`);
+    assert.equal(shipping.getDeliveryOptionsForCountry(excluded).length, 0, `${excluded} has no delivery options`);
+    assert.equal(shipping.getDefaultDeliveryOptionId(excluded), null, `${excluded} has no default delivery option`);
   }
 
   for (const file of ["app/delivery/page.tsx", "components/DeliveryCountryExplorer.tsx", "lib/businessPolicy.ts"]) {
@@ -88,51 +91,55 @@ test("V3.1.2 public delivery display excludes unconfirmed CH, NO, MC without alt
   }
 });
 
-test("V3.1.2 free-shipping boundary checks enforce €10 optional DHL and FedEx exclusions", () => {
-  assert.equal(shipping.getDeliveryOptionPrice("gb-royal-mail-tracked", 179.99, "GBP", "GB"), 5);
+test("V3.2 free-shipping boundary checks enforce GBP £180 / EUR €200 / USD $250 plus €15 optional DHL and FedEx exclusions", () => {
+  assert.equal(shipping.getDeliveryOptionPrice("gb-royal-mail-tracked", 179.99, "GBP", "GB"), 10);
   assert.equal(shipping.getDeliveryOptionPrice("gb-royal-mail-tracked", 180, "GBP", "GB"), 0);
-  assert.equal(shipping.getDeliveryOptionPrice("gb-evri-standard", 179.99, "GBP", "GB"), 5);
+  assert.equal(shipping.getDeliveryOptionPrice("gb-evri-standard", 179.99, "GBP", "GB"), 10);
   assert.equal(shipping.getDeliveryOptionPrice("gb-evri-standard", 180, "GBP", "GB"), 0);
-  assert.equal(shipping.getDeliveryOptionPrice("gb-fedex-priority", 250, "GBP", "GB"), 25);
+  assert.equal(shipping.getDeliveryOptionPrice("gb-fedex-priority", 250, "GBP", "GB"), 35);
 
-  assert.equal(shipping.getDeliveryOptionPrice("eu-colis-prive-standard", 179.99, "EUR", "FR"), 7);
-  assert.equal(shipping.getDeliveryOptionPrice("eu-colis-prive-standard", 180, "EUR", "FR"), 0);
-  assert.equal(shipping.getDeliveryOptionPrice("eu-dhl-alternative", 180, "EUR", "FR"), 10);
-  assert.equal(shipping.getDeliveryOptionPrice("eu-dhl-alternative", 500, "EUR", "FR"), 10);
-  assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", 500, "EUR", "FR"), 25);
+  assert.equal(shipping.getDeliveryOptionPrice("eu-colis-prive-standard", 180, "EUR", "FR"), 10);
+  assert.equal(shipping.getDeliveryOptionPrice("eu-colis-prive-standard", 199.99, "EUR", "FR"), 10);
+  assert.equal(shipping.getDeliveryOptionPrice("eu-colis-prive-standard", 200, "EUR", "FR"), 0);
+  assert.equal(shipping.getDeliveryOptionPrice("eu-dhl-alternative", 200, "EUR", "FR"), 15);
+  assert.equal(shipping.getDeliveryOptionPrice("eu-dhl-alternative", 500, "EUR", "FR"), 15);
+  assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", 500, "EUR", "FR"), 40);
 
-  assert.equal(shipping.getDeliveryOptionPrice("us-usps-standard", 179.99, "USD", "US"), 10);
-  assert.equal(shipping.getDeliveryOptionPrice("us-usps-standard", 180, "USD", "US"), 0);
-  assert.equal(shipping.getDeliveryOptionPrice("us-fedex-priority", 300, "USD", "US"), 35);
+  assert.equal(shipping.getDeliveryOptionPrice("us-usps-standard", 180, "USD", "US"), 12);
+  assert.equal(shipping.getDeliveryOptionPrice("us-usps-standard", 249.99, "USD", "US"), 12);
+  assert.equal(shipping.getDeliveryOptionPrice("us-usps-standard", 250, "USD", "US"), 0);
+  assert.equal(shipping.getDeliveryOptionPrice("us-fedex-priority", 300, "USD", "US"), 45);
 });
 
-test("V3.1.2 EU FedEx €25 subtotal matrix across €100 / €179.99 / €180 / €250 stays consistent with UK £25 and US $35", () => {
-  for (const subtotal of [100, 179.99, 180, 250]) {
-    assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", subtotal, "EUR", "FR"), 25, `FR subtotal ${subtotal}`);
-    assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", subtotal, "EUR", "DE"), 25, `DE subtotal ${subtotal}`);
-    assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", subtotal, "EUR", "BE"), 25, `BE subtotal ${subtotal}`);
-    assert.equal(shipping.getDeliveryOptionPrice("eu-dhl-alternative", subtotal, "EUR", "FR"), 10, `FR optional DHL ${subtotal}`);
-    assert.equal(shipping.getDeliveryOptionPrice("gb-fedex-priority", subtotal, "GBP", "GB"), 25, `GB FedEx ${subtotal}`);
-    assert.equal(shipping.getDeliveryOptionPrice("us-fedex-priority", subtotal, "USD", "US"), 35, `US FedEx ${subtotal}`);
+test("V3.2 EU FedEx €40 subtotal matrix stays consistent with UK £35 and US $45", () => {
+  for (const subtotal of [100, 179.99, 180, 199.99, 200, 249.99, 250, 500]) {
+    assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", subtotal, "EUR", "FR"), 40, `FR subtotal ${subtotal}`);
+    assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", subtotal, "EUR", "DE"), 40, `DE subtotal ${subtotal}`);
+    assert.equal(shipping.getDeliveryOptionPrice("eu-fedex-priority", subtotal, "EUR", "BE"), 40, `BE subtotal ${subtotal}`);
+    assert.equal(shipping.getDeliveryOptionPrice("eu-dhl-alternative", subtotal, "EUR", "FR"), 15, `FR optional DHL ${subtotal}`);
+    assert.equal(shipping.getDeliveryOptionPrice("gb-fedex-priority", subtotal, "GBP", "GB"), 35, `GB FedEx ${subtotal}`);
+    assert.equal(shipping.getDeliveryOptionPrice("us-fedex-priority", subtotal, "USD", "US"), 45, `US FedEx ${subtotal}`);
   }
 });
 
-test("V3.1.2 single source of truth: businessPolicy and public delivery pages read prices from lib/shipping.ts without circular imports", () => {
+test("V3.2 single source of truth: businessPolicy and public delivery pages read prices and thresholds from lib/shipping.ts without circular imports", () => {
   const shippingSource = read("lib/shipping.ts");
   assert.doesNotMatch(shippingSource, /businessPolicy/, "lib/shipping.ts must never import lib/businessPolicy.ts");
 
   const snap = policy.getShippingPolicySnapshot();
   assert.equal(snap.confirmedCountryCount, 29);
-  assert.equal(snap.prices.ukRoyalMail, "£5");
-  assert.equal(snap.prices.ukFedEx, "£25");
-  assert.equal(snap.prices.euStandard, "€7");
-  assert.equal(snap.prices.euAlternativeDhl, "€10");
-  assert.equal(snap.prices.euFedEx, "€25");
-  assert.equal(snap.prices.usUsps, "$10");
-  assert.equal(snap.prices.usFedEx, "$35");
+  assert.equal(snap.prices.ukRoyalMail, "£10");
+  assert.equal(snap.prices.ukEvri, "£10");
+  assert.equal(snap.prices.ukFedEx, "£35");
+  assert.equal(snap.prices.euStandard, "€10");
+  assert.equal(snap.prices.euAlternativeDhl, "€15");
+  assert.equal(snap.prices.euFedEx, "€40");
+  assert.equal(snap.prices.usUsps, "$12");
+  assert.equal(snap.prices.usFedEx, "$45");
   assert.equal(snap.thresholds.GBP, "£180");
-  assert.equal(snap.thresholds.EUR, "€180");
-  assert.equal(snap.thresholds.USD, "$180");
+  assert.equal(snap.thresholds.EUR, "€200");
+  assert.equal(snap.thresholds.USD, "$250");
+  assert.equal(JSON.stringify(snap.freeShippingThresholds), JSON.stringify({ GBP: 180, EUR: 200, USD: 250 }));
   assert.equal(snap.transit.ukStandard, "7–12 working days");
   assert.equal(snap.transit.euStandard, "7–12 working days");
   assert.equal(snap.transit.usStandard, "10–15 working days");
@@ -142,10 +149,10 @@ test("V3.1.2 single source of truth: businessPolicy and public delivery pages re
     "For other destinations, please contact us to confirm delivery availability.",
   );
 
-  assert.match(policy.BUSINESS_POLICY.freeDeliverySummary, /£180\+.*€180\+.*€7.*\$180\+.*€10 DHL/i);
-  assert.match(policy.BUSINESS_POLICY.expressPricingNote, /£25 UK \/ €25 EU \/ \$35 US/);
-  assert.match(policy.BUSINESS_POLICY.deliveryRatesFaqAnswer, /£5.*£25.*€7.*€10.*€25.*\$10.*\$35/);
-  assert.match(policy.BUSINESS_POLICY.alternativeDeliverySummary, /£5.*€7.*€10.*\$10.*£25 \/ €25 \/ \$35/);
+  assert.match(policy.BUSINESS_POLICY.freeDeliverySummary, /£180\+.*€200\+.*€10.*\$250\+.*€15 DHL/i);
+  assert.match(policy.BUSINESS_POLICY.expressPricingNote, /£35 UK \/ €40 EU \/ \$45 US/);
+  assert.match(policy.BUSINESS_POLICY.deliveryRatesFaqAnswer, /£10.*£180\+.*£35.*€10.*€200\+.*€15.*€40.*\$12.*\$250\+.*\$45/);
+  assert.match(policy.BUSINESS_POLICY.alternativeDeliverySummary, /£10.*£180\+.*€10.*€200\+.*€15.*\$12.*\$250\+.*£35 \/ €40 \/ \$45/);
 
   for (const file of [
     "lib/businessPolicy.ts",
@@ -157,8 +164,8 @@ test("V3.1.2 single source of truth: businessPolicy and public delivery pages re
     const content = read(file);
     assert.doesNotMatch(
       content,
-      /(?:€7|€10|€25|€30|€180|£5|£25|£180|\$10|\$35|\$180)\b/,
-      `${file} must derive shipping amounts from lib/shipping.ts instead of hardcoding`,
+      /(?:€7|€10|€15|€25|€30|€40|€180|€200|£5|£10|£25|£35|£180|\$10|\$12|\$35|\$45|\$180|\$250)\b/,
+      `${file} must derive shipping amounts and thresholds from lib/shipping.ts instead of hardcoding`,
     );
   }
 });

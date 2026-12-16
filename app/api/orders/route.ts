@@ -78,6 +78,12 @@ function translateOrderError(value: unknown): { error: string; code?: string; qu
       ...(isRecord(value.quote) ? { quote: value.quote } : {}),
     };
   }
+  if (value.code === "UNSUPPORTED_DELIVERY_COUNTRY") {
+    return {
+      error: "Delivery to this country is not currently available in online checkout. Please select a supported delivery country or contact us.",
+      code: "UNSUPPORTED_DELIVERY_COUNTRY",
+    };
+  }
   const messages: Record<string, { error: string; code?: string }> = {
     "订单数据格式无效": { error: "Your order details are invalid. Please review them and try again." },
     "包邮资格币种无效": { error: "Please refresh checkout and review your delivery details." },

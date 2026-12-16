@@ -1,11 +1,21 @@
 import type { CurrencyCode } from "./currency";
 
-export const FREE_SHIPPING_THRESHOLD = 180;
-const FREE_SHIPPING_THRESHOLDS: Record<CurrencyCode, number> = {
-  GBP: FREE_SHIPPING_THRESHOLD,
-  EUR: FREE_SHIPPING_THRESHOLD,
-  USD: FREE_SHIPPING_THRESHOLD,
+export const FREE_SHIPPING_THRESHOLDS: Readonly<Record<CurrencyCode, number>> = {
+  GBP: 180,
+  EUR: 200,
+  USD: 250,
 };
+
+/**
+ * Legacy single-value GBP free-shipping threshold kept only for older V1
+ * compatibility helpers. Current checkout, Worker and SEO policy code must use
+ * getFreeShippingThreshold(currency) or FREE_SHIPPING_THRESHOLDS.
+ */
+export const FREE_SHIPPING_THRESHOLD = FREE_SHIPPING_THRESHOLDS.GBP;
+
+export function getFreeShippingThreshold(currency: CurrencyCode): number {
+  return FREE_SHIPPING_THRESHOLDS[currency];
+}
 
 export const courierProviders = [
   { id: "royal-mail", label: "Royal Mail" },
@@ -58,7 +68,12 @@ export const lastMileCarrierByCountry: Readonly<Record<string, CourierProviderId
 const EURO_FIXED_RATE_COUNTRIES = new Set(
   Object.keys(lastMileCarrierByCountry).filter((countryCode) => countryCode !== "GB" && countryCode !== "US"),
 );
-const EURO_CURRENCY_COUNTRIES = new Set([...Object.keys(lastMileCarrierByCountry).filter((countryCode) => countryCode !== "GB" && countryCode !== "US"), "CH", "NO", "MC"]);
+const EURO_CURRENCY_COUNTRIES = new Set(EURO_FIXED_RATE_COUNTRIES);
+
+export function isSupportedDeliveryCountry(countryCode: string): boolean {
+  const code = countryCode.trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(lastMileCarrierByCountry, code);
+}
 
 const courierProviderLabels = Object.fromEntries(courierProviders.map(({ id, label }) => [id, label])) as Record<CourierProviderId, string>;
 
@@ -137,20 +152,20 @@ export function getShippingPrice(
 }
 
 export const shippingPlans = [
-  { id: "gb-royal-mail-tracked", providerId: "royal-mail", label: "Royal Mail Tracked", serviceType: "Standard delivery", currency: "GBP", price: 5, recommended: true, freeShippingEligible: true, countries: ["GB"], estimate: "", sortOrder: 10 },
-  { id: "gb-evri-standard", providerId: "evri", label: "Evri", serviceType: "Standard delivery", currency: "GBP", price: 5, recommended: false, freeShippingEligible: true, countries: ["GB"], estimate: "", sortOrder: 20 },
-  { id: "gb-fedex-priority", providerId: "fedex-priority", label: "FedEx Priority", serviceType: "Express delivery", currency: "GBP", price: 25, recommended: false, freeShippingEligible: false, countries: ["GB"], estimate: "", sortOrder: 90 },
-  { id: "eu-dhl-standard", providerId: "dhl", label: "DHL", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["DE", "NL", "IE"], estimate: "", sortOrder: 10 },
-  { id: "eu-colis-prive-standard", providerId: "colis-prive", label: "Colis Privé", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["FR"], estimate: "", sortOrder: 10 },
-  { id: "eu-it-post-standard", providerId: "it-post", label: "IT Post", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["IT"], estimate: "", sortOrder: 10 },
-  { id: "eu-inpost-standard", providerId: "inpost", label: "InPost", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["PL"], estimate: "", sortOrder: 10 },
-  { id: "eu-bpost-standard", providerId: "bpost", label: "bpost", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["BE"], estimate: "", sortOrder: 10 },
-  { id: "eu-ctt-standard", providerId: "ctt", label: "CTT", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["ES", "PT"], estimate: "", sortOrder: 10 },
-  { id: "eu-postplus-standard", providerId: "postplus", label: "PostPlus", serviceType: "Standard delivery", currency: "EUR", price: 7, recommended: true, freeShippingEligible: true, countries: ["AT", "BG", "CY", "CZ", "EE", "FI", "GR", "HR", "LT", "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO"], estimate: "", sortOrder: 10 },
-  { id: "eu-dhl-alternative", providerId: "dhl", label: "DHL", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: false, freeShippingEligible: false, countries: ["FR", "IT", "PL", "BE", "ES", "PT", "AT", "BG", "CY", "CZ", "EE", "FI", "GR", "HR", "LT", "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO"], estimate: "", sortOrder: 20 },
-  { id: "eu-fedex-priority", providerId: "fedex-priority", label: "FedEx Priority", serviceType: "Express delivery", currency: "EUR", price: 25, recommended: false, freeShippingEligible: false, countries: ["DE", "NL", "IE", "FR", "IT", "PL", "BE", "ES", "PT", "AT", "BG", "CY", "CZ", "EE", "FI", "GR", "HR", "LT", "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO"], estimate: "", sortOrder: 90 },
-  { id: "us-usps-standard", providerId: "usps", label: "USPS", serviceType: "Standard delivery", currency: "USD", price: 10, recommended: true, freeShippingEligible: true, countries: ["US"], estimate: "", sortOrder: 10 },
-  { id: "us-fedex-priority", providerId: "fedex-priority", label: "FedEx Priority", serviceType: "Express delivery", currency: "USD", price: 35, recommended: false, freeShippingEligible: false, countries: ["US"], estimate: "", sortOrder: 90 },
+  { id: "gb-royal-mail-tracked", providerId: "royal-mail", label: "Royal Mail Tracked", serviceType: "Standard delivery", currency: "GBP", price: 10, recommended: true, freeShippingEligible: true, countries: ["GB"], estimate: "", sortOrder: 10 },
+  { id: "gb-evri-standard", providerId: "evri", label: "Evri", serviceType: "Standard delivery", currency: "GBP", price: 10, recommended: false, freeShippingEligible: true, countries: ["GB"], estimate: "", sortOrder: 20 },
+  { id: "gb-fedex-priority", providerId: "fedex-priority", label: "FedEx Priority", serviceType: "Express delivery", currency: "GBP", price: 35, recommended: false, freeShippingEligible: false, countries: ["GB"], estimate: "", sortOrder: 90 },
+  { id: "eu-dhl-standard", providerId: "dhl", label: "DHL", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["DE", "NL", "IE"], estimate: "", sortOrder: 10 },
+  { id: "eu-colis-prive-standard", providerId: "colis-prive", label: "Colis Privé", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["FR"], estimate: "", sortOrder: 10 },
+  { id: "eu-it-post-standard", providerId: "it-post", label: "IT Post", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["IT"], estimate: "", sortOrder: 10 },
+  { id: "eu-inpost-standard", providerId: "inpost", label: "InPost", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["PL"], estimate: "", sortOrder: 10 },
+  { id: "eu-bpost-standard", providerId: "bpost", label: "bpost", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["BE"], estimate: "", sortOrder: 10 },
+  { id: "eu-ctt-standard", providerId: "ctt", label: "CTT", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["ES", "PT"], estimate: "", sortOrder: 10 },
+  { id: "eu-postplus-standard", providerId: "postplus", label: "PostPlus", serviceType: "Standard delivery", currency: "EUR", price: 10, recommended: true, freeShippingEligible: true, countries: ["AT", "BG", "CY", "CZ", "EE", "FI", "GR", "HR", "LT", "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO"], estimate: "", sortOrder: 10 },
+  { id: "eu-dhl-alternative", providerId: "dhl", label: "DHL", serviceType: "Standard delivery", currency: "EUR", price: 15, recommended: false, freeShippingEligible: false, countries: ["FR", "IT", "PL", "BE", "ES", "PT", "AT", "BG", "CY", "CZ", "EE", "FI", "GR", "HR", "LT", "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO"], estimate: "", sortOrder: 20 },
+  { id: "eu-fedex-priority", providerId: "fedex-priority", label: "FedEx Priority", serviceType: "Express delivery", currency: "EUR", price: 40, recommended: false, freeShippingEligible: false, countries: ["DE", "NL", "IE", "FR", "IT", "PL", "BE", "ES", "PT", "AT", "BG", "CY", "CZ", "EE", "FI", "GR", "HR", "LT", "LV", "LU", "MT", "HU", "SK", "SI", "SE", "DK", "RO"], estimate: "", sortOrder: 90 },
+  { id: "us-usps-standard", providerId: "usps", label: "USPS", serviceType: "Standard delivery", currency: "USD", price: 12, recommended: true, freeShippingEligible: true, countries: ["US"], estimate: "", sortOrder: 10 },
+  { id: "us-fedex-priority", providerId: "fedex-priority", label: "FedEx Priority", serviceType: "Express delivery", currency: "USD", price: 45, recommended: false, freeShippingEligible: false, countries: ["US"], estimate: "", sortOrder: 90 },
 ] as const;
 
 export type ShippingPlanId = (typeof shippingPlans)[number]["id"];
@@ -201,40 +216,20 @@ const deliveryPlanIdsByCountry: Readonly<Record<string, readonly ShippingPlanId[
   US: ["us-usps-standard", "us-fedex-priority"],
 };
 
-const legacyProviderByMethod: Record<ShippingMethodId, CourierProviderId> = {
-  "royal-mail-tracked": "royal-mail",
-  "dhl-express": "dhl",
-  "fedex-priority": "fedex-priority",
-};
-
 export function isShippingPlanId(value: string): value is ShippingPlanId {
   return shippingPlans.some((plan) => plan.id === value);
 }
 
-export function getDeliveryOptionsForCountry(countryCode: string, fallbackCurrency: CurrencyCode = "GBP"): DeliveryOption[] {
+export function getDeliveryOptionsForCountry(countryCode: string, _fallbackCurrency: CurrencyCode = "GBP"): DeliveryOption[] {
+  void _fallbackCurrency;
   const country = countryCode.trim().toUpperCase();
+  if (!isSupportedDeliveryCountry(country)) return [];
   const planIds = deliveryPlanIdsByCountry[country];
-  if (planIds) {
-    return planIds
-      .map((id) => shippingPlans.find((plan) => plan.id === id))
-      .filter((plan): plan is (typeof shippingPlans)[number] => Boolean(plan))
-      .map((plan) => ({ ...plan, legacy: false }));
-  }
-
-  const currency = getCheckoutCurrency(country, fallbackCurrency);
-  return shippingMethods.map((method, index) => ({
-    id: method.id,
-    providerId: legacyProviderByMethod[method.id],
-    label: method.label,
-    serviceType: method.id === "fedex-priority" ? "Express delivery" : "Standard delivery",
-    currency,
-    price: getShippingPrice(method.id, 0, currency, country),
-    recommended: method.id === DEFAULT_SHIPPING_METHOD_ID,
-    freeShippingEligible: method.id !== "fedex-priority",
-    estimate: method.estimate,
-    legacy: true,
-    sortOrder: (index + 1) * 10,
-  }));
+  if (!planIds) return [];
+  return planIds
+    .map((id) => shippingPlans.find((plan) => plan.id === id))
+    .filter((plan): plan is (typeof shippingPlans)[number] => Boolean(plan))
+    .map((plan) => ({ ...plan, legacy: false }));
 }
 
 export function getDeliveryOption(
@@ -249,9 +244,9 @@ export function isDeliveryOptionAvailable(id: string, countryCode: string): id i
   return Boolean(getDeliveryOption(id, countryCode));
 }
 
-export function getDefaultDeliveryOptionId(countryCode: string): DeliveryOptionId {
+export function getDefaultDeliveryOptionId(countryCode: string): DeliveryOptionId | null {
   const options = getDeliveryOptionsForCountry(countryCode);
-  return options.find((option) => option.recommended)?.id || options[0]?.id || DEFAULT_SHIPPING_METHOD_ID;
+  return options.find((option) => option.recommended)?.id || options[0]?.id || null;
 }
 
 export function getDeliveryOptionPrice(
@@ -261,11 +256,8 @@ export function getDeliveryOptionPrice(
   countryCode: string,
 ): number | null {
   const option = getDeliveryOption(id, countryCode, eligibilityCurrency);
-  if (!option) return null;
-  if (option.freeShippingEligible && hasFreeShipping(subtotalInEligibilityCurrency, eligibilityCurrency)) return 0;
-  if (option.legacy) {
-    return getShippingPrice(option.id as ShippingMethodId, subtotalInEligibilityCurrency, eligibilityCurrency, countryCode);
-  }
+  if (!option || option.currency !== eligibilityCurrency) return null;
+  if (option.freeShippingEligible && hasFreeShipping(subtotalInEligibilityCurrency, option.currency)) return 0;
   return option.price;
 }
 

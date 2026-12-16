@@ -11,7 +11,7 @@ import {
 } from "@/lib/businessPolicy";
 import { checkoutCountries } from "@/lib/checkoutCountries";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
-import { FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
+import { getFreeShippingThreshold } from "@/lib/shipping";
 
 const shippingSnapshot = getShippingPolicySnapshot();
 
@@ -129,7 +129,7 @@ const COUNTRY_NAME_BY_CODE = new Map(checkoutCountries.map((country) => [country
 function formatOptionInline(option: ReturnType<typeof getPublicDeliveryOptionsForCountry>[number]) {
   const price = formatPolicyMoney(option.price, option.currency);
   const freeTag = option.freeShippingEligible
-    ? `free at ${formatPolicyMoney(FREE_SHIPPING_THRESHOLD, option.currency)}+`
+    ? `free at ${formatPolicyMoney(getFreeShippingThreshold(option.currency), option.currency)}+`
     : "paid only";
   return `${option.label} ${price} (${option.estimate}, ${freeTag})`;
 }

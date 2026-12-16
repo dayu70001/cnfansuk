@@ -20,6 +20,7 @@ import {
   isDeliveryOptionAvailable,
   isShippingMethodId,
   isShippingPlanId,
+  isSupportedDeliveryCountry,
   type CourierProviderId,
   type DeliveryOptionId,
   type ShippingMethodId,
@@ -1497,15 +1498,27 @@ async function handleOrderQuote(request: Request, env: WorkerEnv): Promise<Respo
   const shippingMethodValue = cleanText(body.shippingMethodId, 40);
   let shippingMethodId: ShippingMethodId | DeliveryOptionId;
   if (shippingPlanCheckout) {
-    if (!/^[A-Z]{2}$/.test(countryCode) || !isDeliveryOptionAvailable(shippingMethodValue, countryCode)) {
-      return jsonResponse(request, { error: "配送方式不支持当前收货国家" }, 400);
+    if (!/^[A-Z]{2}$/.test(countryCode) || !isSupportedDeliveryCountry(countryCode)) {
+      return jsonResponse(request, {
+        error: "Delivery to this country is not currently available in online checkout.",
+        code: "UNSUPPORTED_DELIVERY_COUNTRY",
+      }, 400);
+    }
+    if (!isDeliveryOptionAvailable(shippingMethodValue, countryCode)) {
+      return jsonResponse(request, { error: "配送方式不支持当前收货国家", code: "DELIVERY_OPTION_INVALID" }, 400);
     }
     const option = getDeliveryOption(shippingMethodValue, countryCode, requestedCurrency);
     if (!option || option.currency !== requestedCurrency || currency !== requestedCurrency) {
-      return jsonResponse(request, { error: "配送国家与报价币种不匹配" }, 400);
+      return jsonResponse(request, { error: "配送国家与报价币种不匹配", code: "DELIVERY_CURRENCY_MISMATCH" }, 400);
     }
     shippingMethodId = shippingMethodValue;
   } else {
+    if (!legacyCheckout && (!/^[A-Z]{2}$/.test(countryCode) || !isSupportedDeliveryCountry(countryCode))) {
+      return jsonResponse(request, {
+        error: "Delivery to this country is not currently available in online checkout.",
+        code: "UNSUPPORTED_DELIVERY_COUNTRY",
+      }, 400);
+    }
     if (!isShippingMethodId(shippingMethodValue)) return jsonResponse(request, { error: "配送方式无效" }, 400);
     shippingMethodId = shippingMethodValue;
   }
@@ -1797,27 +1810,6 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
   }
   const currency = legacyCheckout ? "GBP" : getCheckoutCurrency(countryCode, requestedCurrency);
   const eligibilityCurrency = legacyCheckout ? requestedCurrency : currency;
-  if (shippingPlanCheckout && (
-    !/^[A-Z]{2}$/.test(countryCode)
-    || body.expectedQuote.countryCode !== countryCode
-    || !isDeliveryOptionAvailable(shippingMethodValue, countryCode)
-  )) {
-    return jsonResponse(request, { error: "配送方式不支持当前收货国家", code: "DELIVERY_OPTION_INVALID" }, 400);
-  }
-  const selectedOption = shippingPlanCheckout
-    ? getDeliveryOption(shippingMethodValue, countryCode, requestedCurrency)
-    : null;
-  if (shippingPlanCheckout && (!selectedOption
-    || selectedOption.currency !== requestedCurrency
-    || currency !== requestedCurrency)) {
-    return jsonResponse(request, { error: "配送国家与报价币种不匹配", code: "DELIVERY_CURRENCY_MISMATCH" }, 400);
-  }
-  const shippingMethodId: ShippingMethodId | DeliveryOptionId = shippingPlanCheckout
-    ? shippingMethodValue as DeliveryOptionId
-    : shippingMethodValue as ShippingMethodId;
-  const shippingMethodLabel = selectedOption?.label || getShippingMethod(shippingMethodId as ShippingMethodId).label;
-  // New options have no confirmed route-specific transit estimate yet.
-  const shippingEstimate = selectedOption?.estimate || (selectedOption ? "" : getShippingMethod(shippingMethodId as ShippingMethodId).estimate);
 
   const requestedItems: RequestedOrderLine[] = [];
   for (const rawItem of body.items) {
@@ -1846,7 +1838,7 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     city: cleanText(customer.city, 100),
     county: cleanText(customer.county, 100) || null,
     postcode,
-    shippingMethodId,
+    shippingMethodId: shippingMethodValue,
     items: requestedItems,
   };
 
@@ -1868,6 +1860,37 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
       return jsonResponse(request, { order: checkoutOrderPayload(existing, existingItems) });
     }
   }
+
+  if (shippingPlanCheckout) {
+    if (!/^[A-Z]{2}$/.test(countryCode) || !isSupportedDeliveryCountry(countryCode)) {
+      return jsonResponse(request, {
+        error: "Delivery to this country is not currently available in online checkout.",
+        code: "UNSUPPORTED_DELIVERY_COUNTRY",
+      }, 400);
+    }
+    if (body.expectedQuote.countryCode !== countryCode || !isDeliveryOptionAvailable(shippingMethodValue, countryCode)) {
+      return jsonResponse(request, { error: "配送方式不支持当前收货国家", code: "DELIVERY_OPTION_INVALID" }, 400);
+    }
+  } else if (!legacyCheckout && (!/^[A-Z]{2}$/.test(countryCode) || !isSupportedDeliveryCountry(countryCode))) {
+    return jsonResponse(request, {
+      error: "Delivery to this country is not currently available in online checkout.",
+      code: "UNSUPPORTED_DELIVERY_COUNTRY",
+    }, 400);
+  }
+  const selectedOption = shippingPlanCheckout
+    ? getDeliveryOption(shippingMethodValue, countryCode, requestedCurrency)
+    : null;
+  if (shippingPlanCheckout && (!selectedOption
+    || selectedOption.currency !== requestedCurrency
+    || currency !== requestedCurrency)) {
+    return jsonResponse(request, { error: "配送国家与报价币种不匹配", code: "DELIVERY_CURRENCY_MISMATCH" }, 400);
+  }
+  const shippingMethodId: ShippingMethodId | DeliveryOptionId = shippingPlanCheckout
+    ? shippingMethodValue as DeliveryOptionId
+    : shippingMethodValue as ShippingMethodId;
+  const shippingMethodLabel = selectedOption?.label || getShippingMethod(shippingMethodId as ShippingMethodId).label;
+  // New options have no confirmed route-specific transit estimate yet.
+  const shippingEstimate = selectedOption?.estimate || (selectedOption ? "" : getShippingMethod(shippingMethodId as ShippingMethodId).estimate);
 
   const uniqueCodes = Array.from(new Set(requestedItems.map((item) => item.productCode)));
   const placeholders = uniqueCodes.map(() => "?").join(", ");

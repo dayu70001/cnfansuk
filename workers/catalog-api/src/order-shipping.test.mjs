@@ -268,8 +268,10 @@ test("current UUID and generated fallback checkout session ID formats remain acc
   }
 });
 
+const thresholdByCurrency = { GBP: 180, EUR: 200, USD: 250 };
 for (const currency of ["GBP", "EUR", "USD"]) {
-  for (const amount of [179.99, 180, 180.01]) {
+  const threshold = thresholdByCurrency[currency];
+  for (const amount of [threshold - 0.01, threshold, threshold + 0.01]) {
     test(`${currency} free-shipping boundary is exact at ${amount}`, async () => {
       const product = makeProduct("BOUNDARY", {
         gbp: currency === "GBP" ? amount : 20,
@@ -286,7 +288,7 @@ for (const currency of ["GBP", "EUR", "USD"]) {
       const body = await response.json();
       assert.equal(response.status, 200);
       const belowThresholdFee = currency === "USD" ? 6.43 : 5;
-      assert.equal(body.quote.shippingFee, amount >= 180 ? 0 : belowThresholdFee);
+      assert.equal(body.quote.shippingFee, amount >= threshold ? 0 : belowThresholdFee);
       assert.equal(body.quote.currency, currency);
       assert.equal(testEnv.writeCount, 0, "quoting is strictly read-only");
       assert.ok(testEnv.queries.some(({ sql }) => /FROM\s+products\b/i.test(sql)));
@@ -309,8 +311,8 @@ test("GBP standard shipping keeps charging below the new 180 threshold, includin
   }
 });
 
-test("DHL is free at the destination-currency threshold while FedEx retains its GBP 15 priority tier", async () => {
-  const product = makeProduct("EXPRESS", { gbp: 150, eur: 180, usd: 210 });
+test("DHL is free at the EUR 200 threshold while FedEx retains its GBP 15 priority tier", async () => {
+  const product = makeProduct("EXPRESS", { gbp: 150, eur: 200, usd: 210 });
   const testEnv = createTestEnv([product]);
   const body = {
     items: [{ productCode: product.product_code, size: "M", quantity: 1 }],
@@ -324,17 +326,18 @@ test("DHL is free at the destination-currency threshold while FedEx retains its 
   assert.equal(testEnv.writeCount, 0);
 });
 
-test("shipping V2 quotes fixed destination-currency prices for the country matrix", async () => {
+test("shipping V3.2 quotes fixed destination-currency prices for the 29-country matrix", async () => {
   const product = makeProduct("SHIPPING-V2-RATES", { gbp: 20, eur: 22, usd: 24 });
   const testEnv = createTestEnv([product]);
   const items = [{ productCode: product.product_code, size: "M", quantity: 2 }];
   const cases = [
-    ["GB", "GBP", "gb-royal-mail-tracked", 5], ["GB", "GBP", "gb-evri-standard", 5], ["GB", "GBP", "gb-fedex-priority", 25],
-    ["DE", "EUR", "eu-dhl-standard", 7], ["NL", "EUR", "eu-dhl-standard", 7], ["IE", "EUR", "eu-dhl-standard", 7],
-    ["FR", "EUR", "eu-colis-prive-standard", 7], ["FR", "EUR", "eu-dhl-alternative", 10], ["FR", "EUR", "eu-fedex-priority", 25],
-    ["IT", "EUR", "eu-it-post-standard", 7], ["PL", "EUR", "eu-inpost-standard", 7], ["BE", "EUR", "eu-bpost-standard", 7],
-    ["ES", "EUR", "eu-ctt-standard", 7], ["PT", "EUR", "eu-ctt-standard", 7], ["SE", "EUR", "eu-postplus-standard", 7],
-    ["US", "USD", "us-usps-standard", 10], ["US", "USD", "us-fedex-priority", 35],
+    ["GB", "GBP", "gb-royal-mail-tracked", 10], ["GB", "GBP", "gb-evri-standard", 10], ["GB", "GBP", "gb-fedex-priority", 35],
+    ["DE", "EUR", "eu-dhl-standard", 10], ["DE", "EUR", "eu-fedex-priority", 40],
+    ["NL", "EUR", "eu-dhl-standard", 10], ["IE", "EUR", "eu-dhl-standard", 10],
+    ["FR", "EUR", "eu-colis-prive-standard", 10], ["FR", "EUR", "eu-dhl-alternative", 15], ["FR", "EUR", "eu-fedex-priority", 40],
+    ["IT", "EUR", "eu-it-post-standard", 10], ["PL", "EUR", "eu-inpost-standard", 10], ["BE", "EUR", "eu-bpost-standard", 10],
+    ["ES", "EUR", "eu-ctt-standard", 10], ["PT", "EUR", "eu-ctt-standard", 10], ["SE", "EUR", "eu-postplus-standard", 10],
+    ["US", "USD", "us-usps-standard", 12], ["US", "USD", "us-fedex-priority", 45],
   ];
   for (const [country, currency, id, fee] of cases) {
     const quote = await quoteV2For(testEnv, items, id, currency, country);
@@ -349,27 +352,131 @@ test("shipping V2 quotes fixed destination-currency prices for the country matri
   assert.equal(testEnv.writeCount, 0, "V2 quotes remain read-only");
 });
 
-test("shipping V2 keeps CH, NO, and MC on EUR checkout compatibility without changing legacy delivery rates", async () => {
-  const product = makeProduct("EUR-COMPAT-ROUTES", { gbp: 20, eur: 22, usd: 24 });
+test("shipping V3.2 rejects CH, NO, and MC on quotes and new orders while preserving historical idempotent retries", async () => {
+  const product = makeProduct("UNSUPPORTED-ROUTES", { gbp: 20, eur: 22, usd: 24 });
   const testEnv = createTestEnv([product]);
   const items = [{ productCode: product.product_code, size: "M", quantity: 1 }];
 
   for (const countryCode of ["CH", "NO", "MC"]) {
-    const quote = await quoteV2For(testEnv, items, "royal-mail-tracked", "EUR", countryCode);
-    assert.equal(quote.currency, "EUR", `${countryCode} destination currency is authoritative`);
-    assert.equal(quote.shippingFee, 5.63, `${countryCode} keeps the existing converted standard rate`);
-    assert.equal(quote.countryCode, countryCode);
-
-    const wrongCurrency = await post("/orders/quote", testEnv.env, {
+    const quoteV2 = await post("/orders/quote", testEnv.env, {
       shippingPlanVersion: 2,
       items,
       shippingMethodId: "royal-mail-tracked",
-      eligibilityCurrency: "GBP",
+      eligibilityCurrency: "EUR",
       countryCode,
     });
-    assert.equal(wrongCurrency.status, 400, `${countryCode} rejects browsing-currency checkout pricing`);
+    const quoteV2Body = await quoteV2.json();
+    assert.equal(quoteV2.status, 400, `${countryCode} V2 quote rejected`);
+    assert.equal(quoteV2Body.code, "UNSUPPORTED_DELIVERY_COUNTRY");
+
+    const quoteV2Dhl = await post("/orders/quote", testEnv.env, {
+      shippingPlanVersion: 2,
+      items,
+      shippingMethodId: "eu-dhl-standard",
+      eligibilityCurrency: "EUR",
+      countryCode,
+    });
+    assert.equal(quoteV2Dhl.status, 400);
+    assert.equal((await quoteV2Dhl.json()).code, "UNSUPPORTED_DELIVERY_COUNTRY");
+
+    const orderRes = await post("/orders", testEnv.env, {
+      checkoutSessionId: `unsupported-${countryCode.toLowerCase()}-new`,
+      shippingPlanVersion: 2,
+      customer: {
+        fullName: "Test Customer", email: "test@example.invalid", phone: "0000000000",
+        addressLine1: "1 Test Street", city: "Zurich", postcode: "8001", countryCode, countryName: countryCode,
+      },
+      items,
+      shippingMethodId: "royal-mail-tracked",
+      eligibilityCurrency: "EUR",
+      expectedQuote: {
+        shippingPlanVersion: 2,
+        shippingMethodId: "royal-mail-tracked",
+        shippingMethodLabel: "Royal Mail Tracked",
+        shippingProviderId: "royal-mail",
+        serviceType: "Standard delivery",
+        subtotal: 22, shippingFee: 5.63, finalTotal: 27.63,
+        currency: "EUR", eligibilityCurrency: "EUR", eligibilitySubtotal: 22,
+        freeShippingApplied: false, countryCode, lastMileCarrier: null,
+        lineItems: [{ productCode: product.product_code, size: "M", quantity: 1, unitPrice: 22, lineTotal: 22 }],
+      },
+    });
+    const orderBody = await orderRes.json();
+    assert.equal(orderRes.status, 400, `${countryCode} new order rejected`);
+    assert.equal(orderBody.code, "UNSUPPORTED_DELIVERY_COUNTRY");
   }
-  assert.equal(testEnv.writeCount, 0, "currency compatibility quotes remain read-only");
+  assert.equal(testEnv.orderInsertCount, 0);
+  assert.equal(testEnv.writeCount, 0);
+
+  // Seed an already-created historical CH order and verify idempotent retry succeeds without repricing
+  testEnv.orders.set("historical-ch-session-001", {
+    id: "hist-order-ch-1",
+    order_number: "CF261201-HISTCH",
+    checkout_session_id: "historical-ch-session-001",
+    customer_name: "Test Customer",
+    email: "test@example.invalid",
+    phone: "0000000000",
+    preferred_contact: null,
+    whatsapp: null,
+    telegram: null,
+    country_code: "CH",
+    country_name: "Switzerland",
+    address_line1: "1 Bahnhofstrasse",
+    address_line2: null,
+    city: "Zurich",
+    county: null,
+    postcode: "8001",
+    shipping_method_id: "royal-mail-tracked",
+    shipping_method_label: "Royal Mail Tracked",
+    shipping_estimate: "7–12 business days",
+    shipping_fee: 5.63,
+    subtotal: 22,
+    total: 27.63,
+    currency: "EUR",
+    payment_method: "Bank Transfer",
+    payment_fee: 0,
+    payment_fee_rate: 0,
+    final_total: 27.63,
+    status: "pending",
+    payment_page_viewed_at: null,
+    transfer_submitted_at: null,
+    payment_confirmed_at: null,
+  });
+  testEnv.orderItems.set("hist-order-ch-1", [{
+    id: 1,
+    order_id: "hist-order-ch-1",
+    product_code: product.product_code,
+    title: product.title,
+    slug: product.slug,
+    product_url: `https://cnfans.co.uk/product/${product.slug}`,
+    image_url: null,
+    size: "M",
+    color: null,
+    quantity: 1,
+    unit_price: 22,
+    line_total: 22,
+    currency: "EUR",
+  }]);
+
+  const historicalRetry = await post("/orders", testEnv.env, {
+    checkoutSessionId: "historical-ch-session-001",
+    shippingPlanVersion: 2,
+    customer: {
+      fullName: "Test Customer", email: "test@example.invalid", phone: "0000000000",
+      addressLine1: "1 Bahnhofstrasse", city: "Zurich", postcode: "8001", countryCode: "CH", countryName: "Switzerland",
+    },
+    items,
+    shippingMethodId: "royal-mail-tracked",
+    eligibilityCurrency: "EUR",
+    expectedQuote: { shippingPlanVersion: 2 },
+  });
+  const historicalBody = await historicalRetry.json();
+  assert.equal(historicalRetry.status, 200, "historical CH order idempotent retry is preserved");
+  assert.equal(historicalBody.order.orderNumber, "CF261201-HISTCH");
+  assert.equal(historicalBody.order.shippingFee, 5.63);
+  assert.equal(historicalBody.order.finalTotal, 27.63);
+  assert.equal(testEnv.orderInsertCount, 0);
+  assert.equal(testEnv.writeCount, 0);
 });
 
 test("shipping V2 rejects invalid country-plan and currency combinations before reading products", async () => {
@@ -413,7 +520,7 @@ test("shipping V2 server-reprices selected DHL and stores the customer choice wi
   assert.equal(response.status, 201, body.error);
   assert.equal(body.order.shippingMethodId, "eu-dhl-alternative");
   assert.equal(body.order.shippingMethodLabel, "DHL");
-  assert.equal(body.order.shippingFee, 10);
+  assert.equal(body.order.shippingFee, 15);
   assert.equal(body.order.currency, "EUR");
   assert.equal(body.order.lastMileCarrier, null);
   const saved = [...testEnv.orders.values()][0];
@@ -478,7 +585,7 @@ test("shipping V2 checkout session retry returns the original delivery and total
   assert.equal(retry.status, 200);
   assert.equal(retryBody.order.orderNumber, firstBody.order.orderNumber);
   assert.equal(retryBody.order.shippingMethodLabel, "DHL");
-  assert.equal(retryBody.order.shippingFee, 10);
+  assert.equal(retryBody.order.shippingFee, 15);
   assert.equal(retryBody.order.subtotal, 179.99);
   assert.equal(testEnv.orderInsertCount, 1);
 });
@@ -626,14 +733,14 @@ test("expired country-aware V1 shipping compatibility is rejected without extend
   assert.equal(testEnv.writeCount, 0);
 });
 
-test("listed non-euro European destinations use fixed EUR while unlisted routes keep existing rate behavior", async () => {
+test("listed non-euro European destinations use fixed EUR while unsupported routes are rejected", async () => {
   const product = makeProduct("ROUTES", { gbp: 30, eur: 33, usd: 36 });
   const testEnv = createTestEnv([product]);
   const items = [{ productCode: product.product_code, size: "M", quantity: 1 }];
   const sweden = await quoteFor(testEnv, items, "royal-mail-tracked", "GBP", "SE");
   const uk = await quoteFor(testEnv, items, "dhl-express", "USD", "GB");
   const us = await quoteFor(testEnv, items, "royal-mail-tracked", "GBP", "US");
-  const switzerland = await quoteFor(testEnv, items, "royal-mail-tracked", "GBP", "CH");
+  const switzerlandRes = await post("/orders/quote", testEnv.env, { items, shippingMethodId: "royal-mail-tracked", eligibilityCurrency: "GBP", countryCode: "CH" });
   assert.equal(sweden.currency, "EUR");
   assert.equal(sweden.shippingFee, 5);
   assert.equal(sweden.lastMileCarrier, "PostPlus");
@@ -643,9 +750,8 @@ test("listed non-euro European destinations use fixed EUR while unlisted routes 
   assert.equal(us.currency, "USD");
   assert.equal(us.shippingFee, 6.43, "US keeps the existing GBP-based £5 rate converted using the existing USD fallback");
   assert.equal(us.lastMileCarrier, "USPS");
-  assert.equal(switzerland.currency, "EUR");
-  assert.equal(switzerland.shippingFee, 5.63, "Switzerland uses the existing converted legacy rate under the new EUR country rule");
-  assert.equal(switzerland.lastMileCarrier, null);
+  assert.equal(switzerlandRes.status, 400, "Switzerland is rejected as an unsupported delivery country");
+  assert.equal((await switzerlandRes.json()).code, "UNSUPPORTED_DELIVERY_COUNTRY");
 });
 
 test("quote rejects missing and inactive products without writes", async () => {
@@ -717,7 +823,7 @@ test("quote ignores a client-supplied price and uses the active catalog price", 
 });
 
 test("order creation stores the destination currency total and fixed EUR fee from the server quote", async () => {
-  const product = makeProduct("GBP-ORDER", { gbp: 141.25, eur: 180, usd: 165 });
+  const product = makeProduct("GBP-ORDER", { gbp: 141.25, eur: 200, usd: 165 });
   const testEnv = createTestEnv([product]);
   const quoteResponse = await post("/orders/quote", testEnv.env, {
     items: [{ productCode: product.product_code, size: "M", quantity: 1 }],
@@ -726,7 +832,7 @@ test("order creation stores the destination currency total and fixed EUR fee fro
     countryCode: "FR",
   });
   const { quote } = await quoteResponse.json();
-  assert.equal(quote.subtotal, 180);
+  assert.equal(quote.subtotal, 200);
   assert.equal(quote.shippingFee, 0);
   const orderResponse = await post("/orders", testEnv.env, {
     checkoutSessionId: "session-unique-1",
@@ -748,10 +854,10 @@ test("order creation stores the destination currency total and fixed EUR fee fro
   });
   const result = await orderResponse.json();
   assert.equal(orderResponse.status, 201);
-  assert.equal(result.order.subtotal, 180, "the server uses the stored EUR price, not the client-supplied amount");
+  assert.equal(result.order.subtotal, 200, "the server uses the stored EUR price, not the client-supplied amount");
   assert.equal(result.order.shippingFee, 0);
   assert.equal(result.order.currency, "EUR");
-  assert.equal(result.order.total, 180);
+  assert.equal(result.order.total, 200);
   assert.equal(result.order.lastMileCarrier, "Colis Privé");
   assert.equal(testEnv.orderInsertCount, 1);
 });
@@ -1023,4 +1129,88 @@ test("retry never reprices an already-created order after current catalog prices
   assert.equal(retry.order.finalTotal, 184.99);
   assert.equal(testEnv.orderInsertCount, 1);
   assert.equal(testEnv.writeCount, writesAfterCreate, "retry returns the stored order without D1 writes");
+});
+
+test("shipping V3.2 Worker quotes all 29 countries and 83 options across below/at/above currency thresholds", async () => {
+  const { loadProjectTypeScript } = await import("./test-support/loadWorker.mjs");
+  const shipping = loadProjectTypeScript(new URL("../../../lib/shipping.ts", import.meta.url).pathname);
+  const countries = Object.keys(shipping.lastMileCarrierByCountry);
+  assert.equal(countries.length, 29);
+
+  const products = [
+    makeProduct("MAT-BELOW", { gbp: 179.99, eur: 199.99, usd: 249.99 }),
+    makeProduct("MAT-EXACT", { gbp: 180.0, eur: 200.0, usd: 250.0 }),
+    makeProduct("MAT-ABOVE", { gbp: 180.01, eur: 200.01, usd: 250.01 }),
+  ];
+  const testEnv = createTestEnv(products);
+  let optionCount = 0;
+  for (const countryCode of countries) {
+    const options = shipping.getDeliveryOptionsForCountry(countryCode);
+    for (const option of options) {
+      optionCount += 1;
+      for (const [productCode, expectFree] of [
+        ["MAT-BELOW", false],
+        ["MAT-EXACT", option.freeShippingEligible],
+        ["MAT-ABOVE", option.freeShippingEligible],
+      ]) {
+        const quote = await quoteV2For(
+          testEnv,
+          [{ productCode, size: "M", quantity: 1 }],
+          option.id,
+          option.currency,
+          countryCode,
+        );
+        const expectedFee = expectFree ? 0 : option.price;
+        assert.equal(quote.shippingFee, expectedFee, `${countryCode}/${option.id}/${productCode}`);
+        assert.equal(quote.freeShippingApplied, expectFree, `${countryCode}/${option.id}/${productCode} freeShippingApplied`);
+        assert.equal(quote.currency, option.currency);
+        assert.equal(quote.finalTotal, Math.round((quote.subtotal + expectedFee) * 100) / 100);
+      }
+    }
+  }
+  assert.equal(optionCount, 83);
+  assert.equal(testEnv.writeCount, 0);
+});
+
+test("shipping V3.2 rejects stale pre-release €180 free-shipping quote with 409 QUOTE_CHANGED and updated V3.2 fee", async () => {
+  const product = makeProduct("STALE-V31-EUR", { gbp: 150, eur: 185, usd: 210 });
+  const testEnv = createTestEnv([product]);
+  const items = [{ productCode: product.product_code, size: "M", quantity: 1 }];
+  const staleV31Quote = {
+    shippingPlanVersion: 2,
+    shippingMethodId: "eu-colis-prive-standard",
+    shippingMethodLabel: "Colis Privé",
+    shippingProviderId: "colis-prive",
+    serviceType: "Standard delivery",
+    subtotal: 185,
+    shippingFee: 0,
+    finalTotal: 185,
+    currency: "EUR",
+    eligibilityCurrency: "EUR",
+    eligibilitySubtotal: 185,
+    freeShippingApplied: true,
+    countryCode: "FR",
+    lastMileCarrier: null,
+    lineItems: [{ productCode: product.product_code, size: "M", quantity: 1, unitPrice: 185, lineTotal: 185 }],
+  };
+  const response = await post("/orders", testEnv.env, {
+    checkoutSessionId: "stale-v31-eur-185",
+    shippingPlanVersion: 2,
+    customer: {
+      fullName: "Test Customer", email: "test@example.invalid", phone: "0000000000",
+      addressLine1: "1 Rue Test", city: "Paris", postcode: "75001", countryCode: "FR", countryName: "France",
+    },
+    items,
+    shippingMethodId: "eu-colis-prive-standard",
+    eligibilityCurrency: "EUR",
+    expectedQuote: staleV31Quote,
+  });
+  const body = await response.json();
+  assert.equal(response.status, 409);
+  assert.equal(body.code, "QUOTE_CHANGED");
+  assert.equal(body.quote.shippingFee, 10);
+  assert.equal(body.quote.finalTotal, 195);
+  assert.equal(body.quote.freeShippingApplied, false);
+  assert.equal(testEnv.orderInsertCount, 0);
+  assert.equal(testEnv.writeCount, 0);
 });
