@@ -74,3 +74,23 @@
 - **回滚基准**：
   - Vercel 上一正式部署：`dpl_TpGDuSB4L5CC4ttrnP9uKkfXqJQ2`（Commit `1623acf30569080d824c24a026afe26fcb3837ac`，V3.0.2 前端）
   - Cloudflare Worker 上一正式版本：`b0187e46-9687-437e-be28-c2235cf53e64`（Tag `media-v3.0.2`，Commit `2c589166eb5673d2df66dab8e4c61605de1af956`）
+
+## 9. 当前正式运费与配送政策基准（Shipping Policy V3.2）
+
+- **当前正式版本**：`Shipping Policy V3.2`（完整保留 `SEO / GEO V3.2.4` 与 `Media Library V3.0.3`）
+- **正式发布时间**：`2026-12-16 17:58–18:03 (Asia/Shanghai)`（UTC `2026-12-16T09:58Z–10:03Z`）
+- **功能发布 Commit SHA**：`8270548a250b0bc4be424ece005456e774b73bc7`（Git Tree `ac92a63ca921dd551df78e661f328f06aa94158a`，父提交 `ff1e32b31334c4ace42f8e0bb4b545925f3fdb00`）
+- **Vercel Production 功能部署 ID**：`dpl_VycQ3M2AtL6y5rs9hBG3oX6R3zsE`（READY，GitHub Deployment `8596002705`，正式域名 `https://www.cnfans.co.uk`、`https://cnfans.co.uk`）
+- **Cloudflare Worker Production**：`cnfansuk-catalog-api`，Version ID `599dcfe7-f2f5-4f27-ab9c-4c741cdc2d91`，部署时间 `2026-12-16T09:59:10.643Z`，流量 `100%`，Tag `shipping-v3.2`，源码 Commit `8270548a250b0bc4be424ece005456e774b73bc7`
+- **D1 / R2 变更**：本次无 D1 写入与 Schema Migration（生产历史订单维持 `150` 笔，`0` 笔 CH/NO/MC 订单，最新迁移维持 `0022_media_library_v3.sql`），未变更 R2 绑定与权限
+- **权威配送矩阵（`lib/shipping.ts` 与 `lib/checkoutCountries.ts`）**：
+  - **14 条正式 Shipping Plans / 29 个正式配送国家 / 83 个展开配送选项**（已从 Checkout 与 Worker 报价/新建订单链路移除 `CH`、`NO`、`MC`，不支持国家返回 `400 UNSUPPORTED_DELIVERY_COUNTRY` 且不回退 V1 模板；历史订单读取与同 `checkoutSessionId` 幂等重试保持不受影响）
+  - **英国（`GB` / GBP）**：Royal Mail Tracked `£10`（推荐、包邮资格）、Evri `£10`（包邮资格）、FedEx Priority `£35`（不包邮）；包邮门槛 **`£180`**
+  - **德国、荷兰、爱尔兰（`DE / NL / IE` / EUR）**：DHL `€10`（唯一推荐标准配送、包邮资格）、FedEx Priority `€40`（不包邮），**严禁新增 `eu-dhl-alternative`**；包邮门槛 **`€200`**
+  - **其余 24 个欧洲国家（`FR / IT / PL / BE / ES / PT` + 18 个 PostPlus 国家 / EUR）**：本地推荐标准配送 `€10`（Colis Privé / IT Post / InPost / bpost / CTT / PostPlus，包邮资格）、第二选项 DHL `€15`（**不包邮**）、FedEx Priority `€40`（**不包邮**）；包邮门槛 **`€200`**
+  - **美国（`US` / USD）**：USPS `$12`（推荐、包邮资格）、FedEx Priority `$45`（不包邮）；包邮门槛 **`$250`**
+  - **独立币种包邮配置**：`FREE_SHIPPING_THRESHOLDS = { GBP: 180, EUR: 200, USD: 250 }` 与 `getFreeShippingThreshold(currency)`，Checkout、Worker 与 SEO/GEO 统一读取，不再混用单值 `180`
+- **双端同步发布要求**：Checkout 前端与 Cloudflare Worker 共享 `lib/shipping.ts`，后续任何运费、配送国家或包邮门槛变更必须同步发布 GitHub `main`、Vercel Production 与 Cloudflare Worker，严禁关闭 `expectedQuoteMatches()` 报价校验
+- **回滚基准**：
+  - Vercel 上一正式部署：`dpl_A5xtv874hQGmw7ug1MzMc1ejrF8d`（Commit `ff1e32b31334c4ace42f8e0bb4b545925f3fdb00`）
+  - Cloudflare Worker 上一正式版本：`3f45ce19-13c3-455e-aa4b-afce5b413220`（Tag `media-v3.0.3`，Commit `f57f9a4261bc604cb620da6ca248a3d486448395`）
