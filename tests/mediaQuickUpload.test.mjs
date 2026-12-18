@@ -15,8 +15,8 @@ test("photo templates use fixed English roles and preserve the distinction betwe
 test("English naming preserves template role and case number while keeping order number out of metadata", () => {
   const title = "Fixture / Coat ORD-TEST-123";
   const name = namingForQuickPhoto(title, "3XL", measureRoles.upper[0], "实测案例007", "ORD-TEST-123");
-  assert.equal(name.base, "Fixture - Coat - 3XL - Case007 - Chest Width");
-  assert.equal(name.alt, "Fixture - Coat - Chest Width - Size 3XL");
+  assert.equal(name.base, "Fixture - Coat - 3XL - Case007 - Flat Chest Width");
+  assert.equal(name.alt, "Fixture - Coat - Flat Chest Width - Size 3XL");
   assert.equal(namingForQuickPhoto("Coat", "", photoRoles.upper[0]).base, "Coat - Front View");
   assert.doesNotMatch(name.base + name.alt, /ORD-TEST|\.webp/);
 });
@@ -25,7 +25,7 @@ test("measurement preparation retains original units and keeps component and mea
   assert.equal(quickMeasurement("upper", measureRoles.upper[0], { value: "", unit: "inch" }), null);
   const draft = { value: "22.5", unit: "inch" };
   assert.deepEqual(quickMeasurement("upper", measureRoles.upper[0], draft), {
-    key: "upper:chest-width", label: "Chest Width", kind: "flat-width", value: 22.5, unit: "inch",
+    key: "upper:chest-width", label: "Flat Chest Width", kind: "flat-width", value: 22.5, unit: "inch",
   });
   const trouser = quickMeasurement("trousers", measureRoles.trousers[1], draft);
   assert.equal(trouser.label, "Trouser Length");

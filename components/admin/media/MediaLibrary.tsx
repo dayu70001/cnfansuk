@@ -534,10 +534,7 @@ export function MediaLibrary({ initialQuickSource }: { initialQuickSource?: Quic
     setBusy(true);
     replaceJobs([...jobsRef.current, ...prepared]);
     try {
-      await Promise.all([
-        runUploadJobs(prepared.filter((job) => !job.fitCase), 1),
-        runUploadJobs(prepared.filter((job) => Boolean(job.fitCase)), 1),
-      ]);
+      await runUploadJobs(prepared, 4);
     } finally {
       setBusy(false);
       await Promise.allSettled([loadOverviewAndCategories(), loadAssets(), loadFolders(activeFolder?.id || null)]);

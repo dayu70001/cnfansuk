@@ -16,7 +16,7 @@ export type MediaQueueConfig = {
 
 export const mediaQueueConfig: MediaQueueConfig = {
   fileConcurrency: 4,
-  prepareConcurrency: 2,
+  prepareConcurrency: 3,
   chunkConcurrency: 2,
   requestConcurrency: 6,
   retryAttempts: 2,

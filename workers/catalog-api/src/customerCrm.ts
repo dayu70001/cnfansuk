@@ -840,7 +840,8 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
       if (category === "cat-sizing") values.push(category);
     }
     const rows = await all(env, `SELECT c.id,c.product_code,c.product_title_snapshot,c.order_number,c.order_item_id,c.actual_made_size,
-      c.measured_at,c.updated_at,c.media_edit_token,p.category,
+      c.media_template,c.top_actual_size,c.bottom_actual_size,
+      c.measured_at,c.updated_at,c.media_edit_token,p.category,p.subcategory,
        EXISTS(SELECT 1 FROM media_fit_measurements m WHERE m.case_id=c.id AND m.value_cm IS NOT NULL) AS has_measurements,
        (SELECT COUNT(*) FROM media_assets a WHERE a.id IN (${mediaV3CasePhotoIds})
          AND a.category_id='cat-product' AND a.media_type='image' AND a.upload_status='ready' AND a.deleted_at IS NULL) AS product_photo_count,
@@ -850,13 +851,13 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
         LEFT JOIN media_fit_case_assets l ON l.asset_id=a.id AND l.case_id=c.id
         WHERE a.id IN (${mediaV3CasePhotoIds}) AND a.category_id='cat-product' AND a.media_type='image'
           AND a.upload_status='ready' AND a.deleted_at IS NULL
-        ORDER BY CASE WHEN l.media_slot='front' THEN 0 ELSE 1 END,a.sequence_number,a.id LIMIT 1) END AS cover_id
+        ORDER BY CASE WHEN l.media_slot IN ('front','top-front') THEN 0 ELSE 1 END,a.sequence_number,a.id LIMIT 1) END AS cover_id
       FROM media_fit_cases c LEFT JOIN products p ON p.product_code=c.product_code
       WHERE ${filter.join(" AND ")} ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?`, [category || "", ...values, limit+1, offset]);
     return json(request, { cases: rows.slice(0,limit), more: rows.length > limit });
   }
   if (!caseId || !ID.test(caseId)) return fail(request, "实测案例无效。", 404);
-  const fitCase = await first(env, `SELECT c.*, p.category FROM media_fit_cases c LEFT JOIN products p
+  const fitCase = await first(env, `SELECT c.*, p.category, p.subcategory FROM media_fit_cases c LEFT JOIN products p
     ON p.product_code=c.product_code WHERE c.id=?`, [caseId]);
   if (!fitCase) return fail(request, "未找到实测案例。", 404);
   if (request.method === "GET") {
@@ -882,6 +883,13 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
   const previousAssets = await mediaV3CaseAssets(env, fitCase);
   const archived = input.archive === true;
   const size = text(input.actualMadeSize, 60);
+  const templateRaw = typeof input.templateType === "string" ? input.templateType.trim() : undefined;
+  if (templateRaw !== undefined && !["", "tops", "bottoms", "sets", "generic"].includes(templateRaw)) {
+    return fail(request, "素材模板类型无效。", 400);
+  }
+  const mediaTemplate = templateRaw !== undefined ? templateRaw : String(fitCase.media_template || "");
+  const topActualSize = input.topActualSize !== undefined ? text(input.topActualSize, 60) : String(fitCase.top_actual_size || "");
+  const bottomActualSize = input.bottomActualSize !== undefined ? text(input.bottomActualSize, 60) : String(fitCase.bottom_actual_size || "");
   const measurements = fitMeasurements(input.measurements);
   const removeKeys = input.removeMeasurements ?? [];
   const photos = input.photos;
@@ -890,17 +898,24 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
     || !Array.isArray(photos) || photos.length > 60)) return fail(request, "请核对实际尺码、照片和测量数值。", 400);
   const selected = new Map<string,string>();
   if (!archived && Array.isArray(photos)) {
+    const previousSet = new Set(previousAssets.map((asset) => String(asset.id)));
+    const newAssetIds: string[] = [];
     for (const photo of photos) {
       if (!isRecord(photo) || !ID.test(String(photo.id)) || selected.has(String(photo.id))
         || typeof photo.slot !== "string" || !/^[a-z0-9-]{0,60}$/.test(photo.slot)) return fail(request, "照片位置无效。", 400);
       const assetId = String(photo.id);
-      if (!previousAssets.some((asset) => asset.id === assetId) && !await first(env, `SELECT a.id FROM media_assets a
-        WHERE a.id=? AND a.visibility='private' AND a.media_type='image' AND a.upload_status='ready' AND a.deleted_at IS NULL
+      selected.set(assetId, photo.slot);
+      if (!previousSet.has(assetId)) newAssetIds.push(assetId);
+    }
+    if (newAssetIds.length) {
+      const placeholders = newAssetIds.map(() => "?").join(",");
+      const validRows = await all(env, `SELECT a.id FROM media_assets a
+        WHERE a.id IN (${placeholders}) AND a.visibility='private' AND a.media_type='image' AND a.upload_status='ready' AND a.deleted_at IS NULL
         AND a.category_id IN ('cat-product','cat-sizing') AND EXISTS (SELECT 1 FROM media_upload_sessions s
           WHERE s.asset_id=a.id AND s.batch_id=? AND s.target='original')
         AND NOT EXISTS (SELECT 1 FROM media_fit_case_assets l WHERE l.asset_id=a.id AND l.case_id<>?)`,
-      [assetId, caseId, caseId])) return fail(request, "照片未上传完成，或不属于当前案例。", 409);
-      selected.set(assetId, photo.slot);
+      [...newAssetIds, caseId, caseId]);
+      if (validRows.length !== newAssetIds.length) return fail(request, "照片未上传完成，或不属于当前案例。", 409);
     }
   }
   // Published URLs and actual-size lookups depend on these links and the actual size, not on numeric values.
@@ -914,6 +929,9 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
   const statements = [env.DB.prepare(`UPDATE media_fit_cases SET media_edit_token=?, updated_at=CURRENT_TIMESTAMP,
     media_archived_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END,
     actual_made_size=CASE WHEN ?=1 THEN actual_made_size ELSE ? END,
+    media_template=CASE WHEN ?=1 THEN media_template ELSE ? END,
+    top_actual_size=CASE WHEN ?=1 THEN top_actual_size ELSE ? END,
+    bottom_actual_size=CASE WHEN ?=1 THEN bottom_actual_size ELSE ? END,
     measurements_confirmed=CASE WHEN ?=1 AND NOT EXISTS (SELECT 1 FROM media_assets a
       WHERE a.visibility='public' AND (EXISTS (SELECT 1 FROM media_fit_case_assets l WHERE l.asset_id=a.id AND l.case_id=?)
         OR (?='' AND EXISTS (SELECT 1 FROM media_upload_sessions s WHERE s.asset_id=a.id AND s.batch_id=? AND s.target='original'))))
@@ -921,6 +939,7 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
     WHERE id=? AND media_edit_token=? AND media_archived_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM json_each(?) changed JOIN media_assets a ON a.id=changed.value WHERE a.visibility='public')`)
     .bind(operation, Number(archived), Number(archived), size,
+      Number(archived), mediaTemplate, Number(archived), topActualSize, Number(archived), bottomActualSize,
       Number(Boolean(archived || measurements?.length || (Array.isArray(removeKeys) && removeKeys.length))),
       caseId,input.revision,caseId,caseId,input.revision,changedIds)];
   if (archived) {
@@ -1089,14 +1108,111 @@ export async function handleMediaRelations(request: Request, env: CrmEnv, pathna
     const input = await body(request);
     const ids = Array.isArray(input?.assetIds) ? [...new Set(input.assetIds.filter((value): value is string => typeof value === "string" && ID.test(value)))].slice(0, 100) : [];
     if (!input || !ids.length || ids.length > 100) return fail(request, "请选择1至100个有效素材。", 400);
-    let succeeded = 0; const failed: Array<{ assetId: string; error: string }> = [];
-    for (const assetId of ids) {
-      const cloned = new Request(`${new URL(request.url).origin}/admin/media-relations/assets/${assetId}/apply`, { method: "POST", headers: request.headers, body: JSON.stringify(input) });
-      const response = await handleMediaRelations(cloned, env, `/admin/media-relations/assets/${assetId}/apply`);
-      if (response.ok) succeeded += 1;
-      else { const result = await response.json().catch(() => ({})) as { error?: string }; failed.push({ assetId, error: result.error || "关联失败" }); }
+    const mode = input.mode === "replace" ? "replace" : "append";
+    const products = Array.isArray(input.products) ? input.products.slice(0, 20) : [];
+    const orders = Array.isArray(input.orders) ? input.orders.slice(0, 20) : [];
+    const customers = Array.isArray(input.customers) ? input.customers.slice(0, 10) : [];
+    if (products.length + orders.length + customers.length > 40) return fail(request, "一次关联数量不能超过40个目标。", 400);
+
+    // Resolve all target products, orders, and customers ONCE instead of N times per asset.
+    const resolvedProducts: Array<{ product_code: string; title: string; slug: string; urlValue: string }> = [];
+    for (const item of products) {
+      if (!isRecord(item)) return fail(request, "商品关联格式无效。", 400);
+      const raw = text(item.productCode ?? item.productUrl, 500);
+      const parsed = safeProductLookup(raw);
+      if (!parsed) return fail(request, "商品关联只接受CNFANS站内链接、商品编号或名称。", 400);
+      const product = parsed.slug
+        ? await first<Row>(env, "SELECT product_code, slug, title FROM products WHERE slug=?", [parsed.slug])
+        : await first<Row>(env, "SELECT product_code, slug, title FROM products WHERE product_code=? OR title=? LIMIT 1", [text(item.productCode, 120), text(item.productCode, 120)]);
+      if (!product) return fail(request, `商品不存在：${raw || "空编号"}。`, 404);
+      resolvedProducts.push({
+        product_code: String(product.product_code),
+        title: String(product.title || ""),
+        slug: String(product.slug || ""),
+        urlValue: `/product/${encodeURIComponent(text(product.slug, 180))}`,
+      });
     }
-    return json(request, { ok: failed.length === 0, succeeded, failedCount: failed.length, failed });
+    const resolvedOrders: Array<{
+      orderNumber: string; orderItemId: number; productCode: string; orderSize: string;
+      actualMadeSize: string; actualShippedSize: string; snapshot: string; customerId: string | null;
+    }> = [];
+    for (const item of orders) {
+      if (!isRecord(item)) return fail(request, "订单关联格式无效。", 400);
+      const orderNumber = text(item.orderNumber, 40);
+      const order = await first<Row>(env, "SELECT id FROM orders WHERE order_number=?", [orderNumber]);
+      if (!order) return fail(request, `订单不存在：${orderNumber || "空订单号"}。`, 404);
+      const orderItemId = Number(item.orderItemId || 0);
+      if (!Number.isInteger(orderItemId) || orderItemId < 0) return fail(request, "订单明细编号无效。", 400);
+      let orderItem: Row | null = null;
+      if (orderItemId) orderItem = await first(env, "SELECT id, product_code, title, slug, product_url, size, color, quantity FROM order_items WHERE id=? AND order_id=?", [orderItemId, order.id]);
+      if (orderItemId && !orderItem) return fail(request, "该订单明细不属于所选订单。", 409);
+      if (!orderItem && Number(item.orderItemId) !== 0) return fail(request, "订单明细不存在。", 404);
+      const productCode = text(item.productCode ?? orderItem?.product_code, 120);
+      if (orderItem && item.productCode && productCode !== orderItem.product_code) return fail(request, "所选商品与订单明细不一致。", 409);
+      const link = await first<{ customer_id: string }>(env, "SELECT customer_id FROM crm_order_links WHERE order_number=?", [orderNumber]);
+      resolvedOrders.push({
+        orderNumber, orderItemId, productCode, orderSize: text(orderItem?.size, 60),
+        actualMadeSize: text(item.actualMadeSize, 60), actualShippedSize: text(item.actualShippedSize, 60),
+        snapshot: orderItem ? JSON.stringify(orderItem) : "{}", customerId: link?.customer_id || null,
+      });
+    }
+    const resolvedCustomers: Array<{ customerId: string; wearerId: string | null; customerCode: string; wearerLabel: string }> = [];
+    for (const item of customers) {
+      if (!isRecord(item)) return fail(request, "客户关联格式无效。", 400);
+      const customerId = text(item.customerId, 40);
+      const customer = await first<Row>(env, "SELECT id, customer_code FROM crm_customers WHERE id=?", [customerId]);
+      if (!customer) return fail(request, "所选客户不存在。", 404);
+      const wearerId = text(item.wearerId, 40);
+      if (wearerId && !await first(env, "SELECT id FROM crm_wearers WHERE id=? AND customer_id=?", [wearerId, customerId])) return fail(request, "穿着者档案不属于所选客户。", 409);
+      const wearer = wearerId ? await first<{ label: string }>(env, "SELECT label FROM crm_wearers WHERE id=?", [wearerId]) : null;
+      resolvedCustomers.push({ customerId, wearerId: wearerId || null, customerCode: String(customer.customer_code || ""), wearerLabel: wearer?.label || "" });
+    }
+    const hasReplaceDeletes = mode === "replace" && (input.replaceProducts === true || input.replaceOrders === true || input.replaceCustomers === true);
+    if (!hasReplaceDeletes && !resolvedProducts.length && !resolvedOrders.length && !resolvedCustomers.length) {
+      return fail(request, "请选择需要建立或解除的关联。", 400);
+    }
+
+    const readyRows = await all(env, `SELECT id FROM media_assets WHERE id IN (${ids.map(() => "?").join(",")}) AND upload_status='ready'`, ids);
+    const readySet = new Set(readyRows.map((row) => String(row.id)));
+    const readyIds = ids.filter((assetId) => readySet.has(assetId));
+    const failed: Array<{ assetId: string; error: string }> = ids
+      .filter((assetId) => !readySet.has(assetId))
+      .map((assetId) => ({ assetId, error: "素材不存在或尚未处理完成。" }));
+
+    if (readyIds.length) {
+      const statements: D1PreparedStatement[] = [];
+      for (const assetId of readyIds) {
+        if (mode === "replace") {
+          if (input.replaceProducts === true) statements.push(env.DB.prepare("DELETE FROM media_asset_products WHERE asset_id=?").bind(assetId));
+          if (input.replaceOrders === true) statements.push(env.DB.prepare("DELETE FROM media_asset_orders WHERE asset_id=?").bind(assetId));
+          if (input.replaceCustomers === true) statements.push(env.DB.prepare("DELETE FROM media_asset_customers WHERE asset_id=?").bind(assetId));
+        }
+        for (const p of resolvedProducts) {
+          statements.push(env.DB.prepare(`INSERT INTO media_asset_products (asset_id, product_code, product_title_snapshot, product_slug_snapshot, product_url_snapshot)
+            VALUES (?, ?, ?, ?, ?) ON CONFLICT(asset_id, product_code) DO UPDATE SET product_title_snapshot=excluded.product_title_snapshot,
+            product_slug_snapshot=excluded.product_slug_snapshot, product_url_snapshot=excluded.product_url_snapshot, relationship_status='active'`)
+            .bind(assetId, p.product_code, p.title, p.slug, p.urlValue));
+        }
+        for (const o of resolvedOrders) {
+          statements.push(env.DB.prepare(`INSERT INTO media_asset_orders (asset_id, order_number, order_item_id, product_code, order_size_snapshot, actual_made_size, actual_shipped_size, order_item_snapshot_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(asset_id, order_number, order_item_id) DO UPDATE SET product_code=excluded.product_code,
+            order_size_snapshot=excluded.order_size_snapshot, actual_made_size=excluded.actual_made_size, actual_shipped_size=excluded.actual_shipped_size,
+            order_item_snapshot_json=excluded.order_item_snapshot_json, relationship_status='active', updated_at=CURRENT_TIMESTAMP`)
+            .bind(assetId, o.orderNumber, o.orderItemId, o.productCode, o.orderSize, o.actualMadeSize, o.actualShippedSize, o.snapshot));
+          if (o.customerId) {
+            statements.push(env.DB.prepare(`INSERT OR IGNORE INTO media_asset_customers (asset_id, customer_id, customer_code_snapshot, wearer_label_snapshot)
+              SELECT ?, id, customer_code, '' FROM crm_customers WHERE id=?`).bind(assetId, o.customerId));
+          }
+        }
+        for (const c of resolvedCustomers) {
+          statements.push(env.DB.prepare(`INSERT INTO media_asset_customers (asset_id, customer_id, wearer_id, customer_code_snapshot, wearer_label_snapshot)
+            VALUES (?, ?, ?, ?, ?) ON CONFLICT(asset_id, customer_id, wearer_id) DO UPDATE SET customer_code_snapshot=excluded.customer_code_snapshot,
+            wearer_label_snapshot=excluded.wearer_label_snapshot`).bind(assetId, c.customerId, c.wearerId, c.customerCode, c.wearerLabel));
+        }
+      }
+      if (statements.length) await env.DB.batch(statements);
+    }
+    return json(request, { ok: failed.length === 0, succeeded: readyIds.length, failedCount: failed.length, failed });
   }
   if (rest[0] === "fit-cases" && request.method === "GET") {
     if (rest[1]) {
@@ -1208,15 +1324,19 @@ export async function handleMediaRelations(request: Request, env: CrmEnv, pathna
     if (!sizingAssets) return fail(request, "实测素材必须是当前商品的私有文件，且尚未属于其他案例。", 409);
     const { folder: caseFolder, caseNumber } = await createFitCaseFolder(env, product, productCode, actualMadeSize, caseId);
     if (!caseFolder) return fail(request, "实测案例文件夹未能创建。", 503);
+    const mediaTemplateRaw = typeof input.templateType === "string" ? input.templateType.trim() : "";
+    if (!["", "tops", "bottoms", "sets", "generic"].includes(mediaTemplateRaw)) return fail(request, "素材模板类型无效。", 400);
+    const topActualSize = text(input.topActualSize, 60);
+    const bottomActualSize = text(input.bottomActualSize, 60);
     const statements: D1PreparedStatement[] = [env.DB.prepare(`INSERT INTO media_fit_cases
       (id, product_code, product_title_snapshot, order_number, order_item_id, customer_id, wearer_id, customer_label_snapshot, wearer_label_snapshot,
-      wearer_height_cm, wearer_weight_kg, reference_size_snapshot_json, actual_made_size, actual_shipped_size, actual_color, measured_at, notes, order_size_snapshot, measurements_confirmed)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      wearer_height_cm, wearer_weight_kg, reference_size_snapshot_json, actual_made_size, actual_shipped_size, actual_color, measured_at, notes, order_size_snapshot, measurements_confirmed, media_template, top_actual_size, bottom_actual_size)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(caseId, productCode, product.title, orderNumber, orderItemId || null,
         customerId, wearerId, customerLabel?.customer_code || "", wearer?.label || "", profile?.height_cm ?? number(input.heightCm,30,260),
         profile?.weight_kg ?? number(input.weightKg,2,400), JSON.stringify(profile || {}), actualMadeSize, text(input.actualShippedSize,60),
         text(input.color,80), text(input.measuredAt,40) || new Date().toISOString(), text(input.notes,2000),
-        text(orderItem?.size,60), input.confirmMeasurements === true && measurements.length ? 1 : 0)];
+        text(orderItem?.size,60), input.confirmMeasurements === true && measurements.length ? 1 : 0, mediaTemplateRaw, topActualSize, bottomActualSize)];
     for (const assetId of assetIds) statements.push(env.DB.prepare("INSERT OR IGNORE INTO media_fit_case_assets (case_id, asset_id) SELECT ?, id FROM media_assets WHERE id=? AND upload_status='ready'").bind(caseId, assetId));
     if (caseFolder && caseNumber) {
       const firstMeasurement = measurements.find((measurement) => isRecord(measurement) && text(measurement.label, 80));

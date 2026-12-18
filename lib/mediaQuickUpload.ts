@@ -34,12 +34,12 @@ export const reversibleRoles: PhotoRole[] = [
 export const photoRoles: Record<Garment, PhotoRole[]> = { upper: [front, back, inside], trousers: [front, back] };
 export const measureRoles: Record<Garment, PhotoRole[]> = {
   upper: [
-    { key: "chest-width", zh: "平铺胸宽", en: "Chest Width", kind: "flat-width" },
+    { key: "chest-width", zh: "平铺胸宽", en: "Flat Chest Width", kind: "flat-width" },
     { key: "body-length", zh: "衣长", en: "Body Length", kind: "length" },
     { key: "sleeve-length", zh: "袖长", en: "Sleeve Length", kind: "length" },
   ],
   trousers: [
-    { key: "waist-width", zh: "平铺腰宽", en: "Waist Width", kind: "flat-width" },
+    { key: "waist-width", zh: "平铺腰宽", en: "Flat Waist Width", kind: "flat-width" },
     { key: "trouser-length", zh: "裤长", en: "Trouser Length", kind: "length" },
   ],
 };

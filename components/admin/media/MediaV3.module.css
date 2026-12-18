@@ -60,9 +60,21 @@
 .footer p { flex: 1 1 100%; margin: 0; }
 .recordHeading { margin-bottom: 8px; overflow-wrap: anywhere; }
 .recordHeading > div { flex: 1 1 240px; }
-.size { display: flex; align-items: center; gap: 8px; }
+.size { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .size input { width: 100px; }
+.templateBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--paper); }
+.templateTabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.templateTabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.regionBlock { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--white); }
+.regionHeader { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.measureHint { font-size: .82rem; color: var(--ink-soft); margin: 0; }
+.preservedBox { padding: 8px 10px; border: 1px dashed var(--clay); border-radius: 8px; background: var(--paper); display: grid; gap: 6px; }
+.slotBadge { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 4px; font-size: .74rem; background: rgb(27 26 22 / 78%); color: #fff; pointer-events: none; }
+.slotBadgeDone { background: rgb(27 110 62 / 86%); }
+.slotBadgeFail { background: rgb(149 41 42 / 90%); }
+.slotRetry { font-size: .78rem; padding: 2px 7px; border-color: #95292a; color: #95292a; }
 .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.slotsTwo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .slot { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .slot strong { font-size: .9rem; }
 .photoBox { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: clamp(76px, 16.5dvh, 175px); border-radius: 6px; background: var(--paper); }

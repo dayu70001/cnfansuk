@@ -132,10 +132,9 @@ test("V3.0.3 frontend upload pipeline preserves image specs, fast-path fallback,
   assert.match(mediaV3Src, /const result = await uploadBatch\(/);
   assert.match(mediaV3Src, /if \(failed\) setError\([\s\S]*else onDone\(\)/);
   assert.match(mediaV3Src, /setItems\(\(current\) => current\.filter\(\(_, idx\) => idx !== i\)\)/);
-  // CaseEditor separates concurrent file transfer from ordered /apply and atomic PATCH
-  assert.match(caseEditorSrc, /await runPool\(draftEntries,/);
-  assert.match(caseEditorSrc, /createOrderedExecutor\(\)/);
-  assert.match(caseEditorSrc, /for \(const \[index, \{ role, photo \}\] of entries\.entries\(\)\)/);
+  // CaseEditor separates concurrent file transfer from batched /bulk-apply and atomic PATCH
+  assert.match(caseEditorSrc, /await uploadCaseDrafts\(/);
+  assert.match(caseEditorSrc, /relationsApi\}\/bulk-apply/);
   assert.match(caseEditorSrc, /relationsApi\}\/fit-cases-v3\/\$\{caseId\.current\}/);
   // Preserves V3.0.2 public photo guard
   assert.match(caseEditorSrc, /修改实际尺码、移除或替换公开照片前/);

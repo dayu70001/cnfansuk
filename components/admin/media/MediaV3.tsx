@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { QuickOrderItem, QuickProduct } from "@/lib/mediaQuickUpload";
-import { mediaApi, mediaCategories, mediaManagementCategories, privateMedia, relationsApi, requestMedia, uploadBatch, writeMedia, type BatchItem, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
+import { mediaApi, mediaCategories, mediaManagementCategories, privateMedia, relationsApi, requestMedia, uploadBatch, uploadMedia, writeMedia, type BatchItem, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
 import { summarizeProgress } from "@/lib/mediaUploadQueue";
 import { FileControl, MediaV3CaseEditor, type CaseDetail, type CaseSource, type CaseSummary } from "./MediaV3CaseEditor";
 import { MediaV3Modal } from "./MediaV3Modal";
@@ -25,7 +25,7 @@ function message(error: unknown) { return error instanceof Error ? error.message
 function isOrderNumber(value: string) { return /^CNF-\d{6}-\d+$/i.test(value); }
 function caseSource(item: CaseSummary, detail: CaseDetail): CaseSource {
   return { product:{ product_code:item.product_code,title:item.product_title_snapshot,category:detail.case.category,
-    subcategory:null,slug:"",status:"",image_url:null }, order:item.order_number && item.order_item_id ?
+    subcategory:detail.case.subcategory ?? item.subcategory ?? null,slug:"",status:"",image_url:null }, order:item.order_number && item.order_item_id ?
       { number:item.order_number,id:item.order_item_id,size:detail.case.order_size_snapshot } : undefined };
 }
 
@@ -48,6 +48,24 @@ function Thumb({ asset }: { asset: Asset }) {
   return <img src={src} alt={asset.display_name} loading="lazy" decoding="async" />;
 }
 
+const SimpleUploadRow = memo(function SimpleUploadRow({
+  draft, item, busy, onRetry, onRemove,
+}: {
+  draft: UploadDraft; item?: BatchItem; busy: boolean; onRetry: () => void; onRemove: () => void;
+}) {
+  const label = item
+    ? { waiting: "等待中", original: "原图上传中", preview: "生成预览中", done: "已完成", failed: `失败：${item.error || ""}` }[item.status]
+    : "";
+  return <div className={styles.row}>
+    <span>{draft.file.name}</span>
+    {item && <small>{label}</small>}
+    <div className={styles.actions}>
+      {item?.status === "failed" && <button type="button" disabled={busy} onClick={onRetry}>重试</button>}
+      <button type="button" disabled={busy && item && (item.status === "original" || item.status === "preview")} onClick={onRemove}>移除</button>
+    </div>
+  </div>;
+});
+
 function SimpleUpload({ category, onDone, close }: { category:MediaCategory; onDone:()=>void; close:()=>void }) {
   const [files,setFiles] = useState<UploadDraft[]>([]);
   const [busy,setBusy] = useState(false);
@@ -55,6 +73,21 @@ function SimpleUpload({ category, onDone, close }: { category:MediaCategory; onD
   const [error,setError] = useState("");
   const batch = useRef(crypto.randomUUID());
   const running = useRef(false);
+  const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingItems = useRef<BatchItem[] | null>(null);
+
+  const flushItems = useCallback(() => {
+    if (updateTimer.current) { clearTimeout(updateTimer.current); updateTimer.current = null; }
+    if (pendingItems.current) { setItems(pendingItems.current); pendingItems.current = null; }
+  }, []);
+  const scheduleItems = useCallback((next: BatchItem[]) => {
+    pendingItems.current = next;
+    const settled = next.every((item) => item.status === "done" || item.status === "failed");
+    if (settled) { flushItems(); return; }
+    if (!updateTimer.current) updateTimer.current = setTimeout(flushItems, 50);
+  }, [flushItems]);
+  useEffect(() => () => { if (updateTimer.current) clearTimeout(updateTimer.current); }, []);
+
   const progress = summarizeProgress(items);
   async function save(event:FormEvent) {
     event.preventDefault();
@@ -63,28 +96,54 @@ function SimpleUpload({ category, onDone, close }: { category:MediaCategory; onD
     try {
       const result = await uploadBatch(files,batch.current,category.id,{
         precise:(draft) => ["cat-review","cat-packing"].includes(category.id) || draft.file.type === "image/png",
-        onUpdate:setItems,
+        onUpdate:scheduleItems,
       });
+      flushItems();
       const failed = result.filter((item) => item.status === "failed").length;
-      if (failed) setError(`${failed} 个文件上传失败，可再次点击“重试失败项”；已完成的文件不会重复上传。`);
+      if (failed) setError(`${failed} 个文件上传失败，可单独点击“重试”或“重试失败项”；已完成的文件不会重复上传。`);
       else onDone();
     } catch (cause) { setError(message(cause)); }
-    finally { running.current=false;setBusy(false); }
+    finally { flushItems(); running.current=false;setBusy(false); }
+  }
+  async function retryOne(index: number) {
+    const draft = files[index];
+    if (!draft || running.current) return;
+    running.current = true; setBusy(true); setError("");
+    setItems((current) => current.map((it, idx) => idx === index ? { status: "original", percent: draft.originalDone ? 75 : 0 } : it));
+    try {
+      await uploadMedia(draft, batch.current, category.id, {
+        precise: ["cat-review", "cat-packing"].includes(category.id) || draft.file.type === "image/png",
+        onStage: (stage) => setItems((current) => current.map((it, idx) => idx === index ? { ...it, status: stage } : it)),
+        onProgress: (percent) => setItems((current) => current.map((it, idx) => idx === index ? { ...it, percent } : it)),
+      });
+      setItems((current) => current.map((it, idx) => idx === index ? { status: "done", percent: 100 } : it));
+    } catch (cause) {
+      const err = message(cause);
+      setItems((current) => current.map((it, idx) => idx === index ? { ...it, status: "failed", error: err } : it));
+      setError(`${draft.file.name} 重试失败：${err}`);
+    } finally {
+      running.current = false; setBusy(false);
+    }
   }
   return <MediaV3Modal title={`${category.label} · 上传`} busy={busy} dirty={files.length > 0} onClose={close} onSubmit={save}
     actions={<button type="submit" className={styles.primary} disabled={busy || !files.length}>{progress.failed ? "重试失败项" : "保存"}</button>}>
-    <fieldset disabled={busy}>
+    <fieldset>
     <FileControl label="选择或拖入图片、视频" video multiple onFiles={(added) => setFiles((current) => [
       ...current, ...added.map((file) => ({ file,requestId:crypto.randomUUID() })),
     ])}/>
     {items.length > 0 && <p role="status">共 {progress.total} · 已完成 {progress.finished} · 处理中 {progress.running}（原图 {progress.original} / 预览 {progress.preview}） · 等待中 {progress.waiting} · 失败 {progress.failed} · {progress.percent}%</p>}
     {error && <p className={styles.error} role="alert">{error}</p>}
-    {files.map((draft,i) => <div className={styles.row} key={draft.requestId}>{draft.file.name}
-      {items[i] && <small>{{waiting:"等待中",original:"原图上传中",preview:"生成预览中",done:"已完成",failed:`失败：${items[i].error || ""}`}[items[i].status]}</small>}
-      <button type="button" onClick={() => {
+    {files.map((draft,i) => <SimpleUploadRow
+      key={draft.requestId}
+      draft={draft}
+      item={items[i]}
+      busy={busy}
+      onRetry={() => void retryOne(i)}
+      onRemove={() => {
         setFiles((current) => current.filter((item) => item !== draft));
         setItems((current) => current.filter((_, idx) => idx !== i));
-      }}>移除</button></div>)}
+      }}
+    />)}
   </fieldset>
   </MediaV3Modal>;
 }

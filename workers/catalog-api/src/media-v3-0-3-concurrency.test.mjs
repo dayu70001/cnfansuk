@@ -242,9 +242,9 @@ test("small-file fast path (<= 4 MiB) skips temp chunks & multipart, cuts R2 ops
   assert.equal(payload.asset.uploadStatus, "ready");
   assert.equal(payload.asset.visibility, "private");
 
-  // Verify R2 op savings: 1 HEAD + 1 PUT, zero multipart, zero temp chunk GET/DELETE
+  // Verify R2 op savings: 0 HEAD + 1 conditional PUT (etagDoesNotMatch), zero multipart, zero temp chunk GET/DELETE
   assert.deepEqual(ctx.MEDIA_PRIVATE.ops, {
-    head: 1, get: 0, put: 1, delete: 0,
+    head: 0, get: 0, put: 1, delete: 0,
     createMultipart: 0, uploadPart: 0, completeMultipart: 0, abortMultipart: 0,
   });
   assert.deepEqual([...ctx.MEDIA_PRIVATE.store.keys()], [`originals/${init.assetId}/source.jpg`]);
@@ -328,14 +328,16 @@ test("small-file fast path recovers cleanly from transient R2 PUT 503 and D1 bat
   assert.equal(r2.status, 503);
   assert.equal(ctx.MEDIA_PRIVATE.store.has(`originals/${init.assetId}/source.jpg`), true);
 
-  // Attempt 3: existing R2 object verified & D1 commits -> 200 ready without extra PUT
-  const putsBefore = ctx.MEDIA_PRIVATE.ops.put;
+  // Attempt 3: conditional PUT sees existing object without overwriting, verifies SHA-256 via HEAD+GET, and commits D1 -> 200 ready
+  const etagBefore = ctx.MEDIA_PRIVATE.store.get(`originals/${init.assetId}/source.jpg`)?.etag;
   const r3 = await ctx.call(`/admin/media/uploads/${init.uploadSessionId}/parts/0?complete=1`, {
     method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: file,
   });
   assert.equal(r3.status, 200);
   assert.equal((await r3.json()).completed, true);
-  assert.equal(ctx.MEDIA_PRIVATE.ops.put, putsBefore);
+  assert.equal(ctx.MEDIA_PRIVATE.store.get(`originals/${init.assetId}/source.jpg`)?.etag, etagBefore);
+  assert.equal(ctx.MEDIA_PRIVATE.ops.head, 1);
+  assert.equal(ctx.MEDIA_PRIVATE.ops.get, 1);
 });
 
 test("multi-chunk finishMultipart runs bounded concurrent HEAD/GET/uploadPart and aborts on R2 GET error", async (t) => {
