@@ -106,8 +106,8 @@ export default function HowToOrderPage() {
             <h3>1. Confirm your measurements</h3>
             <p>
               Relaxed hoodies, outerwear and trousers vary by cut. Measure a favourite garment laid flat with our{" "}
-              <Link href="/cnfans-size-guide">CNFANS size guide</Link> or get an approximate starting point in the{" "}
-              <Link href="/size-recommender">Size Recommender</Link>.
+              <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link> or get an approximate starting point in the{" "}
+              <Link href="/size-recommender" prefetch={false}>Size Recommender</Link>.
             </p>
           </article>
           <article className="seo-callout-card">
@@ -126,7 +126,7 @@ export default function HowToOrderPage() {
           Checkout displays your order total before submission. Online payment is temporarily unavailable, so no payment is
           taken when the order is created. Keep your order number and use the WhatsApp button on the Payment step so we can
           confirm your order details and guide the next steps. An order request is not a payment confirmation. Read our{" "}
-          <Link href="/bank-transfer-payment-help">order and payment help</Link> for full details.
+          <Link href="/bank-transfer-payment-help" prefetch={false}>order and payment help</Link> for full details.
         </p>
       </section>
 
@@ -135,8 +135,8 @@ export default function HowToOrderPage() {
         <p>
           Normal preparation or production takes {BUSINESS_POLICY.preparationEstimate}.{" "}
           {BUSINESS_POLICY.preDispatchReviewStatement} For country-specific shipping rates, transit estimates after
-          dispatch and carrier choices, visit <Link href="/delivery">Delivery &amp; Shipping</Link>, or check updates
-          anytime on <Link href="/track-order">Track Order</Link>.
+          dispatch and carrier choices, visit <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link>, or check updates
+          anytime on <Link href="/track-order" prefetch={false}>Track Order</Link>.
         </p>
       </section>
 

@@ -230,7 +230,7 @@ export default async function CatalogPage({
       <div className="category-hero">
         <div>
           <nav className="category-breadcrumb" aria-label="Breadcrumb">
-            <Link href="/">Home</Link>
+            <Link href="/" prefetch={false}>Home</Link>
             <span>/</span>
             <span>Clothing Catalogue</span>
           </nav>
@@ -265,7 +265,7 @@ export default async function CatalogPage({
           {totalCount.toLocaleString("en-GB")} {totalCount === 1 ? "style" : "styles"}
         </p>
         {hasClearableFilters ? (
-          <Link className="catalog-clear-link" href="/catalog">
+          <Link className="catalog-clear-link" href="/catalog" prefetch={false}>
             Clear all
           </Link>
         ) : null}

@@ -148,7 +148,7 @@ export default function CustomerCarePage() {
             <h2>{group.title}</h2>
             <div>
               {group.items.map((item) => (
-                <Link href={item.href} key={item.href}>
+                <Link href={item.href} key={item.href} prefetch={false}>
                   <span>{item.title}</span>
                   <p>{item.text}</p>
                 </Link>

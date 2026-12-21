@@ -89,9 +89,9 @@ export async function FindsGuidePage({ guide }: { guide: PhaseThreeGuide }) {
         <h2>Sizing, pre-dispatch checks &amp; delivery</h2>
         <p>
           Compare flat measurements with a garment you already wear using our{" "}
-          <Link href="/cnfans-size-guide">CNFANS size guide</Link>, read how listing and order-based pre-dispatch checks
-          work on <Link href="/cnfans-qc-photos">QC &amp; pre-dispatch photos</Link>, and check country shipping rates on{" "}
-          <Link href="/delivery">Delivery &amp; Shipping</Link> or <Link href="/how-to-order">How to Order</Link>.
+          <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link>, read how listing and order-based pre-dispatch checks
+          work on <Link href="/cnfans-qc-photos" prefetch={false}>QC &amp; pre-dispatch photos</Link>, and check country shipping rates on{" "}
+          <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link> or <Link href="/how-to-order" prefetch={false}>How to Order</Link>.
         </p>
       </section>
 

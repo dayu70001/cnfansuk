@@ -191,7 +191,7 @@ export function FooterNewsletter() {
 
         <p className="footer-newsletter-privacy">
           <span>Unsubscribe anytime.</span>
-          <Link href="/privacy-policy">Privacy Policy</Link>
+          <Link href="/privacy-policy" prefetch={false}>Privacy Policy</Link>
         </p>
       </div>
     </section>

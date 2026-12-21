@@ -46,7 +46,7 @@ export async function Footer() {
           <nav className="foot-col" aria-label="Shop">
             <h4>Shop</h4>
             {shopLinks.map((item) => (
-              <Link href={item.href} key={item.href}>
+              <Link href={item.href} key={item.href} prefetch={false}>
                 {item.label}
               </Link>
             ))}
@@ -110,7 +110,7 @@ export async function Footer() {
             <nav className="foot-legal-links" aria-label="Legal">
               <Link href="/privacy-policy" prefetch={false}>Privacy Policy</Link>
               <span aria-hidden="true">·</span>
-              <Link href="/terms">Terms &amp; Conditions</Link>
+              <Link href="/terms" prefetch={false}>Terms &amp; Conditions</Link>
               <span aria-hidden="true">·</span>
               <Link href="/payment-security" prefetch={false}>Payment &amp; Security</Link>
             </nav>

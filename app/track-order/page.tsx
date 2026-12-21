@@ -145,9 +145,9 @@ export default function TrackOrderPage() {
       <section className="support-notice">
         <span>Related help</span>
         <p>
-          Read our <Link href="/delivery">delivery guidance</Link> for parcel issues, the{" "}
-          <Link href="/how-to-order">How to Order guide</Link> for the purchase steps, or{" "}
-          <Link href="/bank-transfer-payment-help">order and payment help</Link> if you are unsure about an existing order status.
+          Read our <Link href="/delivery" prefetch={false}>delivery guidance</Link> for parcel issues, the{" "}
+          <Link href="/how-to-order" prefetch={false}>How to Order guide</Link> for the purchase steps, or{" "}
+          <Link href="/bank-transfer-payment-help" prefetch={false}>order and payment help</Link> if you are unsure about an existing order status.
         </p>
       </section>
     </div>

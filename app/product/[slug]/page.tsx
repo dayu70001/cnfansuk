@@ -136,17 +136,17 @@ export default async function ProductPage({ params }: Params) {
       <JsonLd data={productSchema} />
       <JsonLd data={breadcrumbSchema} />
       <nav className="pdp-seo-breadcrumb" aria-label="Breadcrumb">
-        <Link href="/">Home</Link>
+        <Link href="/" prefetch={false}>Home</Link>
         {category ? (
           <>
             <span aria-hidden="true">/</span>
-            <Link href={`/category/${product.category}`}>{category.name}</Link>
+            <Link href={`/category/${product.category}`} prefetch={false}>{category.name}</Link>
           </>
         ) : null}
         {subcategory && subcategoryHref ? (
           <>
             <span aria-hidden="true">/</span>
-            <Link href={subcategoryHref}>{subcategory.label}</Link>
+            <Link href={subcategoryHref} prefetch={false}>{subcategory.label}</Link>
           </>
         ) : null}
       </nav>
@@ -158,7 +158,7 @@ export default async function ProductPage({ params }: Params) {
         </p>
         <div className="pdp-seo-help-links">
           {subcategory && subcategoryHref ? (
-            <Link href={subcategoryHref}>
+            <Link href={subcategoryHref} prefetch={false}>
               More {subcategory.label}
             </Link>
           ) : null}

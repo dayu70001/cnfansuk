@@ -62,8 +62,8 @@ export default function SizeGuidePage() {
         </div>
         <p>
           Use flat garment measurements in centimetres as your main sizing reference before ordering. For category-by-category
-          fit notes, read our <Link href="/cnfans-size-guide">full CNFANS UK Size Guide</Link>, or calculate an M–XXL
-          menswear starting size in the <Link href="/size-recommender">Size Recommender</Link>.
+          fit notes, read our <Link href="/cnfans-size-guide" prefetch={false}>full CNFANS UK Size Guide</Link>, or calculate an M–XXL
+          menswear starting size in the <Link href="/size-recommender" prefetch={false}>Size Recommender</Link>.
         </p>
       </section>
 

@@ -122,7 +122,7 @@ export function CartDrawer() {
             <div className="cart-items">
               {items.map((item, index) => (
                 <div className="cart-line" key={getCartLineKey(item, index)}>
-                  <Link href={`/product/${item.slug}`} className={item.image ? "cart-thumb placeholder-art has-cart-image" : "cart-thumb placeholder-art"} onClick={() => closeCart()}>
+                  <Link href={`/product/${item.slug}`} prefetch={false} className={item.image ? "cart-thumb placeholder-art has-cart-image" : "cart-thumb placeholder-art"} onClick={() => closeCart()}>
                     {item.image ? <img src={item.image} alt={item.name} onError={(event) => event.currentTarget.classList.add("image-error")} /> : null}
                     <span />
                   </Link>

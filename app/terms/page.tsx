@@ -21,7 +21,7 @@ export default function TermsPage() {
         <h2>1. About these terms</h2>
         <p>
           These terms describe use of the CNFANS UK website and the information that applies when you place an order.
-          If you have a question about an order or these terms, please <Link href="/contact">contact us</Link>.
+          If you have a question about an order or these terms, please <Link href="/contact" prefetch={false}>contact us</Link>.
         </p>
       </section>
 
@@ -54,7 +54,7 @@ export default function TermsPage() {
         <h2>5. Delivery</h2>
         <p>
           Orders are reviewed and prepared before dispatch. Delivery timing and tracking depend on the destination,
-          courier route and local processing. Read our <Link href="/delivery">Delivery information</Link> for the current process.
+          courier route and local processing. Read our <Link href="/delivery" prefetch={false}>Delivery information</Link> for the current process.
         </p>
       </section>
 
@@ -62,7 +62,7 @@ export default function TermsPage() {
         <h2>6. Returns</h2>
         <p>
           Please contact us before sending an item back so we can confirm the correct next step. See our{" "}
-          <Link href="/returns">Returns information</Link> for the current guidance.
+          <Link href="/returns" prefetch={false}>Returns information</Link> for the current guidance.
         </p>
       </section>
 
@@ -70,7 +70,7 @@ export default function TermsPage() {
         <h2>7. Product information and sizing</h2>
         <p>
           Sizing can vary by style, cut and fabric. Use the measurements on each product page as the main reference and
-          read our <Link href="/size-guide">Size Guide</Link> before ordering if you are unsure.
+          read our <Link href="/size-guide" prefetch={false}>Size Guide</Link> before ordering if you are unsure.
         </p>
       </section>
 
@@ -85,7 +85,7 @@ export default function TermsPage() {
       <section className="policy-section">
         <h2>9. Contact</h2>
         <p>
-          For questions about these terms, a product or an existing order, use our <Link href="/contact">Contact page</Link>.
+          For questions about these terms, a product or an existing order, use our <Link href="/contact" prefetch={false}>Contact page</Link>.
         </p>
       </section>
     </article>

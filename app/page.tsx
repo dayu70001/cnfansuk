@@ -133,10 +133,10 @@ export default async function Home() {
             <p className="hero-sub">CNFANS UK (cnfans.co.uk) is an independent clothing retailer selling outerwear, hoodies, tops, trousers and matching sets directly from one item, with tracked delivery across 29 UK, European and US destinations.</p>
             <p className="hero-meta">OUTERWEAR · TOPS · BOTTOMS · CO-ORDS &amp; SETS</p>
             <div className="hero-actions">
-              <Link className="btn btn-solid" href="/category/new-in">
+              <Link className="btn btn-solid" href="/category/new-in" prefetch={false}>
                 Shop New In
               </Link>
-              <Link className="link-arrow" href="#categories">
+              <Link className="link-arrow" href="#categories" prefetch={false}>
                 Explore Categories <span>→</span>
               </Link>
             </div>
@@ -180,7 +180,7 @@ export default async function Home() {
               const imageSlot = categoryImages[index];
               return (
                 <article className="home-cat-card" key={card.href}>
-                  <Link className="home-cat-media" href={card.href} aria-label={`Browse ${card.title}`}>
+                  <Link className="home-cat-media" href={card.href} prefetch={false} aria-label={`Browse ${card.title}`}>
                     <div className="home-cat-frame">
                       <div className={`cat-fill tone-${categoryTones[index] || "stone"}`}>
                         {imageSlot?.imageUrl ? (
@@ -197,12 +197,12 @@ export default async function Home() {
                   </Link>
                   <div className="home-cat-body">
                     <h3 className="home-cat-title">
-                      <Link href={card.href}>{card.title}</Link>
+                      <Link href={card.href} prefetch={false}>{card.title}</Link>
                     </h3>
                     <ul className="home-cat-subcats" aria-label={`${card.title} subcategories`}>
                       {card.subcategories.map((sub) => (
                         <li key={sub.href}>
-                          <Link href={sub.href}>{sub.label}</Link>
+                          <Link href={sub.href} prefetch={false}>{sub.label}</Link>
                         </li>
                       ))}
                     </ul>
@@ -221,7 +221,7 @@ export default async function Home() {
               <span className="eyebrow sec-head-label">Just landed</span>
               <h2>New in</h2>
             </div>
-            <Link className="view-all" href="/category/new-in">
+            <Link className="view-all" href="/category/new-in" prefetch={false}>
               Shop new in
             </Link>
           </div>
@@ -254,7 +254,7 @@ export default async function Home() {
               <span className="eyebrow">Direct retail</span>
               <h3>Order from one item with clear sizing and delivery.</h3>
               <p>Browse outerwear, tops, bottoms and matching sets with 2–3 working days normal preparation, flat measurement guidance and VAT-and-duties-included delivery across 29 UK, European and US destinations.</p>
-              <Link className="btn btn-solid" href={homepage.apparelEdit.buttonHref}>
+              <Link className="btn btn-solid" href={homepage.apparelEdit.buttonHref} prefetch={false}>
                 {homepage.apparelEdit.buttonText}
               </Link>
             </div>

@@ -97,7 +97,7 @@ function renderGuideText(text: string) {
   let match: RegExpExecArray | null;
   while ((match = linkPattern.exec(text))) {
     if (match.index > cursor) parts.push(text.slice(cursor, match.index));
-    parts.push(<Link href={match[1]} key={`${match[1]}-${match.index}`}>{match[2]}</Link>);
+    parts.push(<Link href={match[1]} key={`${match[1]}-${match.index}`} prefetch={false}>{match[2]}</Link>);
     cursor = match.index + match[0].length;
   }
   if (cursor < text.length) parts.push(text.slice(cursor));

@@ -33,7 +33,7 @@ export function FirstPartyCatalogueSnapshot({ data }: { data: FirstPartyCatalogu
               <tr key={row.category}>
                 <th scope="row">{row.label}</th>
                 <td>{row.count.toLocaleString("en-GB")}</td>
-                <td><Link href={`/category/${row.category}`}>View category</Link></td>
+                <td><Link href={`/category/${row.category}`} prefetch={false}>View category</Link></td>
               </tr>
             ))}
           </tbody>
@@ -51,7 +51,7 @@ export function FirstPartyCatalogueSnapshot({ data }: { data: FirstPartyCatalogu
               <tr key={`${row.category}/${row.subcategory}`}>
                 <th scope="row">{row.label}</th>
                 <td>{row.count.toLocaleString("en-GB")}</td>
-                <td><Link href={row.href}>View styles</Link></td>
+                <td><Link href={row.href} prefetch={false}>View styles</Link></td>
               </tr>
             ))}
           </tbody>
@@ -64,7 +64,7 @@ export function FirstPartyCatalogueSnapshot({ data }: { data: FirstPartyCatalogu
           <ul>
             {data.examples.slice(0, 10).map(({ product, categoryLabel, subcategoryLabel }) => (
               <li key={product.id}>
-                <Link href={`/product/${product.slug}`}><strong>{product.name}</strong></Link>
+                <Link href={`/product/${product.slug}`} prefetch={false}><strong>{product.name}</strong></Link>
                 <span>{[product.brand, categoryLabel, subcategoryLabel, displaySizeLabels(product) ? `Sizes: ${displaySizeLabels(product)}` : ""].filter(Boolean).join(" · ")}</span>
               </li>
             ))}

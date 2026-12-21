@@ -127,9 +127,9 @@ export default async function AboutPage() {
             {BUSINESS_POLICY.preDispatchReviewStatement} {BUSINESS_POLICY.referenceImageBoundary}
           </p>
           <p>
-            For step-by-step checkout guidance, see <Link href="/how-to-order">How to Order</Link>. For full shipping rates,
-            carrier options and transit estimates, read <Link href="/delivery">Delivery &amp; Shipping</Link>, or use the{" "}
-            <Link href="/cnfans-size-guide">CNFANS size guide</Link> and <Link href="/category/new-in">New In</Link> catalogue.
+            For step-by-step checkout guidance, see <Link href="/how-to-order" prefetch={false}>How to Order</Link>. For full shipping rates,
+            carrier options and transit estimates, read <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link>, or use the{" "}
+            <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link> and <Link href="/category/new-in" prefetch={false}>New In</Link> catalogue.
           </p>
         </div>
       </section>
@@ -143,8 +143,8 @@ export default async function AboutPage() {
           </p>
           <p>
             To compare direct retail with a purchasing-agent workflow, see our{" "}
-            <Link href="/cnfans-alternative">direct-shopping overview &amp; FAQs</Link>. For help with a product or an
-            existing CNFANS.co.uk order, use our <Link href="/contact">contact page</Link>.
+            <Link href="/cnfans-alternative" prefetch={false}>direct-shopping overview &amp; FAQs</Link>. For help with a product or an
+            existing CNFANS.co.uk order, use our <Link href="/contact" prefetch={false}>contact page</Link>.
           </p>
         </div>
       </section>

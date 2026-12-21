@@ -177,7 +177,7 @@ export function Header() {
         tabIndex={-1}
       >
         <div className="mobile-menu-head">
-          <Link className="mobile-menu-brand" href="/" onClick={closeMenu}>
+          <Link className="mobile-menu-brand" href="/" prefetch={false} onClick={closeMenu}>
             {isAdminRoute ? (
               <>
                 <span className="site-logo-admin-main">CNFans</span>
@@ -199,6 +199,7 @@ export function Header() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   onClick={closeMenu}
                   aria-current={isCurrentNavigationItem(item.href) ? "page" : undefined}
                 >
@@ -215,6 +216,7 @@ export function Header() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   onClick={closeMenu}
                   aria-current={isCurrentNavigationItem(item.href) ? "page" : undefined}
                 >
@@ -245,7 +247,7 @@ export function Header() {
             <path d="M3 6h18M3 12h18M3 18h18" />
           </svg>
         </button>
-        <Link ref={desktopBrandRef} className="brand" href="/">
+        <Link ref={desktopBrandRef} className="brand" href="/" prefetch={false}>
           {isAdminRoute ? (
             <>
               <span className="site-logo-admin-main">CNFans</span>
@@ -257,7 +259,7 @@ export function Header() {
         </Link>
         <nav className="nav-links" aria-label="Main navigation">
           {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
+            <Link key={item.href} href={item.href} prefetch={false}>
               {item.label}
             </Link>
           ))}

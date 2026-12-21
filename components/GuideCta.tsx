@@ -10,10 +10,10 @@ export async function GuideCta({ browseHref = "/category/new-in", browseLabel = 
 
   return (
     <div className="seo-cta">
-      <Link className="btn btn-solid" href={browseHref}>
+      <Link className="btn btn-solid" href={browseHref} prefetch={false}>
         {browseLabel}
       </Link>
-      <Link className="btn btn-ghost" href="/contact">
+      <Link className="btn btn-ghost" href="/contact" prefetch={false}>
         Contact us
       </Link>
       {whatsapp ? (

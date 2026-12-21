@@ -187,9 +187,9 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
         <div className="category-hero">
           <div>
             <nav className="category-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
+              <Link href="/" prefetch={false}>Home</Link>
               <span>/</span>
-              <Link href={"/category/" + slug}>{parent.name}</Link>
+              <Link href={"/category/" + slug} prefetch={false}>{parent.name}</Link>
               <span>/</span>
               <span>{config.label}</span>
             </nav>
@@ -240,7 +240,7 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
                 </span>
                 <div className="category-bottom-explore-links">
                   {relatedSubcategoryLinks.map((item) => (
-                    <Link className="category-explore-link" href={item.href} key={item.href}>
+                    <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
                       {item.label}
                     </Link>
                   ))}
@@ -263,7 +263,7 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
               <div className="category-guide-links">
                 <span className="category-guide-links-label">Related guides</span>
                 {dedupedGuideLinks.map((item) => (
-                  <Link className="category-guide-link" href={item.href} key={item.href}>
+                  <Link className="category-guide-link" href={item.href} key={item.href} prefetch={false}>
                     {item.label} →
                   </Link>
                 ))}
@@ -277,7 +277,7 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
             </span>
             <div className="category-bottom-explore-links">
               {relatedSubcategoryLinks.map((item) => (
-                <Link className="category-explore-link" href={item.href} key={item.href}>
+                <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
                   {item.label}
                 </Link>
               ))}

@@ -289,7 +289,7 @@ export default async function CategoryPage({
       <div className="category-hero">
         <div>
           <nav className="category-breadcrumb" aria-label="Breadcrumb">
-            <Link href="/">Home</Link>
+            <Link href="/" prefetch={false}>Home</Link>
             <span>/</span>
             <span>{category.name}</span>
           </nav>
@@ -351,7 +351,7 @@ export default async function CategoryPage({
               </span>
               <div className="category-bottom-explore-links">
                 {crawlableSubcategories.map((item) => (
-                  <Link className="category-explore-link" href={item.href} key={item.href}>
+                  <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
                     {item.label}
                   </Link>
                 ))}
@@ -374,7 +374,7 @@ export default async function CategoryPage({
             <div className="category-guide-links">
               <span className="category-guide-links-label">Related guides</span>
               {dedupedGuideLinks.map((item) => (
-                <Link className="category-guide-link" href={item.href} key={item.href}>
+                <Link className="category-guide-link" href={item.href} key={item.href} prefetch={false}>
                   {item.label} →
                 </Link>
               ))}
@@ -388,7 +388,7 @@ export default async function CategoryPage({
           </span>
           <div className="category-bottom-explore-links">
             {crawlableSubcategories.map((item) => (
-              <Link className="category-explore-link" href={item.href} key={item.href}>
+              <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
                 {item.label}
               </Link>
             ))}

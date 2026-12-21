@@ -318,8 +318,8 @@ export default function DeliveryPage() {
         </div>
         <p className="delivery-unmapped-note">
           <strong>Other destinations:</strong> {BUSINESS_POLICY.otherDestinationsNotice}{" "}
-          <Link href="/contact">Contact support</Link> for destination enquiries, or read our{" "}
-          <Link href="/uk-customs-and-import-charges">UK customs and import charges guidance</Link>.
+          <Link href="/contact" prefetch={false}>Contact support</Link> for destination enquiries, or read our{" "}
+          <Link href="/uk-customs-and-import-charges" prefetch={false}>UK customs and import charges guidance</Link>.
         </p>
       </section>
 
@@ -384,7 +384,7 @@ export default function DeliveryPage() {
             <h2>Tracking has not updated</h2>
             <p>
               International scans can take several days between handovers. Check the latest scan on{" "}
-              <Link href="/track-order">Track Your Order</Link>, or contact us with your order number if tracking stalls.
+              <Link href="/track-order" prefetch={false}>Track Your Order</Link>, or contact us with your order number if tracking stalls.
             </p>
           </article>
           <article className="delivery-issue-card">
@@ -392,7 +392,7 @@ export default function DeliveryPage() {
             <h2>Address problem or returned parcel</h2>
             <p>
               Verify the name, phone number, postcode and street saved on your order. If you spot an error or a parcel is
-              returning, <Link href="/contact">contact support</Link> immediately with your order number.
+              returning, <Link href="/contact" prefetch={false}>contact support</Link> immediately with your order number.
             </p>
           </article>
           <article className="delivery-issue-card">
@@ -410,8 +410,8 @@ export default function DeliveryPage() {
         <span>Related help</span>
         <p>
           Need help confirming an existing order or payment? Read{" "}
-          <Link href="/bank-transfer-payment-help">order and payment help</Link> or our{" "}
-          <Link href="/returns">returns policy</Link>.
+          <Link href="/bank-transfer-payment-help" prefetch={false}>order and payment help</Link> or our{" "}
+          <Link href="/returns" prefetch={false}>returns policy</Link>.
         </p>
       </section>
 
@@ -429,8 +429,8 @@ export default function DeliveryPage() {
         </div>
         <p style={{ marginTop: "14px" }}>
           For general shopping questions, see our{" "}
-          <Link href="/cnfans-alternative#frequently-asked-questions">direct-shopping FAQs</Link> or reach our team
-          through <Link href="/connect">customer service channels</Link>.
+          <Link href="/cnfans-alternative#frequently-asked-questions" prefetch={false}>direct-shopping FAQs</Link> or reach our team
+          through <Link href="/connect" prefetch={false}>customer service channels</Link>.
         </p>
       </section>
     </div>

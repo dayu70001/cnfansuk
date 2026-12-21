@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
         <p>
           We use service providers to support website operation, order management, customer contact and website measurement.
           Meta and Google tools are used for advertising or analytics measurement as described above. Delivery and tracking
-          information is handled as part of the order process described on our <Link href="/delivery">Delivery</Link> page.
+          information is handled as part of the order process described on our <Link href="/delivery" prefetch={false}>Delivery</Link> page.
         </p>
       </section>
 
@@ -88,7 +88,7 @@ export default function PrivacyPolicyPage() {
         <p>
           You can ask us to access, correct or erase your information, restrict or object to certain processing, and
           exercise any other rights available under data protection law, including data portability where applicable,
-          by using our <Link href="/contact">Contact page</Link>. You may withdraw your marketing consent at any time;
+          by using our <Link href="/contact" prefetch={false}>Contact page</Link>. You may withdraw your marketing consent at any time;
           this does not affect processing that took place before withdrawal.
         </p>
       </section>
@@ -97,7 +97,7 @@ export default function PrivacyPolicyPage() {
         <h2>7. Your choices and privacy questions</h2>
         <p>
           If you have a question or request about information connected with an order, contact us through the{" "}
-          <Link href="/contact">Contact page</Link>. Including your order number can help us locate the relevant order.
+          <Link href="/contact" prefetch={false}>Contact page</Link>. Including your order number can help us locate the relevant order.
         </p>
       </section>
 
@@ -106,7 +106,7 @@ export default function PrivacyPolicyPage() {
         <p>
           For privacy questions, contact CNFANS TRADING LTD at{" "}
           <a href="mailto:support@cnfans.co.uk">support@cnfans.co.uk</a> or use our{" "}
-          <Link href="/contact">Contact page</Link>.
+          <Link href="/contact" prefetch={false}>Contact page</Link>.
         </p>
         <p>
           298 Stattler Attercliffe Rd<br />

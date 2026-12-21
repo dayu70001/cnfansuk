@@ -35,7 +35,7 @@ test("newsletter contains the approved copy, Brevo field names, unchecked consen
   assert.match(component, /id="OPT_IN"[\s\S]*?name="OPT_IN"[\s\S]*?type="checkbox"[\s\S]*?value="1"[\s\S]*?required/);
   assert.doesNotMatch(component, /defaultChecked|\bchecked\s*=/);
   assert.match(component, /Unsubscribe anytime\./);
-  assert.match(component, /<Link href="\/privacy-policy">Privacy Policy<\/Link>/);
+  assert.match(component, /<Link href="\/privacy-policy" prefetch=\{false\}>Privacy Policy<\/Link>/);
   assert.match(component, /Subscribed successfully!/);
   assert.doesNotMatch(component, /Please check your inbox to confirm your subscription\./);
   assert.match(component, /name="email_address_check"/);

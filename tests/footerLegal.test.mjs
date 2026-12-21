@@ -26,7 +26,7 @@ test("footer keeps its navigation and legal links while temporarily hiding payme
   assert.doesNotMatch(footer, /Payments processed securely by Stripe|foot-payment-logos|payment-methods\//);
 });
 
-test("footer disables prefetch only for the requested informational links", () => {
+test("footer disables unnecessary automatic prefetch across shop, support, company and legal links without altering routes", () => {
   const supportLinks = footer.match(/const supportLinks = \[([\s\S]*?)\n  \];/)?.[1] ?? "";
   const companyLinks = footer.match(/const companyLinks = \[([\s\S]*?)\n  \];/)?.[1] ?? "";
   for (const route of ["/delivery", "/returns", "/size-guide", "/track-order", "/contact"]) {
@@ -35,12 +35,12 @@ test("footer disables prefetch only for the requested informational links", () =
   for (const route of ["/about", "/how-to-order", "/guides"]) {
     assert.ok(companyLinks.includes(`href: "${route}"`), `${route} remains in company navigation`);
   }
-  assert.equal((footer.match(/<Link href=\{item\.href\} key=\{item\.href\} prefetch=\{false\}>/g) ?? []).length, 2);
+  assert.equal((footer.match(/<Link href=\{item\.href\} key=\{item\.href\} prefetch=\{false\}>/g) ?? []).length, 3);
   assert.match(footer, /<Link href="\/privacy-policy" prefetch=\{false\}>Privacy Policy<\/Link>/);
   assert.match(footer, /<Link href="\/payment-security" prefetch=\{false\}>Payment &amp; Security<\/Link>/);
-  assert.match(footer, /<Link href="\/terms">Terms &amp; Conditions<\/Link>/);
+  assert.match(footer, /<Link href="\/terms" prefetch=\{false\}>Terms &amp; Conditions<\/Link>/);
   const shopNavigation = footer.slice(footer.indexOf('<nav className="foot-col" aria-label="Shop">'), footer.indexOf('<nav className="foot-col" aria-label="Support">'));
-  assert.doesNotMatch(shopNavigation, /prefetch=\{false\}/);
+  assert.match(shopNavigation, /prefetch=\{false\}/);
 });
 
 test("sitemap includes each of the three policy URLs exactly once", () => {
