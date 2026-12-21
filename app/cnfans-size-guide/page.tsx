@@ -24,8 +24,9 @@ export default async function CnfansSizeGuidePage() {
         <p className="eyebrow">CNFANS UK guide</p>
         <h1>CNFANS UK Size Guide</h1>
         <p className="seo-lead">
-          Getting the size right is the best way to love what you order. CNFANS UK is an independent clothing store and
-          product discovery site, and this guide gives simple fit advice for our main clothing types.
+          Choose your CNFANS UK clothing size by measuring a well-fitting garment laid flat in centimetres—flat chest
+          width (pit-to-pit, not full chest circumference) for tops and outerwear, and flat waist width and trouser
+          length for bottoms—rather than relying on neck labels alone.
         </p>
       </header>
 
@@ -105,9 +106,11 @@ export default async function CnfansSizeGuidePage() {
       <section className="seo-section">
         <h2>How to measure at home</h2>
         <p>
-          You do not need anything fancy &mdash; a soft tape measure and a garment you already like are enough. Lay the item
-          flat and measure the chest across from armpit to armpit, the length from the top of the shoulder to the hem, and the
-          sleeve from shoulder seam to cuff. Note the numbers down.
+          Lay a garment you already wear flat on a table and measure in centimetres with a soft tape measure: Flat Chest
+          Width straight across from armpit to armpit (roughly half of full garment chest circumference), Body Length
+          from the top of the shoulder to the hem, Sleeve Length from shoulder seam to cuff, and for bottoms Flat Waist
+          Width across the un-stretched waistband (roughly half of full waist circumference) plus Trouser Length. For a
+          short printable checklist, see our <Link href="/size-guide">quick Size Guide</Link>.
         </p>
         <p>
           Compare those measurements with the piece you are considering and you will have a far clearer idea of the fit than

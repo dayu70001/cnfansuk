@@ -18,7 +18,7 @@ export const revalidate = 3600;
 
 const HOME_TITLE = `${SITE_NAME} | Everyday Apparel, Hoodies, Jackets & Sets`;
 const HOME_DESCRIPTION =
-  "Shop everyday apparel from CNFans UK, including hoodies, jackets, trousers, tops and matching sets. Source-direct clothing with UK and Europe delivery support.";
+  "CNFans UK (cnfans.co.uk) is an independent direct clothing retailer selling outerwear, hoodies, tops, trousers and matching sets from one item with tracked delivery to the UK, Europe and the US.";
 
 export const metadata: Metadata = {
   title: { absolute: HOME_TITLE },
@@ -62,6 +62,9 @@ export default async function Home() {
     "@type": "Organization",
     name: SITE_NAME,
     url: SITE_URL,
+    description: HOME_DESCRIPTION,
+    email: "dayu70001@gmail.com",
+    areaServed: ["GB", "EU", "US"],
     ...(sameAs.length ? { sameAs } : {}),
   };
   const websiteSchema = {
@@ -69,6 +72,11 @@ export default async function Home() {
     "@type": "WebSite",
     name: SITE_NAME,
     url: SITE_URL,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${SITE_URL}/catalog?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
   };
   const categoryTones = ["forest", "navy", "stone", "charcoal"];
   const homeCategoryCards = [
@@ -120,10 +128,10 @@ export default async function Home() {
       <div className="wrap">
         <section className="hero">
           <div className="hero-text">
-            <span className="eyebrow">CNFANS UK Apparel</span>
-            <h1>Clean everyday clothing, sourced closer to production.</h1>
-            <p className="hero-sub">CNFANS UK brings together hoodies, jackets, trousers and matching sets through a simpler route from production to customer.</p>
-            <p className="hero-meta">OUTERWEAR · TOPS · BOTTOMS · CO-ORDS & SETS</p>
+            <span className="eyebrow">CNFANS UK · Independent Clothing Store</span>
+            <h1>Direct everyday clothing for the UK, Europe &amp; US.</h1>
+            <p className="hero-sub">CNFANS UK (cnfans.co.uk) is an independent clothing retailer selling outerwear, hoodies, tops, trousers and matching sets directly from one item, with tracked delivery across 29 UK, European and US destinations.</p>
+            <p className="hero-meta">OUTERWEAR · TOPS · BOTTOMS · CO-ORDS &amp; SETS</p>
             <div className="hero-actions">
               <Link className="btn btn-solid" href="/category/new-in">
                 Shop New In
@@ -243,9 +251,9 @@ export default async function Home() {
               <span className="ph-label">Lookbook · styling</span>
             </div>
             <div className="feat-text">
-              <span className="eyebrow">The edit</span>
-              <h3>Built for the week, made to repeat.</h3>
-              <p>Clean layers, relaxed fits and everyday pieces designed to move through workdays, weekends and travel.</p>
+              <span className="eyebrow">Direct retail</span>
+              <h3>Order from one item with clear sizing and delivery.</h3>
+              <p>Browse outerwear, tops, bottoms and matching sets with 2–3 working days normal preparation, flat measurement guidance and VAT-and-duties-included delivery across 29 UK, European and US destinations.</p>
               <Link className="btn btn-solid" href={homepage.apparelEdit.buttonHref}>
                 {homepage.apparelEdit.buttonText}
               </Link>

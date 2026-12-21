@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { JsonLd } from "@/components/JsonLd";
 import { MetaPixelEventLink } from "@/components/MetaPixelEventLink";
-import { SITE_URL } from "@/lib/site";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Clothing Size Guide",
@@ -8,18 +10,37 @@ export const metadata: Metadata = {
   alternates: { canonical: `${SITE_URL}/size-guide` },
 };
 
+const sizeGuideSchemas = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: "Clothing Size Guide",
+    description: "Quick flat-lay garment measurement guide for tops, bottoms and sets on CNFans UK.",
+    url: `${SITE_URL}/size-guide`,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: "Size Guide", item: `${SITE_URL}/size-guide` },
+    ],
+  },
+];
+
 const measureGroups = [
   {
     title: "Tops",
-    points: ["Chest", "Shoulder", "Length", "Sleeve"],
+    points: ["Flat Chest Width (pit-to-pit, not full chest circumference)", "Shoulder", "Body Length", "Sleeve Length"],
   },
   {
     title: "Bottoms",
-    points: ["Waist", "Hip", "Inseam", "Length"],
+    points: ["Flat Waist Width (across waistband, not full waist circumference)", "Hip", "Inseam", "Trouser Length"],
   },
   {
     title: "Co-ords & Sets",
-    points: ["Check both top and bottom measurements"],
+    points: ["Check both top (chest, length, sleeve) and bottom (waist, length) flat measurements separately"],
   },
 ];
 
@@ -33,12 +54,17 @@ const fitNotes = [
 export default function SizeGuidePage() {
   return (
     <div className="support-page size-page">
+      <JsonLd data={sizeGuideSchemas} />
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
-          <p className="support-kicker">Support</p>
+          <p className="support-kicker">Quick measurement checklist</p>
           <h1>Size Guide</h1>
         </div>
-        <p>Use product measurements as the main reference before ordering.</p>
+        <p>
+          Use flat garment measurements in centimetres as your main sizing reference before ordering. For category-by-category
+          fit notes, read our <Link href="/cnfans-size-guide">full CNFANS UK Size Guide</Link>, or calculate an M–XXL
+          menswear starting size in the <Link href="/size-recommender">Size Recommender</Link>.
+        </p>
       </section>
 
       <section className="size-intro">

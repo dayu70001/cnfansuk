@@ -67,7 +67,13 @@ function sizeFitFacts(product: Product): string[] {
   return factLines(product.sizeFit).filter((line) => !isPureSizeLine(line));
 }
 
-export function ProductDetailClient({ product }: { product: Product }) {
+export function ProductDetailClient({
+  product,
+  deliverySummary = "Tracked delivery across 29 UK, European and US destinations with VAT and customs duties included.",
+}: {
+  product: Product;
+  deliverySummary?: string;
+}) {
   const router = useRouter();
   const { addItem } = useCart();
   const { currency } = useCurrency();
@@ -641,7 +647,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
             open={openSection === "delivery"}
             onToggle={() => setOpenSection(openSection === "delivery" ? null : "delivery")}
           >
-            <p>Tracked delivery across the UK and Europe.</p>
+            <p>{deliverySummary}</p>
             <Link className="pdp-accordion-link" href="/delivery" prefetch={false}>
               View delivery information →
             </Link>
@@ -651,7 +657,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
             open={openSection === "returns"}
             onToggle={() => setOpenSection(openSection === "returns" ? null : "returns")}
           >
-            <p>Returns and exchanges are subject to our return policy.</p>
+            <p>Un-dispatched orders can be cancelled on request. Change-of-mind returns and size exchanges apply within 14 days of delivery for unworn items in original condition — contact us before posting anything back.</p>
             <Link className="pdp-accordion-link" href="/returns" prefetch={false}>
               View returns information →
             </Link>

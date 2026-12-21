@@ -1,14 +1,21 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { CatalogPagination } from "@/components/CatalogPagination";
 import { CatalogSearchForm } from "@/components/CatalogSearchForm";
 import { CategoryFilterDrawer, type CategoryFilterDrawerGroup, type CategoryFilterDrawerOption } from "@/components/CategoryFilterDrawer";
+import { JsonLd } from "@/components/JsonLd";
 import { ProductCard } from "@/components/ProductCard";
 import { fetchCatalogFilters, fetchCatalogPage } from "@/lib/catalogApi";
 import { catalogSubcategories, mergeCatalogSubcategoryCount } from "@/lib/catalogTaxonomy";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 // Rendered dynamically because it reads searchParams (filters/sort/page).
 // D1 load is reduced via fetch-layer revalidate in lib/catalogApi.ts, not via
 // static rendering, so no page-level revalidate is set here.
+
+const CATALOG_BASE_TITLE = `Clothing Catalogue | ${SITE_NAME}`;
+const CATALOG_BASE_DESCRIPTION =
+  "Browse CNFans UK clothing by category, brand and style. Explore jackets, hoodies, T-shirts, trousers and matching sets with delivery to the UK, Europe and the US.";
 
 type CatalogSearchParams = {
   category?: string;
@@ -18,6 +25,50 @@ type CatalogSearchParams = {
   sort?: string;
   page?: string;
 };
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<CatalogSearchParams>;
+}): Promise<Metadata> {
+  const query = await searchParams;
+  const page = cleanPage(query.page);
+  const sort = cleanParam(query.sort) || "newest";
+  const hasNonPaginationParams = Boolean(
+    cleanParam(query.category) ||
+    cleanParam(query.subcategory) ||
+    cleanParam(query.brand) ||
+    cleanParam(query.q) ||
+    (sort && sort !== "newest"),
+  );
+  const baseCanonical = `${SITE_URL}/catalog`;
+  const canonical = !hasNonPaginationParams && page > 1 ? `${baseCanonical}?page=${page}` : baseCanonical;
+  const title = !hasNonPaginationParams && page > 1
+    ? `Clothing Catalogue – Page ${page} | ${SITE_NAME}`
+    : CATALOG_BASE_TITLE;
+  const description = !hasNonPaginationParams && page > 1
+    ? `${CATALOG_BASE_DESCRIPTION} Browse page ${page}.`
+    : CATALOG_BASE_DESCRIPTION;
+
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical },
+    ...(hasNonPaginationParams ? { robots: { index: false, follow: true } } : {}),
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      type: "website",
+      siteName: SITE_NAME,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
+}
 
 type Option = {
   value: string;
@@ -153,17 +204,38 @@ export default async function CatalogPage({
     },
   ];
 
+  const catalogCanonical = !hasClearableFilters && page > 1 ? `${SITE_URL}/catalog?page=${page}` : `${SITE_URL}/catalog`;
+  const catalogSchemas = [
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: !hasClearableFilters && page > 1 ? `Clothing Catalogue – Page ${page}` : "Clothing Catalogue",
+      description: CATALOG_BASE_DESCRIPTION,
+      url: catalogCanonical,
+      isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+        { "@type": "ListItem", position: 2, name: "Clothing Catalogue", item: `${SITE_URL}/catalog` },
+      ],
+    },
+  ];
+
   return (
     <section className="category-page catalog-page">
+      <JsonLd data={catalogSchemas} />
       <div className="category-hero">
         <div>
           <nav className="category-breadcrumb" aria-label="Breadcrumb">
             <Link href="/">Home</Link>
             <span>/</span>
-            <span>Catalog</span>
+            <span>Clothing Catalogue</span>
           </nav>
-          <h1>Catalog</h1>
-          <p>Browse the live product catalog by category, brand and style.</p>
+          <h1>Clothing Catalogue</h1>
+          <p>Browse CNFans UK clothing by category, brand and style across outerwear, tops, bottoms and sets.</p>
         </div>
       </div>
 

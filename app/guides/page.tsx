@@ -13,7 +13,7 @@ export const revalidate = 3600;
 
 const PAGE_TITLE = "Clothing Guides & Buying Advice UK | CNFans UK";
 const PAGE_DESCRIPTION =
-  "Browse CNFANS UK guides covering sizing, flat measurements, pre-dispatch quality checks, outerwear, hoodies, trousers, spreadsheets and UK & European delivery.";
+  "Browse CNFANS UK guides covering sizing, flat measurements, pre-dispatch quality checks, outerwear, hoodies, trousers, spreadsheets and UK, European & US delivery.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/guides",

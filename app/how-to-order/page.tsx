@@ -10,53 +10,57 @@ export const metadata: Metadata = buildGuideMetadata({
   path: "/how-to-order",
   title: "How to Order from CNFans UK | Simple Step-by-Step Guide",
   description:
-    "Learn how to order from CNFans UK, choose clothing styles, check size information and contact the team before placing an order.",
+    "Order directly from CNFans UK from one item with no purchasing agent: check flat measurements, choose UK, European or US shipping, confirm via WhatsApp and track delivery.",
 });
 
 const steps = [
   {
     number: "01",
     title: "Browse the live catalogue",
-    body: "Start with New In or a category like Outerwear, Tops, Bottoms or Co-ords & Sets. Open any product to check photos, options and pricing.",
+    body: "Start from a single item across New In, Outerwear, Tops, Bottoms or Co-ords & Sets. Open any product to check photos, available sizes and pricing.",
   },
   {
     number: "02",
     title: "Check measurements & sizing",
-    body: "Compare the fit with a similar garment you already own using our size guide. Checking chest, shoulder, waist or inside leg saves most exchanges.",
+    body: "Compare flat garment measurements (chest width, length, sleeve or waist width) against a similar item you already own using our size guide or Size Recommender.",
   },
   {
     number: "03",
     title: "Ask before ordering if unsure",
-    body: "Between sizes or checking how a piece layers? Message our team via WhatsApp or email with your height, weight, usual size and preferred fit.",
+    body: "If you sit between sizes or want layering advice, message our team via WhatsApp or email with your height, weight, usual size and preferred fit before submitting checkout.",
   },
   {
     number: "04",
     title: "Choose delivery & submit at checkout",
-    body: "Add items to your bag, enter your delivery address, choose from the available shipping services for your country and submit your order.",
+    body: "Add items to your bag, enter your delivery address across our 29 confirmed UK, European or US destinations, choose your standard or FedEx Priority carrier and submit your order request.",
   },
   {
     number: "05",
     title: "Confirm via WhatsApp & follow updates",
-    body: `Keep your order number and use the WhatsApp button on the Payment step. Normal preparation takes ${BUSINESS_POLICY.preparationEstimate}. ${BUSINESS_POLICY.preDispatchReviewStatement}`,
+    body: `Save your order number and tap the WhatsApp button on the Payment step to confirm details (no online payment is taken at checkout). Normal preparation takes ${BUSINESS_POLICY.preparationEstimate}. ${BUSINESS_POLICY.preDispatchReviewStatement}`,
   },
 ];
 
 const orderFaqs = [
   {
+    q: "Do I need an account or purchasing agent to order from CNFANS UK?",
+    a: "No. CNFANS.co.uk is an independent direct clothing store, so you submit orders directly from one item without creating an account or using a third-party purchasing agent.",
+  },
+  {
     q: "Can I change my order after checkout?",
-    a: "If you spot a mistake in your size or address, message us straight away with your order number. Once preparation has started we cannot guarantee a change, so catching it early helps.",
+    a: "Yes, if preparation has not started—message us straight away with your order number if you spot a mistake in your size or address. Once preparation has started we cannot guarantee a change.",
   },
   {
     q: "What if the size is not right when it arrives?",
-    a: "Contact support before sending anything back so we can confirm return or exchange steps. See our Returns page for details.",
+    a: "Contact support within 14 days of delivery before sending anything back so we can confirm the correct return address and exchange steps. See our Returns page for details.",
   },
   {
     q: "How do I track my order progress?",
-    a: "Keep your order number from checkout and check updates on the Track Order page. Tracking links are shared once the carrier provides them.",
+    a: "Enter your CNFANS UK order number on the Track Order page for pre-dispatch order status, and use the carrier tracking number shared after dispatch to follow parcel movement.",
   },
   {
     q: "Can I order a single item or ask about wholesale?",
-    a: "Yes — retail orders start from one item. For larger quantities or custom requests, contact the team before submitting your order.",
+    a: "Yes — retail orders start from one item. For larger wholesale quantities or custom requests, contact the team before submitting your order.",
   },
 ];
 
@@ -75,7 +79,9 @@ export default function HowToOrderPage() {
         <p className="eyebrow">CNFANS UK guide</p>
         <h1>How to Order from CNFANS UK</h1>
         <p className="seo-lead">
-          Five clear steps from browsing the catalogue to choosing delivery, confirming via WhatsApp and tracking your parcel.
+          Order directly from CNFANS UK starting from one item with no purchasing agent or account required: choose your
+          styles, submit your delivery details at checkout without online payment, and confirm your order via the WhatsApp
+          button on the Payment step.
         </p>
       </header>
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { JsonLd } from "@/components/JsonLd";
+import { BUSINESS_POLICY } from "@/lib/businessPolicy";
 import { fetchCatalogProductBySlug } from "@/lib/catalogApi";
 import { getCategory } from "@/data/categories";
 import { catalogSeoSubcategoryPath, getCatalogSeoSubcategory } from "@/lib/catalogTaxonomy";
@@ -24,7 +25,7 @@ function buildProductSeoDescription(description: string, shortDescription: strin
     .join(" · ");
   const candidate = (detailsSummary && detailsSummary !== productName ? detailsSummary : "")
     || shortDescription.trim()
-    || `Shop ${productName} from CNFans UK. Everyday apparel with size support and UK / Europe delivery options.`;
+    || `Shop ${productName} from CNFans UK. Retail from 1 item with size guidance and tracked UK, European and US delivery with VAT and duties included.`;
   if (candidate.length <= 160) return candidate;
   return `${candidate.slice(0, 157).replace(/\s+\S*$/, "")}...`;
 }
@@ -100,6 +101,11 @@ export default async function ProductPage({ params }: Params) {
       price: product.priceGBP,
       availability: "https://schema.org/InStock",
       itemCondition: "https://schema.org/NewCondition",
+      seller: {
+        "@type": "Organization",
+        name: SITE_NAME,
+        url: SITE_URL,
+      },
     },
   };
 
@@ -144,11 +150,11 @@ export default async function ProductPage({ params }: Params) {
           </>
         ) : null}
       </nav>
-      <ProductDetailClient product={product} />
+      <ProductDetailClient product={product} deliverySummary={BUSINESS_POLICY.productDeliverySummary} />
       <aside className="pdp-seo-help-bar" aria-label="Sizing and pre-dispatch guidance">
         <p>
-          Need sizing or pre-dispatch details? Check our category fit advice, flat measurement guide or UK &amp; European
-          delivery schedule.
+          {BUSINESS_POLICY.pdpHelpSummary} Check category fit advice, flat measurement guides or delivery options before
+          checkout:
         </p>
         <div className="pdp-seo-help-links">
           {subcategory && subcategoryHref ? (
@@ -158,6 +164,9 @@ export default async function ProductPage({ params }: Params) {
           ) : null}
           <Link href={guideLink.href} prefetch={false}>
             {guideLink.label}
+          </Link>
+          <Link href="/size-recommender" prefetch={false}>
+            Size Recommender
           </Link>
           <Link href="/cnfans-qc-photos" prefetch={false}>
             Pre-Dispatch Photos

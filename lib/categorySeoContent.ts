@@ -42,7 +42,7 @@ const L1_CONTENT: Record<string, CategorySeoBlock> = {
       { href: "/cnfans-size-guide", label: "Size & Measurement Guide" },
       { href: "/size-recommender", label: "Size Recommender" },
       { href: "/cnfans-qc-photos", label: "Pre-Dispatch Photo Guide" },
-      { href: "/delivery", label: "UK & Europe Delivery" },
+      { href: "/delivery", label: "UK, Europe & US Delivery" },
     ],
   },
   outerwear: {

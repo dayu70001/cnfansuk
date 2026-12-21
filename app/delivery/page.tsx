@@ -10,13 +10,13 @@ import {
   getShippingPolicySnapshot,
 } from "@/lib/businessPolicy";
 import { checkoutCountries } from "@/lib/checkoutCountries";
-import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
+import { buildGuideMetadata } from "@/lib/seoPage";
 import { getFreeShippingThreshold } from "@/lib/shipping";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const shippingSnapshot = getShippingPolicySnapshot();
 
-const pageDescription =
-  "Check CNFANS UK delivery services, country-specific shipping rates for the UK, Europe and the US, transit estimates, free-delivery eligibility and included VAT & customs duties.";
+const pageDescription = `CNFANS UK ships to ${shippingSnapshot.confirmedCountryCount} UK, European and US destinations with VAT & duties included. Standard delivery from ${shippingSnapshot.prices.ukRoyalMail} UK (free ${shippingSnapshot.thresholds.GBP}+), ${shippingSnapshot.prices.euStandard} EU (free ${shippingSnapshot.thresholds.EUR}+) and ${shippingSnapshot.prices.usUsps} US (free ${shippingSnapshot.thresholds.USD}+).`;
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/delivery",
@@ -59,14 +59,29 @@ const deliveryQuestions = [
     answer:
       "If the carrier confirms that your parcel is lost, contact support with your order number. We will arrange a replacement or another appropriate solution.",
   },
+  {
+    question: "How is the free-delivery threshold calculated?",
+    answer: `Free-delivery thresholds (${shippingSnapshot.thresholds.GBP} GBP in the UK, ${shippingSnapshot.thresholds.EUR} EUR in supported Europe and ${shippingSnapshot.thresholds.USD} USD in the US) are calculated strictly on your eligible merchandise subtotal before shipping fees. Only eligible standard services qualify; FedEx Priority and Europe's optional ${shippingSnapshot.prices.euAlternativeDhl} DHL service always remain paid.`,
+  },
 ];
 
 const schemas = [
-  ...buildGuidePageSchemas({
-    path: "/delivery",
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
     name: "Delivery & Shipping Information",
     description: pageDescription,
-  }),
+    url: `${SITE_URL}/delivery`,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: "Delivery & Shipping", item: `${SITE_URL}/delivery` },
+    ],
+  },
   {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -235,12 +250,9 @@ export default function DeliveryPage() {
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">Support</p>
-          <h1>Delivery</h1>
+          <h1>Delivery &amp; Shipping</h1>
         </div>
-        <p>
-          Multi-carrier shipping options across the United Kingdom, Europe and the United States — synced directly with
-          Checkout pricing and free-delivery rules. {BUSINESS_POLICY.vatAndDutiesStatement}
-        </p>
+        <p>{BUSINESS_POLICY.deliveryHeroSummary}</p>
         <nav className="seo-toc" aria-label="Delivery sections">
           <a href="#country-rates">Check your country</a>
           <a href="#shipping-groups">Rates &amp; free delivery</a>

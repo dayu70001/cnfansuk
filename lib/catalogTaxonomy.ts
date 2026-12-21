@@ -49,7 +49,7 @@ const retainedSeoCopy: Record<string, Omit<CatalogSeoSubcategory, "category" | "
     label: "Jackets",
     h1: "Jackets",
     title: "Jackets UK | Everyday Outerwear | CNFans UK",
-    description: "Browse everyday jackets in practical weights and cuts, with sizing guidance and pre-dispatch checks for UK and European buyers.",
+    description: "Browse everyday jackets in practical weights and cuts, with sizing guidance and pre-dispatch checks for UK, European and US buyers.",
   },
   "outerwear/puffers": {
     label: "Puffer Jackets",
@@ -231,7 +231,7 @@ function seoFor(category: string, value: string, label: string): CatalogSeoSubca
     label,
     h1: label,
     title: `${label} UK | CNFans UK`,
-    description: `Browse ${label.toLowerCase()} with practical product details, sizing information and UK & European delivery options.`,
+    description: `Browse ${label.toLowerCase()} with practical product details, sizing information and UK, European & US delivery options.`,
   };
 }
 

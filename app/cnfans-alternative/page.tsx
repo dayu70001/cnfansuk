@@ -86,12 +86,12 @@ const questions = [
   {
     question: "Can I cancel an order before it is dispatched?",
     answer:
-      "If your order has not been dispatched, contact us with your order number and we will arrange cancellation and a refund. Applicable consumer rights continue to apply.",
+      "Yes. If your order has not been dispatched, contact us with your order number and we will arrange cancellation and a refund. Applicable consumer rights continue to apply.",
   },
   {
     question: "Can I exchange an item for another size?",
     answer:
-      "Contact support before sending anything back so we can confirm the correct return address. If you selected the wrong size, you would usually cover exchange postage; if we sent the wrong size, we cover the relevant postage. Applicable consumer rights continue to apply.",
+      "Yes—contact support before sending anything back so we can confirm the correct return address. If you selected the wrong size, you would usually cover exchange postage; if we sent the wrong size, we cover the relevant postage. Applicable consumer rights continue to apply.",
   },
   {
     question: "What if my item arrives damaged or has a quality problem?",
@@ -139,8 +139,9 @@ export default async function CnfansAlternativePage() {
         <p className="eyebrow">Independent UK clothing store</p>
         <h1>A CNFans Alternative for Direct Clothing Shopping</h1>
         <p className="seo-lead">
-          Shop clothing directly from our factory and manufacturing network without using a separate purchasing agent.
-          Order from one item, get personal sizing help and choose from multi-carrier delivery options at Checkout.
+          CNFANS.co.uk is an independent direct clothing retailer—separate from CNFans.com—allowing shoppers in the UK,
+          Europe and the US to buy clothing directly from one item without a purchasing agent, with personal sizing help
+          and multi-carrier delivery options at Checkout.
         </p>
         <nav className="seo-toc" aria-label="Page sections">
           <a href="#direct-vs-agent">Direct vs Agent</a>

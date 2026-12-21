@@ -93,7 +93,7 @@ test("Product page accordion content is present in initial server HTML while all
   assert.match(html, /<p class="eyebrow">OUTERWEAR \/ JACKETS<\/p>\s*<h1>SSR Accordion Test Product<\/h1>/);
   assert.match(html, /<a class="pdp-accordion-link" href="\/size-recommender">Use our Size Recommender →<\/a>/);
   assert.match(html, /SSR Material fixture text\./);
-  assert.match(html, /Tracked delivery across the UK and Europe\./);
+  assert.match(html, /Tracked delivery across 29 UK, European and US destinations with VAT and customs duties included\./);
   assert.match(html, /View returns information/);
   assert.equal((html.match(/aria-expanded="false"/g) || []).length, 5);
   assert.equal((html.match(/class="pdp-accordion-content" hidden=""/g) || []).length, 5);

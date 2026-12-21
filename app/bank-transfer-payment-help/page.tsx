@@ -1,17 +1,41 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { JsonLd } from "@/components/JsonLd";
 import { buildGuideMetadata } from "@/lib/seoPage";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+
+const pageDescription =
+  "Online website payment is temporarily unavailable on CNFans UK—submitting checkout records your order request without taking payment. Confirm details via WhatsApp from the Payment step.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/bank-transfer-payment-help",
   title: "Order and Payment Help | CNFans UK",
-  description:
-    "Find out what happens after placing a CNFans UK order, how to contact us on WhatsApp and how to ask about an existing order safely.",
+  description: "Online website payment is temporarily unavailable on CNFans UK—submitting checkout records your order request without taking payment. Confirm details via WhatsApp from the Payment step.",
 });
+
+const paymentHelpSchemas = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: "Order and Payment Help",
+    description: pageDescription,
+    url: `${SITE_URL}/bank-transfer-payment-help`,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: "Order and Payment Help", item: `${SITE_URL}/bank-transfer-payment-help` },
+    ],
+  },
+];
 
 export default function BankTransferPaymentHelpPage() {
   return (
     <div className="support-page support-page-flow">
+      <JsonLd data={paymentHelpSchemas} />
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">Order support</p>
@@ -101,8 +125,10 @@ export default function BankTransferPaymentHelpPage() {
       <section className="support-notice">
         <span>More order help</span>
         <p>
-          For the full order flow, read <Link href="/how-to-order">How to Order</Link>. For parcel updates, use{" "}
-          <Link href="/track-order">Track Your Order</Link> or read the <Link href="/delivery">delivery guidance</Link>.
+          For security rules and order status boundaries, read{" "}
+          <Link href="/payment-security">Payment &amp; Security</Link>. For the full order flow, read{" "}
+          <Link href="/how-to-order">How to Order</Link>, use <Link href="/track-order">Track Your Order</Link> or read
+          the <Link href="/delivery">delivery guidance</Link>.
         </p>
       </section>
     </div>

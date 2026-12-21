@@ -3,10 +3,11 @@ import Link from "next/link";
 import { JsonLd } from "@/components/JsonLd";
 import { SizeRecommenderClient } from "./SizeRecommenderClient";
 import { SIZE_REFERENCE } from "@/lib/sizeRecommender";
-import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
+import { buildGuideMetadata } from "@/lib/seoPage";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const pageDescription =
-  "Use height, weight, chest measurement and preferred fit to get an approximate M, L, XL or XXL CNFans clothing size recommendation.";
+  "Free browser-based CNFans UK menswear size calculator: enter height (140–210 cm), weight (40–160 kg), body chest (70–150 cm) and fit preference for an approximate M–XXL starting size with no signup.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/size-recommender",
@@ -14,14 +15,32 @@ export const metadata: Metadata = buildGuideMetadata({
   description: pageDescription,
 });
 
+const recommenderSchemas = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "CNFans Size Recommender",
+    description: pageDescription,
+    url: `${SITE_URL}/size-recommender`,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any",
+    isAccessibleForFree: true,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: "Size Recommender", item: `${SITE_URL}/size-recommender` },
+    ],
+  },
+];
+
 export default function SizeRecommenderPage() {
   return (
     <div className="seo-page size-recommender-page">
-      <JsonLd data={buildGuidePageSchemas({
-        path: "/size-recommender",
-        name: "CNFans Size Recommender",
-        description: pageDescription,
-      })} />
+      <JsonLd data={recommenderSchemas} />
       <nav className="category-breadcrumb" aria-label="Breadcrumb">
         <Link href="/">Home</Link><span aria-hidden="true">/</span><span>Size Recommender</span>
       </nav>
@@ -29,8 +48,10 @@ export default function SizeRecommenderPage() {
         <p className="eyebrow">CNFANS UK sizing tool</p>
         <h1>CNFANS Size Recommender</h1>
         <p className="seo-lead">
-          Add your measurements and preferred fit for an approximate starting point across M–XXL men&rsquo;s clothing. The
-          estimate uses body chest first, with height and weight as secondary references. Treat it as a starting reference, not a promise of fit.
+          The CNFANS UK Size Recommender is a free, no-signup calculator that uses body chest first (70–150 cm), with
+          height (140–210 cm), weight (40–160 kg) and preferred fit (Slim, Regular or Relaxed), to estimate an
+          approximate M–XXL menswear starting size. All calculations run locally in your browser without saving your
+          measurements; treat the output as a starting reference, not a promise of fit.
         </p>
       </header>
 
@@ -110,7 +131,7 @@ export default function SizeRecommenderPage() {
       </section>
 
       <section className="seo-section size-recommender-related-links" aria-label="Related sizing and ordering guides">
-        <p>For measuring advice and broader fit notes, visit the <Link href="/cnfans-size-guide">CNFANS size guide</Link>.</p>
+        <p>For measuring advice and broader fit notes, visit the <Link href="/cnfans-size-guide">CNFANS size guide</Link> or our <Link href="/size-guide">quick Size Guide</Link>.</p>
         <p>Ready to browse? See <Link href="/how-to-order">how to order from CNFANS UK</Link>.</p>
       </section>
     </div>
