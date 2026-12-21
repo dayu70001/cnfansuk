@@ -55,7 +55,8 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
       || (request.method === "DELETE" && path.length === 3)
       || (request.method === "POST" && path[3] === "restore" && path.length === 4)
       || (request.method === "PATCH" && path[3] === "category" && path.length === 4)
-      || (request.method === "POST" && path[3] === "category" && path[4] === "rollback" && path.length === 5));
+      || (request.method === "POST" && path[3] === "category" && path[4] === "rollback" && path.length === 5)
+      || (request.method === "POST" && path[3] === "content" && path[4] === "rollback" && path.length === 5));
   if (response.ok && isProductByIdWrite) {
     const result = await response.clone().json().catch(() => null) as { product?: { slug?: string } } | null;
     if (result?.product?.slug) revalidatePath(`/product/${encodeURIComponent(result.product.slug)}`, "page");

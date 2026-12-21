@@ -32,6 +32,7 @@ test("successful title, remove and restore writes invalidate storefront, categor
       { method: "PATCH", path: ["products", "by-id", "17"] },
       { method: "DELETE", path: ["products", "by-id", "17"] },
       { method: "POST", path: ["products", "by-id", "17", "restore"] },
+      { method: "POST", path: ["products", "by-id", "17", "content", "rollback"] },
     ]) {
       const response = await routeModule[operation.method](new Request(`https://site.test/api/admin/${operation.path.join("/")}`, { method: operation.method, body: "{}" }), {
         params: Promise.resolve({ path: operation.path }),
@@ -41,7 +42,7 @@ test("successful title, remove and restore writes invalidate storefront, categor
   } finally {
     globalThis.fetch = originalFetch;
   }
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
   assert.equal(requests[0].url, "http://127.0.0.1:8788/admin/products/by-id/17");
   assert.match(requests[0].init.headers.Authorization, /^Bearer /);
   for (const path of ["/product/current-product-slug", "/", "/catalog", "/category/[slug]", "/category/[slug]/[subcategory]", "/sitemap.xml"]) {

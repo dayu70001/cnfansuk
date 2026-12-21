@@ -2778,16 +2778,110 @@ async function handleAdminDuplicateItems(request: Request, env: WorkerEnv) {
   });
 }
 
+function normalizeMultilineText(value: unknown, maxLength = 12_000): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/\r\n/g, "\n").trim().slice(0, maxLength);
+}
+
+function formatSqliteUtcTimestamp(date = new Date()): string {
+  const pad = (n: number, len = 2) => String(n).padStart(len, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)}`;
+}
+
+const PRODUCT_CONTENT_PATCH_ALLOWED_FIELDS = new Set([
+  "productCode",
+  "expectedTitle",
+  "expectedUpdatedAt",
+  "expectedDescription",
+  "title",
+  "description",
+  "idempotencyKey",
+]);
+
 async function handleAdminProductTitleUpdate(request: Request, env: WorkerEnv, productId: number) {
   const body = await readBoundedJson(request);
   if (!isRecord(body)) return jsonResponse(request, { error: "商品数据无效。" }, 400);
+  if (Object.keys(body).some((key) => !PRODUCT_CONTENT_PATCH_ALLOWED_FIELDS.has(key))) {
+    return jsonResponse(request, { error: "请求包含不允许修改的字段；本接口仅允许更新标题与商品详情。" }, 400);
+  }
   const code = cleanText(body.productCode, 80);
   const expectedTitle = cleanText(body.expectedTitle, 240);
   const expectedUpdatedAt = cleanText(body.expectedUpdatedAt, 40);
   const title = cleanText(body.title, 240);
+  const hasDescription = Object.prototype.hasOwnProperty.call(body, "description") && body.description !== undefined;
+  const hasExpectedDescription =
+    Object.prototype.hasOwnProperty.call(body, "expectedDescription") && body.expectedDescription !== undefined;
+  const hasIdempotencyKey =
+    Object.prototype.hasOwnProperty.call(body, "idempotencyKey") && body.idempotencyKey !== undefined && body.idempotencyKey !== "";
+
+  if (hasDescription && typeof body.description !== "string") {
+    return jsonResponse(request, { error: "商品详情格式无效。" }, 400);
+  }
+  if (hasExpectedDescription && body.expectedDescription !== null && typeof body.expectedDescription !== "string") {
+    return jsonResponse(request, { error: "原商品详情快照格式无效。" }, 400);
+  }
+  if (hasIdempotencyKey && typeof body.idempotencyKey !== "string") {
+    return jsonResponse(request, { error: "幂等请求标识格式无效。" }, 400);
+  }
+
+  const description = hasDescription ? normalizeMultilineText(body.description, 12_000) : undefined;
+  const expectedDescription = hasExpectedDescription
+    ? normalizeMultilineText(body.expectedDescription ?? "", 12_000)
+    : undefined;
+  const idempotencyKey = hasIdempotencyKey ? cleanText(body.idempotencyKey, 120) : "";
+
   if (!code || !expectedTitle || !expectedUpdatedAt || !title) {
     return jsonResponse(request, { error: "商品编号、当前版本及新标题均为必填。" }, 400);
   }
+  if (hasDescription && !description) {
+    return jsonResponse(request, { error: "商品详情不能为空。" }, 400);
+  }
+
+  const supportsContentEvents = typeof env.DB.batch === "function";
+
+  // Idempotency check: prevent duplicate updates on network retries or double clicks.
+  if (idempotencyKey && supportsContentEvents) {
+    const prior = await d1First<{
+      event_id: string;
+      product_id: number;
+      product_code: string;
+      new_title: string;
+      new_description: string | null;
+      status: string;
+    }>(
+      env,
+      { endpoint: "/admin/products/by-id/:id", label: "admin_product_content_idempotency_lookup", limit: 1, offset: 0 },
+      "SELECT event_id, product_id, product_code, new_title, new_description, status FROM product_content_change_events WHERE idempotency_key = ? LIMIT 1",
+      [idempotencyKey],
+    );
+    if (prior) {
+      const sameTarget =
+        Number(prior.product_id) === productId &&
+        prior.product_code === code &&
+        prior.new_title === title &&
+        (!hasDescription || normalizeMultilineText(prior.new_description ?? "", 12_000) === description);
+      if (prior.status === "applied" && sameTarget) {
+        const current = await d1First<ProductRow>(
+          env,
+          { endpoint: "/admin/products/by-id/:id", label: "admin_product_content_idempotent_read", limit: 1, offset: 0 },
+          "SELECT * FROM products WHERE id = ? AND product_code = ? LIMIT 1",
+          [productId, code],
+        );
+        return jsonResponse(request, {
+          product: current ? mapProduct(current) : null,
+          eventId: prior.event_id,
+          idempotentReplay: true,
+          changed: false,
+          updatedFields: hasDescription ? ["title", "description"] : ["title"],
+        });
+      }
+      if (prior.status === "pending") {
+        return jsonResponse(request, { error: "相同请求正在处理中，请稍后刷新商品状态。" }, 409);
+      }
+      return jsonResponse(request, { error: "重复请求标识与原提交内容不一致，已拒绝重复写入。" }, 409);
+    }
+  }
+
   const existing = await d1First<ProductRow>(
     env,
     { endpoint: "/admin/products/by-id/:id", label: "admin_product_title_before_update", limit: 1, offset: 0 },
@@ -2798,21 +2892,186 @@ async function handleAdminProductTitleUpdate(request: Request, env: WorkerEnv, p
   if (existing.title !== expectedTitle || existing.updated_at !== expectedUpdatedAt) {
     return jsonResponse(request, { error: "商品已被其他管理员修改，请刷新后重试。" }, 409);
   }
-  const result = await d1Run(
-    env,
-    { endpoint: "/admin/products/by-id/:id", label: "admin_product_title_update" },
-    `UPDATE products SET title = ?, updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
-     WHERE id = ? AND product_code = ? AND title = ? AND updated_at = ?`,
-    [title, productId, code, expectedTitle, expectedUpdatedAt],
-  );
-  if (!result.meta.changes) return jsonResponse(request, { error: "商品内容已发生变化，请刷新后重试。" }, 409);
+  const existingDescriptionRaw = existing.description ?? "";
+  const existingDescriptionNorm = normalizeMultilineText(existingDescriptionRaw, 12_000);
+  if (hasExpectedDescription && existingDescriptionNorm !== expectedDescription) {
+    return jsonResponse(request, { error: "商品详情已被其他管理员修改，请刷新后重试。" }, 409);
+  }
+
+  const nextDescription = hasDescription ? description! : existingDescriptionRaw;
+  const titleChanged = existing.title !== title;
+  const descriptionChanged = hasDescription && existingDescriptionNorm !== description!;
+  if (!titleChanged && !descriptionChanged) {
+    return jsonResponse(request, {
+      product: mapProduct(existing),
+      unchanged: true,
+      changed: false,
+      updatedFields: [],
+    });
+  }
+
+  // Legacy single-statement path for title-only callers when DB.batch is unavailable (e.g. legacy unit mocks).
+  if (!hasDescription && !hasExpectedDescription && !idempotencyKey && !supportsContentEvents) {
+    const result = await d1Run(
+      env,
+      { endpoint: "/admin/products/by-id/:id", label: "admin_product_title_update" },
+      `UPDATE products SET title = ?, updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
+       WHERE id = ? AND product_code = ? AND title = ? AND updated_at = ?`,
+      [title, productId, code, expectedTitle, expectedUpdatedAt],
+    );
+    if (!result.meta.changes) return jsonResponse(request, { error: "商品内容已发生变化，请刷新后重试。" }, 409);
+    const updated = await d1First<ProductRow>(
+      env,
+      { endpoint: "/admin/products/by-id/:id", label: "admin_product_title_after_update", limit: 1, offset: 0 },
+      "SELECT * FROM products WHERE id = ? AND product_code = ? LIMIT 1",
+      [productId, code],
+    );
+    return jsonResponse(request, { product: updated ? mapProduct(updated) : null });
+  }
+
+  // Atomic batch: record rollback snapshot + update title & description in ONE SQL UPDATE + confirm audit status.
+  const eventId = crypto.randomUUID();
+  const appliedAt = formatSqliteUtcTimestamp(new Date());
+  const createdAt = new Date().toISOString();
+  const updateSql = hasDescription
+    ? `UPDATE products SET title = ?, description = ?, updated_at = ?
+       WHERE id = ? AND product_code = ? AND title = ? AND COALESCE(description, '') = ? AND updated_at = ?`
+    : `UPDATE products SET title = ?, updated_at = ?
+       WHERE id = ? AND product_code = ? AND title = ? AND updated_at = ?`;
+  const updateBindings = hasDescription
+    ? [title, nextDescription, appliedAt, productId, code, expectedTitle, existingDescriptionRaw, expectedUpdatedAt]
+    : [title, appliedAt, productId, code, expectedTitle, expectedUpdatedAt];
+
+  const confirmSql = hasDescription
+    ? `UPDATE product_content_change_events SET status = 'applied'
+       WHERE event_id = ? AND status = 'pending'
+         AND EXISTS (SELECT 1 FROM products WHERE id = ? AND product_code = ? AND title = ? AND COALESCE(description, '') = ? AND updated_at = ?)`
+    : `UPDATE product_content_change_events SET status = 'applied'
+       WHERE event_id = ? AND status = 'pending'
+         AND EXISTS (SELECT 1 FROM products WHERE id = ? AND product_code = ? AND title = ? AND updated_at = ?)`;
+  const confirmBindings = hasDescription
+    ? [eventId, productId, code, title, nextDescription, appliedAt]
+    : [eventId, productId, code, title, appliedAt];
+
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO product_content_change_events
+        (event_id, idempotency_key, product_id, product_code, slug, old_title, old_description, new_title, new_description, old_updated_at, applied_updated_at, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+    ).bind(
+      eventId,
+      idempotencyKey || null,
+      existing.id,
+      existing.product_code,
+      existing.slug,
+      existing.title,
+      existing.description,
+      title,
+      nextDescription,
+      existing.updated_at,
+      appliedAt,
+      createdAt,
+    ),
+    env.DB.prepare(updateSql).bind(...updateBindings),
+    env.DB.prepare(confirmSql).bind(...confirmBindings),
+  ]);
+
+  if (!Number(results[1]?.meta?.changes || 0)) {
+    await d1Run(
+      env,
+      { endpoint: "/admin/products/by-id/:id", label: "admin_product_content_update_conflict" },
+      "UPDATE product_content_change_events SET status = 'conflict' WHERE event_id = ? AND status = 'pending'",
+      [eventId],
+    );
+    return jsonResponse(request, { error: "商品内容已发生变化，请刷新后重试。" }, 409);
+  }
+  if (!Number(results[2]?.meta?.changes || 0)) {
+    return jsonResponse(request, { error: "商品已更新，但审计回滚记录未能确认；请核查事件表。", eventId }, 500);
+  }
+
+  // Mandatory post-write readback verification before returning success.
   const updated = await d1First<ProductRow>(
     env,
     { endpoint: "/admin/products/by-id/:id", label: "admin_product_title_after_update", limit: 1, offset: 0 },
     "SELECT * FROM products WHERE id = ? AND product_code = ? LIMIT 1",
     [productId, code],
   );
-  return jsonResponse(request, { product: updated ? mapProduct(updated) : null });
+  if (
+    !updated ||
+    updated.title !== title ||
+    (hasDescription && normalizeMultilineText(updated.description ?? "", 12_000) !== description)
+  ) {
+    return jsonResponse(request, { error: "更新后回读验证失败，请核对商品状态。", eventId }, 500);
+  }
+
+  return jsonResponse(request, {
+    product: mapProduct(updated),
+    eventId,
+    changed: true,
+    updatedFields: hasDescription ? ["title", "description"] : ["title"],
+  });
+}
+
+async function handleAdminProductContentRollback(request: Request, env: WorkerEnv, productId: number) {
+  const body = await readBoundedJson(request);
+  if (!isRecord(body) || Object.keys(body).some((key) => key !== "eventId")) {
+    return jsonResponse(request, { error: "回滚请求无效。" }, 400);
+  }
+  const eventId = cleanText(body.eventId, 80);
+  if (!eventId) return jsonResponse(request, { error: "回滚记录 ID 为必填。" }, 400);
+
+  const event = await d1First<{
+    event_id: string;
+    product_code: string;
+    old_title: string;
+    old_description: string | null;
+    new_title: string;
+    new_description: string | null;
+    applied_updated_at: string;
+    status: string;
+  }>(
+    env,
+    { endpoint: "/admin/products/by-id/:id/content/rollback", label: "content_rollback_event", limit: 1, offset: 0 },
+    "SELECT event_id, product_code, old_title, old_description, new_title, new_description, applied_updated_at, status FROM product_content_change_events WHERE event_id = ? AND product_id = ? LIMIT 1",
+    [eventId, productId],
+  );
+  if (!event) return jsonResponse(request, { error: "未找到该商品的内容变更记录。" }, 404);
+  if (event.status !== "applied") return jsonResponse(request, { error: "该变更已回滚或处于冲突状态。" }, 409);
+
+  const restoredAt = formatSqliteUtcTimestamp(new Date());
+  const rolledBackAt = new Date().toISOString();
+  const result = await d1Run(
+    env,
+    { endpoint: "/admin/products/by-id/:id/content/rollback", label: "content_rollback" },
+    `UPDATE products SET title = ?, description = ?, updated_at = ?
+     WHERE id = ? AND product_code = ? AND title = ? AND COALESCE(description, '') = ? AND updated_at = ?`,
+    [
+      event.old_title,
+      event.old_description,
+      restoredAt,
+      productId,
+      event.product_code,
+      event.new_title,
+      event.new_description ?? "",
+      event.applied_updated_at,
+    ],
+  );
+  if (!result.meta.changes) {
+    return jsonResponse(request, { error: "商品标题、详情或版本已再次变化；为避免覆盖他人修改，回滚已停止。" }, 409);
+  }
+  await d1Run(
+    env,
+    { endpoint: "/admin/products/by-id/:id/content/rollback", label: "content_rollback_mark" },
+    "UPDATE product_content_change_events SET status = 'rolled_back', rolled_back_at = ? WHERE event_id = ? AND status = 'applied'",
+    [rolledBackAt, eventId],
+  );
+  const restored = await d1First<ProductRow>(
+    env,
+    { endpoint: "/admin/products/by-id/:id/content/rollback", label: "content_rollback_verify", limit: 1, offset: 0 },
+    "SELECT * FROM products WHERE id = ? AND product_code = ? LIMIT 1",
+    [productId, event.product_code],
+  );
+  return jsonResponse(request, { product: restored ? mapProduct(restored) : null, eventId, rolledBack: true });
 }
 
 async function handleAdminProductCategoryUpdate(request: Request, env: WorkerEnv, productId: number) {
@@ -3327,6 +3586,12 @@ export default {
       if(adminProductCategoryMatch&&request.method==="PATCH"){
         const response=await handleAdminProductCategoryUpdate(request,env,Number(adminProductCategoryMatch[1]));
         if(response.ok)scheduleSitemapSnapshotRefresh(env,ctx);
+        return response;
+      }
+      const adminProductContentRollbackMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)\/content\/rollback$/);
+      if (adminProductContentRollbackMatch && request.method === "POST") {
+        const response = await handleAdminProductContentRollback(request, env, Number(adminProductContentRollbackMatch[1]));
+        if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
         return response;
       }
       const adminProductByIdMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)$/);

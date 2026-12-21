@@ -16,6 +16,19 @@ async function resolveProduct(slug: string) {
   return fetchCatalogProductBySlug(slug);
 }
 
+function buildProductSeoDescription(description: string, shortDescription: string, productName: string): string {
+  const detailsSummary = description
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-•·*]|\d+[.)])\s*/, "").trim())
+    .filter(Boolean)
+    .join(" · ");
+  const candidate = (detailsSummary && detailsSummary !== productName ? detailsSummary : "")
+    || shortDescription.trim()
+    || `Shop ${productName} from CNFans UK. Everyday apparel with size support and UK / Europe delivery options.`;
+  if (candidate.length <= 160) return candidate;
+  return `${candidate.slice(0, 157).replace(/\s+\S*$/, "")}...`;
+}
+
 type Params = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -30,9 +43,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   }
 
   const title = product.name;
-  const description =
-    product.shortDescription ||
-    `Shop ${product.name} from CNFans UK. Everyday apparel with size support and UK / Europe delivery options.`;
+  const description = buildProductSeoDescription(product.description, product.shortDescription, product.name);
   const canonical = `${SITE_URL}/product/${product.slug}`;
   const image = product.images[0];
 
