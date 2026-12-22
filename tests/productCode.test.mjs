@@ -25,8 +25,8 @@ test("catalog product edits preserve product_code instead of deriving it again f
   const updateStart = workerSource.indexOf("async function handleAdminProductUpdate(");
   const updateEnd = workerSource.indexOf("\nfunction orderStageSql(", updateStart);
   const updateHandler = workerSource.slice(updateStart, updateEnd);
-  assert.match(updateHandler, /UPDATE products SET title = \?, category = \?, subcategory = \?, brand = \?, updated_at = CURRENT_TIMESTAMP WHERE product_code = \?/);
-  assert.match(updateHandler, /UPDATE products SET title = \?, brand = \?, updated_at = CURRENT_TIMESTAMP WHERE product_code = \?/);
+  assert.match(updateHandler, /UPDATE products SET title = \?, category = \?, subcategory = \?, brand = \?, updated_at = \? WHERE product_code = \?/);
+  assert.match(updateHandler, /UPDATE products SET title = \?, brand = \?, updated_at = \? WHERE product_code = \?/);
   assert.doesNotMatch(updateHandler, /UPDATE products SET\s+product_code\s*=/);
   assert.match(updateHandler, /WHERE product_code = \?/);
 });

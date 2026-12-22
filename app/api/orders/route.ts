@@ -22,12 +22,18 @@ export async function POST(request: Request) {
   if (!target.ok) return NextResponse.json({ error: "We couldn't process your order. Please try again." }, { status: target.status });
 
   let response: Response;
+  const forwardedIp = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for");
   try {
     response = await fetch(`${target.baseUrl}/orders`, {
       method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(forwardedIp ? { "X-Forwarded-For": forwardedIp } : {}),
+      },
       body,
       cache: "no-store",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(15_000) } : {}),
     });
   } catch {
     return NextResponse.json({ error: "We couldn't reach the order service. Please check your connection and try again." }, {
@@ -76,6 +82,12 @@ function translateOrderError(value: unknown): { error: string; code?: string; qu
       error: "Your order total has changed. Please review the updated amount before confirming.",
       code: typeof value.code === "string" ? value.code : "QUOTE_CHANGED",
       ...(isRecord(value.quote) ? { quote: value.quote } : {}),
+    };
+  }
+  if (value.code === "RATE_LIMITED") {
+    return {
+      error: "Too many requests. Please wait a moment and try again.",
+      code: "RATE_LIMITED",
     };
   }
   if (value.code === "UNSUPPORTED_DELIVERY_COUNTRY") {

@@ -110,10 +110,12 @@ function makeEnv() {
             async run() {
               queries.push({ sql, values, method: "run" });
               const isTitleUpdate = /SET title = \?/i.test(sql);
-              const id = Number(isTitleUpdate ? values[1] : values[0]);
-              const code = String(isTitleUpdate ? values[2] : values[1]);
-              const expectedTitle = String(isTitleUpdate ? values[3] : values[2]);
-              const expectedUpdatedAt = String(isTitleUpdate ? values[4] : values[3]);
+              const hasBoundUpdatedAt = /SET[^W]*updated_at = \?/i.test(sql);
+              const offset = (isTitleUpdate ? 1 : 0) + (hasBoundUpdatedAt ? 1 : 0);
+              const id = Number(values[offset]);
+              const code = String(values[offset + 1]);
+              const expectedTitle = String(values[offset + 2]);
+              const expectedUpdatedAt = String(values[offset + 3]);
               const product = dbProducts.find((row) => row.id === id && row.product_code === code);
               if (!product || product.title !== expectedTitle || product.updated_at !== expectedUpdatedAt) return { meta: { changes: 0, rows_written: 0 } };
               if (isTitleUpdate) product.title = values[0];

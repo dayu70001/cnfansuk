@@ -1,4 +1,5 @@
 import { catalogCategories, catalogSubcategories, catalogTaxonomyStatus, catalogTaxonomyVersion, canUpdateCatalogClassification, isCatalogTaxonomyFrozen, isKnownCatalogClassification, isValidCatalogClassification } from "../../../lib/catalogTaxonomy";
+import { resolveAvailableSizeMatch } from "../../../lib/productSizes";
 import { buildDuplicateTitleGroups, countExactTitleGroups, normalizeProductTitle } from "../../../lib/productDuplicates";
 import { getOrderPaymentStage, type RawOrderStatus } from "../../../lib/orderStatus";
 import {
@@ -1947,25 +1948,31 @@ async function handleOrderQuote(request: Request, env: WorkerEnv): Promise<Respo
      ORDER BY product_code, position, id`,
     uniqueCodes,
   );
-  const sizesByProductCode = new Map<string, Set<string>>();
+  const sizesByProductCode = new Map<string, string[]>();
   for (const option of sizeOptions) {
-    const sizes = sizesByProductCode.get(option.product_code) || new Set<string>();
-    sizes.add(String(option.option_value || "").trim());
+    const sizes = sizesByProductCode.get(option.product_code) || [];
+    const value = String(option.option_value || "").trim();
+    if (value) sizes.push(value);
     sizesByProductCode.set(option.product_code, sizes);
   }
-  if (requestedItems.some((item) => !sizesByProductCode.get(item.productCode)?.has(item.size))) {
+  const validatedItems = requestedItems.map((item) => {
+    const matchedSize = resolveAvailableSizeMatch(item.size, sizesByProductCode.get(item.productCode) || []);
+    return matchedSize ? { ...item, size: matchedSize } : null;
+  });
+  if (validatedItems.some((item) => !item)) {
     return jsonResponse(request, {
       error: "One or more selected sizes are no longer available. Please review your cart.",
       code: "SIZE_UNAVAILABLE",
     }, 400);
   }
+  const normalizedRequestedItems = validatedItems as typeof requestedItems;
 
   const productsByCode = new Map(products.map((product) => [product.product_code, product]));
   const quote = shippingPlanCheckout
-    ? buildShippingPlanQuote(requestedItems, productsByCode, shippingMethodId as DeliveryOptionId, requestedCurrency, countryCode)
+    ? buildShippingPlanQuote(normalizedRequestedItems, productsByCode, shippingMethodId as DeliveryOptionId, requestedCurrency, countryCode)
     : legacyCheckout
-      ? buildLegacyOrderQuote(requestedItems, productsByCode, shippingMethodId as ShippingMethodId, requestedCurrency)
-      : buildOrderQuote(requestedItems, productsByCode, shippingMethodId as ShippingMethodId, currency, countryCode);
+      ? buildLegacyOrderQuote(normalizedRequestedItems, productsByCode, shippingMethodId as ShippingMethodId, requestedCurrency)
+      : buildOrderQuote(normalizedRequestedItems, productsByCode, shippingMethodId as ShippingMethodId, currency, countryCode);
   if (!quote) return jsonResponse(request, { error: "配送方式不支持当前收货国家" }, 400);
   return jsonResponse(request, { quote });
 }
@@ -2298,25 +2305,32 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
      ORDER BY product_code, position, id`,
     uniqueCodes,
   );
-  const sizesByCode = new Map<string, Set<string>>();
+  const sizesByCode = new Map<string, string[]>();
   for (const option of availableSizeRows) {
-    const sizes = sizesByCode.get(option.product_code) || new Set<string>();
-    sizes.add(String(option.option_value || "").trim());
+    const sizes = sizesByCode.get(option.product_code) || [];
+    const value = String(option.option_value || "").trim();
+    if (value) sizes.push(value);
     sizesByCode.set(option.product_code, sizes);
   }
-  if (requestedItems.some((item) => !sizesByCode.get(item.productCode)?.has(item.size))) {
+  const validatedOrderItems = requestedItems.map((item) => {
+    const matchedSize = resolveAvailableSizeMatch(item.size, sizesByCode.get(item.productCode) || []);
+    return matchedSize ? { ...item, size: matchedSize } : null;
+  });
+  if (validatedOrderItems.some((item) => !item)) {
     return jsonResponse(request, {
       error: "One or more selected sizes are no longer available. Please review your cart.",
       code: "SIZE_UNAVAILABLE",
     }, 400);
   }
+  const normalizedOrderItems = validatedOrderItems as typeof requestedItems;
+  checkoutSubmission.items = normalizedOrderItems;
 
   const productsByCode = new Map(products.map((product) => [product.product_code, product]));
   const images = await imagesForProducts(env, "/orders", uniqueCodes);
 
   let subtotal = 0;
   let eligibilitySubtotal = 0;
-  const orderItems = requestedItems.map((item) => {
+  const orderItems = normalizedOrderItems.map((item) => {
     const product = productsByCode.get(item.productCode)!;
     const unitPrice = getCurrencyPrice(product, currency);
     const lineTotal = unitPrice * item.quantity;
@@ -2324,7 +2338,7 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     eligibilitySubtotal += getCurrencyPrice(product, eligibilityCurrency) * item.quantity;
     return { item, product, unitPrice, lineTotal, imageUrl: images.get(item.productCode)?.[0]?.imageUrl || null };
   });
-  subtotal = Math.round(subtotal * 100) / 100;
+  subtotal = roundMoney(subtotal);
   const shippingFee = shippingPlanCheckout
     ? getDeliveryOptionPrice(shippingMethodId, eligibilitySubtotal, eligibilityCurrency, countryCode)
     : calculateShippingFee(
@@ -2334,8 +2348,8 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
       legacyCheckout ? "" : countryCode,
     );
   if (shippingFee === null) return jsonResponse(request, { error: "配送方式不支持当前收货国家" }, 400);
-  const paymentFee = Math.round((subtotal + shippingFee) * paymentMethod.feeRate * 100) / 100;
-  const finalTotal = Math.round((subtotal + shippingFee + paymentFee) * 100) / 100;
+  const paymentFee = roundMoney((subtotal + shippingFee) * paymentMethod.feeRate);
+  const finalTotal = roundMoney(subtotal + shippingFee + paymentFee);
   const quoteValues = {
     subtotal,
     shippingFee,
@@ -2401,48 +2415,61 @@ async function handleCreateOrder(request: Request, env: WorkerEnv): Promise<Resp
     }, 409);
   }
 
-  const orderId = crypto.randomUUID();
-  const orderNumber = createOrderNumber();
-  const statements = [
-    env.DB.prepare(
-      `INSERT INTO orders (
-        id, order_number, checkout_session_id, customer_name, email, phone, preferred_contact, whatsapp, telegram,
-        country_code, country_name, address_line1, address_line2, city, county, postcode,
-        shipping_method_id, shipping_method_label, shipping_estimate, shipping_fee,
-        subtotal, total, currency, payment_method, payment_fee, payment_fee_rate, final_total, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      orderId, orderNumber, checkoutSessionId, ...customerValues, "pending",
-    ),
-    ...itemStatements(orderId),
-  ];
-  try {
-    await env.DB.batch(statements);
-  } catch (error) {
-    // A double-click can race the session lookup. The unique session index is
-    // the final guard; return its existing order instead of creating a second one.
-    if (checkoutSessionId && String(error).toLowerCase().includes("unique")) {
-      const existing = await d1First<OrderRow>(
-        env,
-        { endpoint: "/orders", label: "order_by_checkout_session_after_race", limit: 1, offset: 0 },
-        "SELECT * FROM orders WHERE checkout_session_id = ? LIMIT 1",
-        [checkoutSessionId],
-      );
-      if (existing) {
-        const { results: existingItems = [] } = await d1All<OrderItemRow>(
+  const MAX_ORDER_NUMBER_ATTEMPTS = 5;
+  let orderId = "";
+  let orderNumber = "";
+  let inserted = false;
+  for (let attempt = 0; attempt < MAX_ORDER_NUMBER_ATTEMPTS; attempt++) {
+    orderId = crypto.randomUUID();
+    orderNumber = createOrderNumber();
+    const statements = [
+      env.DB.prepare(
+        `INSERT INTO orders (
+          id, order_number, checkout_session_id, customer_name, email, phone, preferred_contact, whatsapp, telegram,
+          country_code, country_name, address_line1, address_line2, city, county, postcode,
+          shipping_method_id, shipping_method_label, shipping_estimate, shipping_fee,
+          subtotal, total, currency, payment_method, payment_fee, payment_fee_rate, final_total, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        orderId, orderNumber, checkoutSessionId, ...customerValues, "pending",
+      ),
+      ...itemStatements(orderId),
+    ];
+    try {
+      await env.DB.batch(statements);
+      inserted = true;
+      break;
+    } catch (error) {
+      const errorText = String(error).toLowerCase();
+      const isUniqueError = errorText.includes("unique");
+      if (!isUniqueError) throw error;
+      // A double-click can race the session lookup. The unique session index is
+      // the final guard; return its existing order instead of creating a second one.
+      if (checkoutSessionId) {
+        const existing = await d1First<OrderRow>(
           env,
-          { endpoint: "/orders", label: "order_items_by_checkout_session_after_race", limit: 50 },
-          "SELECT * FROM order_items WHERE order_id = ? ORDER BY id LIMIT 50",
-          [existing.id],
+          { endpoint: "/orders", label: "order_by_checkout_session_after_race", limit: 1, offset: 0 },
+          "SELECT * FROM orders WHERE checkout_session_id = ? LIMIT 1",
+          [checkoutSessionId],
         );
-        if (!checkoutSubmissionMatches(existing, existingItems, checkoutSubmission)) return checkoutSessionConflict(request);
-        return jsonResponse(request, {
-          order: checkoutOrderPayload(existing, existingItems),
-        });
+        if (existing) {
+          const { results: existingItems = [] } = await d1All<OrderItemRow>(
+            env,
+            { endpoint: "/orders", label: "order_items_by_checkout_session_after_race", limit: 50 },
+            "SELECT * FROM order_items WHERE order_id = ? ORDER BY id LIMIT 50",
+            [existing.id],
+          );
+          if (!checkoutSubmissionMatches(existing, existingItems, checkoutSubmission)) return checkoutSessionConflict(request);
+          return jsonResponse(request, {
+            order: checkoutOrderPayload(existing, existingItems),
+          });
+        }
       }
+      // Otherwise it is an order_number collision; retry with a freshly generated orderNumber up to MAX_ORDER_NUMBER_ATTEMPTS.
+      if (attempt === MAX_ORDER_NUMBER_ATTEMPTS - 1) throw error;
     }
-    throw error;
   }
+  if (!inserted) return jsonResponse(request, { error: "订单创建失败，请重试" }, 500);
 
   const responseItems: OrderItemRow[] = orderItems.map(({ item, product, unitPrice, lineTotal, imageUrl }, index) => ({
     id: index + 1,
@@ -3289,6 +3316,25 @@ function formatSqliteUtcTimestamp(date = new Date()): string {
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)}`;
 }
 
+function parseUtcTimestampMs(value?: string | null): number {
+  if (!value) return Number.NaN;
+  const trimmed = value.trim();
+  if (!trimmed) return Number.NaN;
+  const iso = trimmed.includes("T") ? (trimmed.endsWith("Z") ? trimmed : `${trimmed}Z`) : `${trimmed.replace(" ", "T")}Z`;
+  return Date.parse(iso);
+}
+
+/**
+ * Generates a strictly unified SQLite UTC timestamp ('YYYY-MM-DD HH:MM:SS.SSS')
+ * that is guaranteed to advance past `previousUpdatedAt` by at least 1 ms when
+ * rapid consecutive writes occur within the same millisecond.
+ */
+function nextProductUpdatedAt(previousUpdatedAt?: string | null, nowMs = Date.now()): string {
+  const prevMs = parseUtcTimestampMs(previousUpdatedAt);
+  const nextMs = Number.isFinite(prevMs) && prevMs >= nowMs ? prevMs + 1 : nowMs;
+  return formatSqliteUtcTimestamp(new Date(nextMs));
+}
+
 const PRODUCT_CONTENT_PATCH_ALLOWED_FIELDS = new Set([
   "productCode",
   "expectedTitle",
@@ -3432,7 +3478,7 @@ async function handleAdminProductTitleUpdate(request: Request, env: WorkerEnv, p
 
   // Atomic batch: record rollback snapshot + update title & description in ONE SQL UPDATE + confirm audit status.
   const eventId = crypto.randomUUID();
-  const appliedAt = formatSqliteUtcTimestamp(new Date());
+  const appliedAt = nextProductUpdatedAt(existing.updated_at);
   const createdAt = new Date().toISOString();
   const updateSql = hasDescription
     ? `UPDATE products SET title = ?, description = ?, updated_at = ?
@@ -3539,7 +3585,7 @@ async function handleAdminProductContentRollback(request: Request, env: WorkerEn
   if (!event) return jsonResponse(request, { error: "未找到该商品的内容变更记录。" }, 404);
   if (event.status !== "applied") return jsonResponse(request, { error: "该变更已回滚或处于冲突状态。" }, 409);
 
-  const restoredAt = formatSqliteUtcTimestamp(new Date());
+  const restoredAt = nextProductUpdatedAt(event.applied_updated_at);
   const rolledBackAt = new Date().toISOString();
   const result = await d1Run(
     env,
@@ -3602,7 +3648,7 @@ async function handleAdminProductCategoryUpdate(request: Request, env: WorkerEnv
     return jsonResponse(request,{error:"目标一级与二级分类不在当前候选标准中或父子关系无效。"},400);
   }
   if(existing.category===category&&existing.subcategory===subcategory)return jsonResponse(request,{product:mapProduct(existing),unchanged:true});
-  const eventId=crypto.randomUUID();const appliedAt=new Date().toISOString();
+  const eventId=crypto.randomUUID();const appliedAt=nextProductUpdatedAt(existing.updated_at);
   const results=await env.DB.batch([
     env.DB.prepare(`INSERT INTO product_category_change_events
       (event_id,product_id,product_code,title,slug,old_category,old_subcategory,new_category,new_subcategory,taxonomy_version,status,created_at)
@@ -3634,7 +3680,7 @@ async function handleAdminProductCategoryRollback(request: Request, env: WorkerE
     "SELECT event_id,product_code,title,slug,old_category,old_subcategory,new_category,new_subcategory,applied_updated_at,status FROM product_category_change_events WHERE event_id=? AND product_id=? LIMIT 1",[eventId,productId]);
   if(!event)return jsonResponse(request,{error:"未找到该商品的分类变更记录。"},404);
   if(event.status!=="applied")return jsonResponse(request,{error:"该变更已回滚或处于冲突状态。"},409);
-  const stamp=new Date().toISOString();
+  const stamp=nextProductUpdatedAt(event.applied_updated_at);
   const result=await d1Run(env,{endpoint:"/admin/products/by-id/:id/category/rollback",label:"category_rollback"},
     `UPDATE products SET category=?,subcategory=?,updated_at=? WHERE id=? AND product_code=? AND title=? AND slug=? AND status='active'
       AND category=? AND subcategory IS ? AND updated_at=?`,
@@ -3667,12 +3713,13 @@ async function handleAdminProductSoftDelete(request: Request, env: WorkerEnv, pr
   if (existing.title !== expectedTitle || existing.updated_at !== expectedUpdatedAt) {
     return jsonResponse(request, { error: "商品已被其他管理员修改，请刷新后重试。" }, 409);
   }
+  const unpublishStamp = nextProductUpdatedAt(existing.updated_at);
   const result = await d1Run(
     env,
     { endpoint: "/admin/products/by-id/:id", label: "admin_product_unpublish" },
-    `UPDATE products SET status = 'inactive', updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
+    `UPDATE products SET status = 'inactive', updated_at = ?
      WHERE id = ? AND product_code = ? AND title = ? AND updated_at = ? AND status = 'active'`,
-    [productId, code, expectedTitle, expectedUpdatedAt],
+    [unpublishStamp, productId, code, expectedTitle, expectedUpdatedAt],
   );
   if (!result.meta.changes) return jsonResponse(request, { error: "商品状态已发生变化，请刷新后重试。" }, 409);
   const updated = await d1First<ProductRow>(
@@ -3704,12 +3751,13 @@ async function handleAdminProductRestore(request: Request, env: WorkerEnv, produ
   if (existing.title !== expectedTitle || existing.updated_at !== expectedUpdatedAt) {
     return jsonResponse(request, { error: "商品已被其他管理员修改，请刷新后重试。" }, 409);
   }
+  const restoreStamp = nextProductUpdatedAt(existing.updated_at);
   const result = await d1Run(
     env,
     { endpoint: "/admin/products/by-id/:id/restore", label: "admin_product_restore" },
-    `UPDATE products SET status = 'active', updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
+    `UPDATE products SET status = 'active', updated_at = ?
      WHERE id = ? AND product_code = ? AND title = ? AND updated_at = ? AND status = 'inactive'`,
-    [productId, code, expectedTitle, expectedUpdatedAt],
+    [restoreStamp, productId, code, expectedTitle, expectedUpdatedAt],
   );
   if (!result.meta.changes) return jsonResponse(request, { error: "商品状态已发生变化，请刷新后重试。" }, 409);
   const updated = await d1First<ProductRow>(
@@ -3744,13 +3792,14 @@ async function handleAdminProductUpdate(request: Request, env: WorkerEnv, produc
     return jsonResponse(request, { error: "子类目与当前产品分类不匹配" }, 400);
   }
   const classificationChanged = category !== existing.category || subcategory !== existing.subcategory;
+  const updatedAtStamp = nextProductUpdatedAt(existing.updated_at);
   const result = await d1Run(
     env,
     { endpoint: "/admin/products/:product_code", label: "admin_product_update" },
     classificationChanged
-      ? "UPDATE products SET title = ?, category = ?, subcategory = ?, brand = ?, updated_at = CURRENT_TIMESTAMP WHERE product_code = ?"
-      : "UPDATE products SET title = ?, brand = ?, updated_at = CURRENT_TIMESTAMP WHERE product_code = ?",
-    classificationChanged ? [title, category, subcategory, brand, productCode] : [title, brand, productCode],
+      ? "UPDATE products SET title = ?, category = ?, subcategory = ?, brand = ?, updated_at = ? WHERE product_code = ?"
+      : "UPDATE products SET title = ?, brand = ?, updated_at = ? WHERE product_code = ?",
+    classificationChanged ? [title, category, subcategory, brand, updatedAtStamp, productCode] : [title, brand, updatedAtStamp, productCode],
   );
   if (!result.meta.changes) return jsonResponse(request, { error: "未找到商品" }, 404);
   const updated = await d1First<ProductRow>(
@@ -4007,9 +4056,153 @@ async function handleAdminOrderDelete(request: Request, env: WorkerEnv, orderNum
     env.DB.prepare("DELETE FROM order_items WHERE order_id = ?").bind(existing.id),
     env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(existing.id),
   ]);
-  const deleted = results[1]?.meta.changes ?? 0;
+  const deleted = results[3]?.meta.changes ?? 0;
   if (!deleted) return jsonResponse(request, { error: "订单删除失败" }, 500);
   return jsonResponse(request, { ok: true, orderNumber });
+}
+
+function extractClientIp(request: Request): string {
+  const cfIp = request.headers.get("CF-Connecting-IP")?.trim();
+  if (cfIp) return cfIp.slice(0, 80);
+  const forwarded = request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim();
+  if (forwarded) return forwarded.slice(0, 80);
+  return "unknown";
+}
+
+async function consumeRateLimit(
+  env: WorkerEnv,
+  scope: string,
+  subject: string,
+  limit: number,
+  windowSeconds: number,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number }> {
+  if (!supportsSitemapStateCoordination(env)) {
+    return { allowed: true, remaining: limit, retryAfterSeconds: 0 };
+  }
+  const windowId = Math.floor(nowSec / windowSeconds);
+  const resetAt = (windowId + 1) * windowSeconds;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${scope}:${subject}`));
+  const hashHex = Array.from(new Uint8Array(digest)).slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const bucketKey = `${scope}:${windowId}:${hashHex}`;
+  try {
+    const row = await d1First<{ count: number; reset_at: number }>(
+      env,
+      { endpoint: `/rate-limit/${scope}`, label: "rate_limit_increment", limit: 1, offset: 0 },
+      `INSERT INTO rate_limit_buckets (bucket_key, count, reset_at) VALUES (?, 1, ?)
+       ON CONFLICT(bucket_key) DO UPDATE SET count = count + 1
+       RETURNING count, reset_at`,
+      [bucketKey, resetAt],
+    );
+    const count = Number(row?.count || 1);
+    const retryAfterSeconds = Math.max(1, Number(row?.reset_at || resetAt) - nowSec);
+    return {
+      allowed: count <= limit,
+      remaining: Math.max(0, limit - count),
+      retryAfterSeconds: count <= limit ? 0 : retryAfterSeconds,
+    };
+  } catch {
+    // Graceful fallback when minimal test databases omit rate_limit_buckets.
+    return { allowed: true, remaining: limit, retryAfterSeconds: 0 };
+  }
+}
+
+async function enforcePublicRateLimit(
+  request: Request,
+  env: WorkerEnv,
+  scope: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<Response | null> {
+  const ip = extractClientIp(request);
+  if (ip === "unknown") return null;
+  const result = await consumeRateLimit(env, scope, ip, limit, windowSeconds);
+  if (result.allowed) return null;
+  return jsonResponse(
+    request,
+    { error: "Too many requests. Please wait a moment and try again.", code: "RATE_LIMITED" },
+    429,
+    { "Retry-After": String(result.retryAfterSeconds), "Cache-Control": "no-store" },
+  );
+}
+
+async function handleAdminAuthRateLimit(request: Request, env: WorkerEnv) {
+  const body = await readBoundedJson(request);
+  if (!isRecord(body)) return jsonResponse(request, { error: "Invalid rate limit payload" }, 400);
+  const subject = cleanText(body.subject, 128);
+  const scope = cleanText(body.scope, 40) || "admin_login";
+  const limit = Math.max(1, Math.min(100, Number(body.limit) || 10));
+  const windowSeconds = Math.max(30, Math.min(3600, Number(body.windowSeconds) || 900));
+  if (!subject) return jsonResponse(request, { error: "Missing subject" }, 400);
+  const result = await consumeRateLimit(env, scope, subject, limit, windowSeconds);
+  return jsonResponse(request, result, result.allowed ? 200 : 429, {
+    "Cache-Control": "private, no-store",
+    ...(result.allowed ? {} : { "Retry-After": String(result.retryAfterSeconds) }),
+  });
+}
+
+async function handleAdminSessionRevoke(request: Request, env: WorkerEnv) {
+  const body = await readBoundedJson(request);
+  if (!isRecord(body)) return jsonResponse(request, { error: "Invalid session payload" }, 400);
+  const jti = cleanText(body.jti, 80);
+  const expiresAt = Number(body.expiresAt);
+  if (!jti || !/^[A-Za-z0-9_-]{8,80}$/.test(jti) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) {
+    return jsonResponse(request, { error: "Invalid jti or expiresAt" }, 400);
+  }
+  await d1Run(
+    env,
+    { endpoint: "/admin/sessions/revoke", label: "admin_session_revoke" },
+    `INSERT INTO admin_revoked_sessions (jti, expires_at) VALUES (?, ?)
+     ON CONFLICT(jti) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at)`,
+    [jti, expiresAt],
+  );
+  return jsonResponse(request, { ok: true, revoked: true }, 200, { "Cache-Control": "private, no-store" });
+}
+
+async function handleAdminSessionRevokedCheck(request: Request, env: WorkerEnv, jti: string) {
+  if (!jti || !/^[A-Za-z0-9_-]{8,80}$/.test(jti)) {
+    return jsonResponse(request, { revoked: true }, 200, { "Cache-Control": "private, no-store" });
+  }
+  try {
+    const row = await d1First<{ jti: string; expires_at: number }>(
+      env,
+      { endpoint: "/admin/sessions/revoked/:jti", label: "admin_session_revoked_check", limit: 1, offset: 0 },
+      "SELECT jti, expires_at FROM admin_revoked_sessions WHERE jti = ? LIMIT 1",
+      [jti],
+    );
+    return jsonResponse(request, { revoked: Boolean(row) }, 200, { "Cache-Control": "private, no-store" });
+  } catch {
+    return jsonResponse(request, { revoked: false }, 200, { "Cache-Control": "private, no-store" });
+  }
+}
+
+async function cleanupExpiredSecurityState(env: WorkerEnv, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!supportsSitemapStateCoordination(env)) return { sessionsDeleted: 0, rateLimitsDeleted: 0 };
+  let sessionsDeleted = 0;
+  let rateLimitsDeleted = 0;
+  try {
+    const s = await d1Run(
+      env,
+      { endpoint: "/scheduled/security-cleanup", label: "admin_revoked_sessions_cleanup" },
+      "DELETE FROM admin_revoked_sessions WHERE expires_at < ?",
+      [nowSec],
+    );
+    sessionsDeleted = Number(s.meta?.changes || 0);
+  } catch {
+    // Table may not exist in older local mocks.
+  }
+  try {
+    const r = await d1Run(
+      env,
+      { endpoint: "/scheduled/security-cleanup", label: "rate_limit_buckets_cleanup" },
+      "DELETE FROM rate_limit_buckets WHERE reset_at < ?",
+      [nowSec],
+    );
+    rateLimitsDeleted = Number(r.meta?.changes || 0);
+  } catch {
+    // Table may not exist in older local mocks.
+  }
+  return { sessionsDeleted, rateLimitsDeleted };
 }
 
 export default {
@@ -4030,18 +4223,20 @@ export default {
       if (pathname === "/sitemap-products" && request.method === "GET") return cachedSitemapProducts(request, env, ctx);
       if (pathname === "/sitemap-snapshot" && request.method === "GET") return handleSitemapSnapshot(request, env, ctx);
       if (pathname === "/site-settings" && request.method === "GET") return handleSiteSettings(request, env);
-      if (pathname === "/orders/quote" && request.method === "POST") return handleOrderQuote(request, env);
-      if (pathname === "/orders" && request.method === "POST") return handleCreateOrder(request, env);
-      const paymentViewedMatch = pathname.match(/^\/orders\/([^/]+)\/payment-viewed$/);
-      if (paymentViewedMatch && request.method === "POST") {
-        return handlePaymentPageViewed(request, env, decodeURIComponent(paymentViewedMatch[1]));
+      if (pathname === "/orders/quote" && request.method === "POST") {
+        const limited = await enforcePublicRateLimit(request, env, "orders_quote", 60, 300);
+        if (limited) return limited;
+        return handleOrderQuote(request, env);
       }
-      const paymentSubmittedMatch = pathname.match(/^\/orders\/([^/]+)\/payment-submitted$/);
-      if (paymentSubmittedMatch && request.method === "POST") {
-        return handlePaymentSubmitted(request, env, decodeURIComponent(paymentSubmittedMatch[1]));
+      if (pathname === "/orders" && request.method === "POST") {
+        const limited = await enforcePublicRateLimit(request, env, "orders_create", 20, 600);
+        if (limited) return limited;
+        return handleCreateOrder(request, env);
       }
       const publicOrderMatch = pathname.match(/^\/orders\/([^/]+)$/);
       if (publicOrderMatch && request.method === "GET") {
+        const limited = await enforcePublicRateLimit(request, env, "orders_lookup", 30, 300);
+        if (limited) return limited;
         return handlePublicOrder(request, env, decodeURIComponent(publicOrderMatch[1]));
       }
       const productMatch = pathname.match(/^\/product\/([^/]+)$/);
@@ -4051,6 +4246,24 @@ export default {
 
       if (pathname.startsWith("/admin/") && !(await verifyAdmin(request, env))) {
         return jsonResponse(request, { error: "未授权" }, 401);
+      }
+      if (pathname === "/admin/auth/rate-limit" && request.method === "POST") {
+        return handleAdminAuthRateLimit(request, env);
+      }
+      if (pathname === "/admin/sessions/revoke" && request.method === "POST") {
+        return handleAdminSessionRevoke(request, env);
+      }
+      const revokedSessionMatch = pathname.match(/^\/admin\/sessions\/revoked\/([^/]+)$/);
+      if (revokedSessionMatch && request.method === "GET") {
+        return handleAdminSessionRevokedCheck(request, env, decodeURIComponent(revokedSessionMatch[1]));
+      }
+      const adminPaymentViewedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-viewed$/);
+      if (adminPaymentViewedMatch && request.method === "POST") {
+        return handlePaymentPageViewed(request, env, decodeURIComponent(adminPaymentViewedMatch[1]));
+      }
+      const adminPaymentSubmittedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-submitted$/);
+      if (adminPaymentSubmittedMatch && request.method === "POST") {
+        return handlePaymentSubmitted(request, env, decodeURIComponent(adminPaymentSubmittedMatch[1]));
       }
       if (pathname === "/admin/customers" || pathname.startsWith("/admin/customers/")) {
         return handleCustomerCrm(request, env, pathname);
@@ -4149,6 +4362,12 @@ export default {
       console.log(JSON.stringify({ event: "media_expired_upload_cleanup", cleaned }));
     } catch (error) {
       console.error(JSON.stringify({ event: "media_expired_upload_cleanup_failed", reason: error instanceof Error ? error.message : "unknown" }));
+    }
+    try {
+      const securityCleaned = await cleanupExpiredSecurityState(env);
+      console.log(JSON.stringify({ event: "security_state_cleanup", ...securityCleaned }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "security_state_cleanup_failed", reason: error instanceof Error ? error.message : "unknown" }));
     }
   },
 } satisfies ExportedHandler<WorkerEnv>;

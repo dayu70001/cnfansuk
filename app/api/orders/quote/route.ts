@@ -26,12 +26,18 @@ export async function POST(request: Request) {
   }
   const localQaTarget = process.env.NODE_ENV === "development" && isLoopbackBaseUrl(target.baseUrl);
 
+  const forwardedIp = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for");
   try {
     const response = await fetch(`${target.baseUrl}/orders/quote`, {
       method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(forwardedIp ? { "X-Forwarded-For": forwardedIp } : {}),
+      },
       body,
       cache: "no-store",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(15_000) } : {}),
     });
     const result = await response.json().catch(() => ({}));
     const responseBody = isRecord(result) && result.error === "订单包含不存在或已下架商品"

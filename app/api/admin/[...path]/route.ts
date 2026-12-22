@@ -30,11 +30,18 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
   const baseUrl = workerBaseUrl();
   if (!secret) return NextResponse.json({ error: "后台服务环境变量尚未配置。" }, { status: 503 });
 
-  if (!path.length || !["products", "orders", "classification", "customers", "media-relations"].includes(path[0])) {
+  if (
+    !path.length
+    || !["products", "orders", "classification", "customers", "media-relations"].includes(path[0])
+    || path.some((segment) => !segment || segment === "." || segment === ".." || /[\\/]/.test(segment))
+  ) {
     return NextResponse.json({ error: "接口不存在" }, { status: 404 });
   }
   const incomingUrl = new URL(request.url);
   const target = new URL(`${baseUrl}/admin/${path.map(encodeURIComponent).join("/")}`);
+  if (!target.pathname.startsWith(`/admin/${path[0]}`)) {
+    return NextResponse.json({ error: "接口路径无效" }, { status: 400 });
+  }
   target.search = incomingUrl.search;
   const body = request.method === "GET" ? undefined : await request.text();
   if (body && body.length > 64_000) return NextResponse.json({ error: "请求内容过大" }, { status: 413 });

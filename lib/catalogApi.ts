@@ -1,5 +1,5 @@
 import type { Product } from "@/lib/types";
-import { getCustomerPurchaseSizes } from "@/lib/productSizes";
+import { getCustomerPurchaseSizes, normalizePurchaseSizes } from "@/lib/productSizes";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 import {
   SitemapSnapshotError,
@@ -363,7 +363,7 @@ function getSupplierSizes(options: CatalogOption[] | null | undefined) {
     .sort((a, b) => Number(a.position || 0) - Number(b.position || 0))
     .map((option) => cleanText(option.option_value))
     .filter(Boolean);
-  return Array.from(new Set(sizes.length ? sizes : ["M", "L", "XL", "XXL"]));
+  return normalizePurchaseSizes(sizes);
 }
 
 function cleanText(value: unknown): string {

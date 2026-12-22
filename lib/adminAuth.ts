@@ -1,11 +1,34 @@
 import "server-only";
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { isSafeMediaLibraryPreviewConfig } from "@/lib/catalogApiBase";
+import { getCatalogApiBase, isSafeMediaLibraryPreviewConfig } from "@/lib/catalogApiBase";
 
 export const ADMIN_SESSION_COOKIE = "cnfans_admin_session";
+export const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 hours
+
+const ADMIN_SESSION_VERSION = "v2";
+const ADMIN_SESSION_DOMAIN = "cnfans-admin-session-v2";
+
+// Local process revocation cache (supplements distributed D1 revocation so
+// same-instance logout takes effect immediately even if network is slow).
+const localRevokedJtis = new Map<string, number>();
+// Local fallback rate-limit buckets if Worker rate-limit endpoint is unavailable.
+const localLoginRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneLocalMaps(nowSec = Math.floor(Date.now() / 1000)) {
+  if (localRevokedJtis.size > 500) {
+    for (const [jti, exp] of localRevokedJtis) {
+      if (exp < nowSec) localRevokedJtis.delete(jti);
+    }
+  }
+  if (localLoginRateBuckets.size > 500) {
+    for (const [key, bucket] of localLoginRateBuckets) {
+      if (bucket.resetAt <= nowSec) localLoginRateBuckets.delete(key);
+    }
+  }
+}
 
 function mediaLibraryPreviewIsNotIsolated() {
   return process.env.VERCEL_ENV === "preview"
@@ -23,8 +46,41 @@ export function getAdminWorkerToken() {
   return process.env.ADMIN_TOKEN?.trim() || process.env.ADMIN_PASSWORD?.trim() || "";
 }
 
-export function createAdminSessionValue(secret: string) {
-  return createHash("sha256").update(`cnfans-admin:${secret}`).digest("hex");
+function signAdminSessionPayload(secret: string, expiresAtSec: number, jti: string): string {
+  return createHmac("sha256", secret)
+    .update(`${ADMIN_SESSION_DOMAIN}:${expiresAtSec}.${jti}`)
+    .digest("hex");
+}
+
+export type ParsedAdminSession = {
+  version: string;
+  expiresAt: number;
+  jti: string;
+  signature: string;
+};
+
+export function parseAdminSessionToken(token: string): ParsedAdminSession | null {
+  const parts = String(token || "").trim().split(".");
+  if (parts.length !== 4) return null;
+  const [version, expRaw, jti, signature] = parts;
+  if (version !== ADMIN_SESSION_VERSION) return null;
+  if (!/^\d{9,12}$/.test(expRaw)) return null;
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(jti)) return null;
+  if (!/^[a-f0-9]{64}$/.test(signature)) return null;
+  const expiresAt = Number(expRaw);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= 0) return null;
+  return { version, expiresAt, jti, signature };
+}
+
+export function createAdminSessionValue(
+  secret: string,
+  nowMs = Date.now(),
+  ttlSeconds = ADMIN_SESSION_TTL_SECONDS,
+  jti = randomBytes(16).toString("hex"),
+) {
+  const expiresAtSec = Math.floor(nowMs / 1000) + ttlSeconds;
+  const signature = signAdminSessionPayload(secret, expiresAtSec, jti);
+  return `${ADMIN_SESSION_VERSION}.${expiresAtSec}.${jti}.${signature}`;
 }
 
 export function safeEqualText(left: string, right: string) {
@@ -33,11 +89,165 @@ export function safeEqualText(left: string, right: string) {
   return timingSafeEqual(leftHash, rightHash);
 }
 
+export function verifyAdminSessionToken(
+  token: string,
+  secret: string,
+  nowMs = Date.now(),
+): ParsedAdminSession | null {
+  if (!token || !secret) return null;
+  const parsed = parseAdminSessionToken(token);
+  if (!parsed) return null;
+  const nowSec = Math.floor(nowMs / 1000);
+  if (parsed.expiresAt <= nowSec) return null;
+  const expectedSig = signAdminSessionPayload(secret, parsed.expiresAt, parsed.jti);
+  if (!safeEqualText(parsed.signature, expectedSig)) return null;
+  return parsed;
+}
+
+export function isLocallyRevokedSession(jti: string, nowMs = Date.now()): boolean {
+  const nowSec = Math.floor(nowMs / 1000);
+  const exp = localRevokedJtis.get(jti);
+  if (exp === undefined) return false;
+  if (exp < nowSec) {
+    localRevokedJtis.delete(jti);
+    return false;
+  }
+  return true;
+}
+
+async function isSessionRevokedOnWorker(jti: string): Promise<boolean> {
+  const workerToken = getAdminWorkerToken();
+  if (!workerToken) return false;
+  let baseUrl = "";
+  try {
+    baseUrl = getCatalogApiBase();
+  } catch {
+    return false;
+  }
+  try {
+    const response = await fetch(`${baseUrl}/admin/sessions/revoked/${encodeURIComponent(jti)}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${workerToken}`,
+      },
+      cache: "no-store",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null) as { revoked?: boolean } | null;
+    return data?.revoked === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function revokeAdminSessionToken(token: string): Promise<void> {
+  const secret = getAdminLoginSecret();
+  const parsed = verifyAdminSessionToken(token, secret);
+  if (!parsed) return;
+  pruneLocalMaps();
+  localRevokedJtis.set(parsed.jti, parsed.expiresAt);
+
+  const workerToken = getAdminWorkerToken();
+  if (!workerToken) return;
+  let baseUrl = "";
+  try {
+    baseUrl = getCatalogApiBase();
+  } catch {
+    return;
+  }
+  try {
+    await fetch(`${baseUrl}/admin/sessions/revoke`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${workerToken}`,
+      },
+      body: JSON.stringify({ jti: parsed.jti, expiresAt: parsed.expiresAt }),
+      cache: "no-store",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
+    });
+  } catch {
+    // Local revocation is already recorded; Worker retry is best-effort on network blip.
+  }
+}
+
+export async function checkAdminLoginRateLimit(
+  clientIp: string,
+  limit = 10,
+  windowSeconds = 900,
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const subject = clientIp || "unknown";
+  const nowSec = Math.floor(Date.now() / 1000);
+  pruneLocalMaps(nowSec);
+
+  const workerToken = getAdminWorkerToken();
+  if (workerToken) {
+    try {
+      const baseUrl = getCatalogApiBase();
+      const response = await fetch(`${baseUrl}/admin/auth/rate-limit`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${workerToken}`,
+        },
+        body: JSON.stringify({ scope: "admin_login", subject, limit, windowSeconds }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.status === 429) {
+        const data = await response.json().catch(() => null) as { retryAfterSeconds?: number } | null;
+        return { allowed: false, retryAfterSeconds: Number(data?.retryAfterSeconds || 60) };
+      }
+      if (response.ok) {
+        const data = await response.json().catch(() => null) as { allowed?: boolean; retryAfterSeconds?: number } | null;
+        if (data && typeof data.allowed === "boolean") {
+          return { allowed: data.allowed, retryAfterSeconds: Number(data.retryAfterSeconds || 0) };
+        }
+      }
+    } catch {
+      // Fall through to local per-instance bucket so brute-force is still throttled.
+    }
+  }
+
+  const key = `admin_login:${subject}`;
+  const existing = localLoginRateBuckets.get(key);
+  if (!existing || existing.resetAt <= nowSec) {
+    localLoginRateBuckets.set(key, { count: 1, resetAt: nowSec + windowSeconds });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  existing.count += 1;
+  if (existing.count > limit) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, existing.resetAt - nowSec) };
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+export function getAdminCookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    sameSite: "strict" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge,
+  };
+}
+
 export async function isAdminAuthenticated() {
   const secret = getAdminLoginSecret();
   if (!secret) return false;
   const session = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value || "";
-  return Boolean(session) && safeEqualText(session, createAdminSessionValue(secret));
+  const parsed = verifyAdminSessionToken(session, secret);
+  if (!parsed) return false;
+  if (isLocallyRevokedSession(parsed.jti)) return false;
+  if (await isSessionRevokedOnWorker(parsed.jti)) {
+    localRevokedJtis.set(parsed.jti, parsed.expiresAt);
+    return false;
+  }
+  return true;
 }
 
 export async function requireAdmin() {

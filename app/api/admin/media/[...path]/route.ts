@@ -22,7 +22,7 @@ async function proxy(request: Request, context: RouteContext) {
   const token = getAdminWorkerToken();
   if (!token) return jsonError("媒体服务尚未配置管理员凭据。", 503);
   const { path } = await context.params;
-  if (!path.length || path.some((part) => !/^[A-Za-z0-9._-]+$/.test(part))) return jsonError("媒体接口路径无效。", 404);
+  if (!path.length || path.some((part) => part === "." || part === ".." || !/^[A-Za-z0-9._-]+$/.test(part))) return jsonError("媒体接口路径无效。", 404);
 
   const isPrivatePreview = path[0] === "private";
   const isVariant = isPrivatePreview && path.length === 4 && path[1] === "assets" && ["thumbnail","preview"].includes(path[3]);
@@ -66,6 +66,7 @@ async function proxy(request: Request, context: RouteContext) {
     return jsonError("素材库 Preview 尚未完成 Staging 隔离配置，已阻止连接生产目录。", 503);
   }
   const target = new URL(`${base}/admin/media/${path.map(encodeURIComponent).join("/")}`);
+  if (!target.pathname.startsWith("/admin/media/")) return jsonError("媒体接口路径无效。", 400);
   target.search = new URL(request.url).search;
   const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
   if (body !== undefined) headers.set("Content-Type", isBinaryUpload ? "application/octet-stream" : contentType);
