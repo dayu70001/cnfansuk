@@ -146,7 +146,7 @@ export function FooterNewsletter() {
                             }}
                           />
                           <span id="footer-newsletter-consent-copy">
-                            <p>I&apos;d like to receive occasional marketing emails from CNFans.</p>
+                            <span className="footer-newsletter-consent-text">I&apos;d like to receive occasional marketing emails from CNFans.</span>
                             <span className="entry__label entry__label_optin" data-required="*" aria-hidden="true" />
                           </span>
                         </label>

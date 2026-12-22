@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { isAdminAuthenticated, getAdminWorkerToken } from "@/lib/adminAuth";
+import { getAdminSessionStatus, getAdminWorkerToken } from "@/lib/adminAuth";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 import {
   ORDER_ADDRESS_FIELD_LABELS,
@@ -247,7 +247,13 @@ function confirmationImage(order: ConfirmationOrder, items: ConfirmationItem[], 
 }
 
 export async function GET(_request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return new Response("Unauthorized", { status: 401 });
+  const authStatus = await getAdminSessionStatus();
+  if (!authStatus.authenticated) {
+    return new Response(
+      authStatus.reason === "service_unavailable" ? "Auth service unavailable" : "Unauthorized",
+      { status: authStatus.reason === "service_unavailable" ? 503 : 401, headers: { "Cache-Control": "private, no-store, max-age=0" } },
+    );
+  }
   const { orderNumber } = await context.params;
   const order = await loadOrder(orderNumber);
   if (!order) return new Response("Order not found", { status: 404 });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
-import { getAdminWorkerToken, isAdminAuthenticated } from "@/lib/adminAuth";
+import { getAdminSessionStatus, getAdminWorkerToken } from "@/lib/adminAuth";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -18,7 +18,12 @@ function isChunkPath(path: string[]) {
 }
 
 async function proxy(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return jsonError("未登录或管理员会话已失效。", 401);
+  const authStatus = await getAdminSessionStatus();
+  if (!authStatus.authenticated) {
+    return authStatus.reason === "service_unavailable"
+      ? jsonError("后台会话验证服务暂时不可用，请稍后重试。", 503)
+      : jsonError("未登录或管理员会话已失效。", 401);
+  }
   const token = getAdminWorkerToken();
   if (!token) return jsonError("媒体服务尚未配置管理员凭据。", 503);
   const { path } = await context.params;

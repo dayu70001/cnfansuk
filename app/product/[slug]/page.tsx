@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { JsonLd } from "@/components/JsonLd";
 import { BUSINESS_POLICY } from "@/lib/businessPolicy";
@@ -83,6 +83,10 @@ export default async function ProductPage({ params }: Params) {
 
   if (!product) {
     notFound();
+  }
+
+  if (product.slug && slug !== product.slug) {
+    permanentRedirect(`/product/${encodeURIComponent(product.slug)}`);
   }
 
   const canonical = `${SITE_URL}/product/${product.slug}`;

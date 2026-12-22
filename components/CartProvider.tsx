@@ -30,14 +30,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const sizeLookupRequests = useRef(new Set<string>());
 
   useEffect(() => {
-    try {
-      const storedItems = JSON.parse(readStorage(CART_STORAGE_KEY) || "[]") as CartItem[];
-      setItems(ensureCartLineIds(Array.isArray(storedItems) ? storedItems : []));
-    } catch {
-      setItems([]);
-    } finally {
-      setCartRestored(true);
-    }
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const storedItems = JSON.parse(readStorage(CART_STORAGE_KEY) || "[]") as CartItem[];
+        setItems(ensureCartLineIds(Array.isArray(storedItems) ? storedItems : []));
+      } catch {
+        setItems([]);
+      } finally {
+        setCartRestored(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -99,6 +106,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           ));
         })
         .catch(() => {
+          sizeLookupRequests.current.delete(key);
           setItems((current) => current.map((item) =>
             getCartItemSizeLookupKey(item) === key && (!Array.isArray(item.availableSizes) || item.availableSizes.length === 0)
               ? { ...item, sizeOptionsFailed: true, sizeOptionsResolved: false }

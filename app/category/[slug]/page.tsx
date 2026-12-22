@@ -246,12 +246,14 @@ export default async function CategoryPage({
       href: catalogSeoSubcategoryPath(filterCategory, item.value),
     }));
 
+  const baseCollectionName = categoryMeta?.title || `${category.name} | ${SITE_NAME}`;
+  const collectionPageUrl = !hasActiveFilters && page > 1 ? `${categoryCanonical}?page=${page}` : categoryCanonical;
   const collectionSchema = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: categoryMeta?.title || `${category.name} | ${SITE_NAME}`,
+    name: !hasActiveFilters && page > 1 ? `${baseCollectionName} – Page ${page}` : baseCollectionName,
     description: categoryMeta?.description || seoBlock.heroIntro,
-    url: categoryCanonical,
+    url: collectionPageUrl,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
   };
   const breadcrumbSchema = {

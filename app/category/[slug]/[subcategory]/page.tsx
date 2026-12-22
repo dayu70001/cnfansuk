@@ -145,12 +145,13 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
     slug,
     mergeCatalogSubcategoryCount(siblingBaseCounts, slug, "sweatshirts", sweatshirtsCount),
   );
+  const collectionPageUrl = !hasActiveFilters && page > 1 ? `${categoryCanonical}?page=${page}` : categoryCanonical;
   const collectionSchema = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: config.title,
+    name: !hasActiveFilters && page > 1 ? `${config.title} – Page ${page}` : config.title,
     description: config.description,
-    url: categoryCanonical,
+    url: collectionPageUrl,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
   };
   const breadcrumbSchema = {

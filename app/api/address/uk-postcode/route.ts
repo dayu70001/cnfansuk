@@ -1,5 +1,7 @@
 import { isIP } from "node:net";
 import { NextResponse } from "next/server";
+import { getAdminWorkerToken } from "@/lib/adminAuth";
+import { getCatalogApiBase } from "@/lib/catalogApiBase";
 import { consumeFixedWindowRateLimit, isUsableUkPostcodeQuery, mapIdealPostcodeResults, normalizeUkPostcode } from "@/lib/ukPostcodeLookup.mjs";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +42,7 @@ export async function POST(request: Request) {
     return json({ error: "The address result page is invalid." }, 400);
   }
 
-  const rateLimit = consumeBestEffortRateLimit(request);
+  const rateLimit = await consumeUkPostcodeRateLimit(request);
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: "Too many address searches. Please wait a moment or enter your address manually." },
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
         Authorization: `api_key="${apiKey}"`,
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(8_000),
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(8_000) } : {}),
     });
     const responseLength = Number(response.headers.get("content-length") || 0);
     if (responseLength > 1_048_576) {
@@ -100,13 +102,21 @@ export async function POST(request: Request) {
   }
 }
 
-function consumeBestEffortRateLimit(request: Request) {
+function extractClientIpKey(request: Request): string {
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim() || "";
+  if (isIP(cfIp)) return cfIp;
+  const vercelHeader = request.headers.get("x-vercel-forwarded-for") || "";
+  const vercelCandidate = vercelHeader.split(",").at(-1)?.trim() || "";
+  if (isIP(vercelCandidate)) return vercelCandidate;
+  const forwardedHeader = request.headers.get("x-forwarded-for") || "";
+  const forwardedCandidate = forwardedHeader.split(",")[0]?.trim() || "";
+  if (isIP(forwardedCandidate)) return forwardedCandidate;
+  return process.env.NODE_ENV !== "production" ? "local-preview" : "unknown-client";
+}
+
+function consumeBestEffortRateLimit(request: Request, key = extractClientIpKey(request)) {
   const now = Date.now();
   const minute = Math.floor(now / 60_000);
-  const headerValue = request.headers.get("x-vercel-forwarded-for") || request.headers.get("x-forwarded-for") || "";
-  const candidateIp = headerValue.split(",").at(-1)?.trim() || "";
-  const localRequest = process.env.NODE_ENV !== "production";
-  const key = isIP(candidateIp) ? candidateIp : localRequest ? "local-preview" : "";
   if (!key) return { allowed: true, retryAfter: 0 };
 
   if (processRateBuckets.size > 2_000) {
@@ -117,6 +127,58 @@ function consumeBestEffortRateLimit(request: Request) {
   return consumeFixedWindowRateLimit(processRateBuckets, key, now, LOOKUPS_PER_MINUTE);
 }
 
+async function consumeDistributedRateLimit(subject: string): Promise<{ allowed: boolean; retryAfter: number } | null> {
+  const workerToken = getAdminWorkerToken();
+  if (!workerToken) return null;
+  let baseUrl = "";
+  try {
+    baseUrl = getCatalogApiBase();
+  } catch {
+    return null;
+  }
+  if (!baseUrl) return null;
+  try {
+    const response = await fetch(`${baseUrl}/admin/auth/rate-limit`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${workerToken}`,
+      },
+      body: JSON.stringify({
+        scope: "uk_postcode_lookup",
+        subject,
+        limit: LOOKUPS_PER_MINUTE,
+        windowSeconds: 60,
+      }),
+      cache: "no-store",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(1_500) } : {}),
+    });
+    if (response.status === 429) {
+      const data = await response.json().catch(() => null) as { retryAfterSeconds?: unknown } | null;
+      return { allowed: false, retryAfter: Math.max(1, Number(data?.retryAfterSeconds || 60)) };
+    }
+    if (response.ok) {
+      const data = await response.json().catch(() => null) as { allowed?: unknown; retryAfterSeconds?: unknown } | null;
+      if (data && typeof data.allowed === "boolean") {
+        return { allowed: data.allowed, retryAfter: Math.max(0, Number(data.retryAfterSeconds || 0)) };
+      }
+    }
+  } catch {
+    // Fall back to in-process rate limiter when Worker throttle endpoint is briefly unreachable.
+  }
+  return null;
+}
+
+async function consumeUkPostcodeRateLimit(request: Request) {
+  const clientKey = extractClientIpKey(request);
+  const localCheck = consumeBestEffortRateLimit(request, clientKey);
+  if (!localCheck.allowed) return localCheck;
+  const distributed = await consumeDistributedRateLimit(clientKey);
+  if (distributed && !distributed.allowed) return distributed;
+  return localCheck;
+}
+
 function json(body: Record<string, unknown>, status: number) {
   return NextResponse.json(body, { status, headers: responseHeaders });
 }
@@ -125,17 +187,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function isSameOriginBrowserRequest(request: Request) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  const host = request.headers.get("host");
+function matchesRequestHost(rawUrl: string, request: Request): boolean {
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0]?.trim();
   if (!host) return false;
   try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+    return new URL(rawUrl).host.toLowerCase() === host.toLowerCase();
   } catch {
     return false;
   }
+}
+
+function isSameOriginBrowserRequest(request: Request) {
+  const contentType = (request.headers.get("content-type") || "").toLowerCase();
+  if (!contentType.startsWith("application/json")) return false;
+
+  if ((request.headers.get("sec-fetch-site") || "").toLowerCase() === "cross-site") return false;
+  const secFetchSite = (request.headers.get("sec-fetch-site") || "").toLowerCase();
+
+  const origin = request.headers.get("origin");
+  if (origin) return matchesRequestHost(origin, request);
+
+  const referer = request.headers.get("referer");
+  if (referer) return matchesRequestHost(referer, request);
+
+  if (secFetchSite === "same-origin") return true;
+  return process.env.NODE_ENV !== "production";
 }
 
 async function readLimitedBody(source: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<string | null> {

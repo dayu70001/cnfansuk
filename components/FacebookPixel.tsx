@@ -7,19 +7,32 @@ import { trackPageView } from "@/lib/metaPixel";
 
 const PIXEL_ID = "1499287258896439";
 
+function isExcludedFromMetaPixel(pathname: string | null): boolean {
+  if (process.env.NODE_ENV !== "production") return true;
+  if (!pathname) return false;
+  return pathname === "/admin"
+    || pathname.startsWith("/admin/")
+    || pathname === "/homepage-admin"
+    || pathname.startsWith("/homepage-admin/");
+}
+
 export function FacebookPixel() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const hasTrackedInitialPageView = useRef(false);
+  const excluded = isExcludedFromMetaPixel(pathname);
 
   useEffect(() => {
+    if (excluded) return;
     if (!hasTrackedInitialPageView.current) {
       hasTrackedInitialPageView.current = true;
       return;
     }
 
     trackPageView();
-  }, [pathname, searchParams]);
+  }, [excluded, pathname, searchParams]);
+
+  if (excluded) return null;
 
   return (
     <>

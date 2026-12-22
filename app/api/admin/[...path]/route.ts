@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getAdminWorkerToken, isAdminAuthenticated, safeEqualText } from "@/lib/adminAuth";
+import { getAdminSessionStatus, getAdminWorkerToken, isAdminAuthenticated, safeEqualText } from "@/lib/adminAuth";
 import { CATALOG_CACHE_TAG, CATALOG_FILTERS_CACHE_TAG, productCacheTag } from "@/lib/catalogApi";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
@@ -23,8 +23,17 @@ function isLocalClassificationServicePath(request: Request, path: string[]) {
 
 async function proxyAdminRequest(request: Request, context: RouteContext) {
   const { path } = await context.params;
-  if (!(await isAdminAuthenticated()) && !isLocalClassificationServicePath(request, path)) {
-    return NextResponse.json({ error: "未登录" }, { status: 401, headers: { "Cache-Control": "private, no-store, max-age=0" } });
+  const authStatus = typeof getAdminSessionStatus === "function"
+    ? await getAdminSessionStatus()
+    : { authenticated: await isAdminAuthenticated(), reason: "unauthenticated" as const };
+  if (!authStatus.authenticated && !isLocalClassificationServicePath(request, path)) {
+    const unavailable = authStatus.reason === "service_unavailable";
+    return NextResponse.json(
+      unavailable
+        ? { error: "后台会话验证服务暂时不可用，请稍后重试。", code: "AUTH_SERVICE_UNAVAILABLE" }
+        : { error: "未登录" },
+      { status: unavailable ? 503 : 401, headers: { "Cache-Control": "private, no-store, max-age=0" } },
+    );
   }
   const secret = getAdminWorkerToken();
   const baseUrl = workerBaseUrl();

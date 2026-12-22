@@ -15,6 +15,7 @@ export async function Footer() {
     { href: "/category/co-ords-sets", label: "Co-ords & Sets" },
   ];
   const supportLinks = [
+    { href: "/customer-care", label: "Customer Care" },
     { href: "/delivery", label: "Delivery" },
     { href: "/returns", label: "Returns" },
     { href: "/size-guide", label: "Size Guide" },

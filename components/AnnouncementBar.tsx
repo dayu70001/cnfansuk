@@ -8,7 +8,7 @@ type AnnouncementBarProps = {
 
 export function AnnouncementBar({ channelUrl }: AnnouncementBarProps) {
   const pathname = usePathname();
-  const isHomepage = pathname === "/";
+  const isHomepage = pathname === "/" || pathname === "/index";
 
   if (!isHomepage) {
     return <div className="announce">New season styles now in</div>;

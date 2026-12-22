@@ -4303,30 +4303,35 @@ async function handleAdminSessionRevoke(request: Request, env: WorkerEnv) {
   if (!jti || !/^[A-Za-z0-9_-]{8,80}$/.test(jti) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) {
     return jsonResponse(request, { error: "Invalid jti or expiresAt" }, 400);
   }
-  await d1Run(
-    env,
-    { endpoint: "/admin/sessions/revoke", label: "admin_session_revoke" },
-    `INSERT INTO admin_revoked_sessions (jti, expires_at) VALUES (?, ?)
-     ON CONFLICT(jti) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at)`,
-    [jti, expiresAt],
-  );
-  return jsonResponse(request, { ok: true, revoked: true }, 200, { "Cache-Control": "private, no-store" });
+  try {
+    await d1Run(
+      env,
+      { endpoint: "/admin/sessions/revoke", label: "admin_session_revoke" },
+      `INSERT INTO admin_revoked_sessions (jti, expires_at) VALUES (?, ?)
+       ON CONFLICT(jti) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at)`,
+      [jti, expiresAt],
+    );
+    return jsonResponse(request, { ok: true, revoked: true }, 200, { "Cache-Control": "private, no-store" });
+  } catch {
+    return jsonResponse(request, { ok: false, error: "session_revocation_unavailable" }, 503, { "Cache-Control": "private, no-store" });
+  }
 }
 
 async function handleAdminSessionRevokedCheck(request: Request, env: WorkerEnv, jti: string) {
   if (!jti || !/^[A-Za-z0-9_-]{8,80}$/.test(jti)) {
     return jsonResponse(request, { revoked: true }, 200, { "Cache-Control": "private, no-store" });
   }
+  const nowSec = Math.floor(Date.now() / 1000);
   try {
     const row = await d1First<{ jti: string; expires_at: number }>(
       env,
       { endpoint: "/admin/sessions/revoked/:jti", label: "admin_session_revoked_check", limit: 1, offset: 0 },
-      "SELECT jti, expires_at FROM admin_revoked_sessions WHERE jti = ? LIMIT 1",
-      [jti],
+      "SELECT jti, expires_at FROM admin_revoked_sessions WHERE jti = ? AND expires_at > ? LIMIT 1",
+      [jti, nowSec],
     );
     return jsonResponse(request, { revoked: Boolean(row) }, 200, { "Cache-Control": "private, no-store" });
   } catch {
-    return jsonResponse(request, { revoked: false }, 200, { "Cache-Control": "private, no-store" });
+    return jsonResponse(request, { error: "session_revocation_unavailable" }, 503, { "Cache-Control": "private, no-store" });
   }
 }
 

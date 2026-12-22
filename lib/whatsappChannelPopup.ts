@@ -87,7 +87,7 @@ export function shouldRenderChannelPopup(hasBeenShown: boolean, temporarilySuppr
 }
 
 export function getChannelPopupPage(pathname: string | null): ChannelPopupPageType | null {
-  if (pathname === "/") return "home";
+  if (pathname === "/" || pathname === "/index") return "home";
   if (pathname && /^\/product\/[^/]+\/?$/.test(pathname)) return "product";
   return null;
 }

@@ -115,15 +115,28 @@ export function isLocallyRevokedSession(jti: string, nowMs = Date.now()): boolea
   return true;
 }
 
-async function isSessionRevokedOnWorker(jti: string): Promise<boolean> {
+export type AdminSessionRevocationState = "active" | "revoked" | "unavailable";
+
+export type AdminSessionStatus = {
+  authenticated: boolean;
+  reason: "ok" | "unauthenticated" | "revoked" | "service_unavailable";
+};
+
+export type AdminSessionRevocationResult = {
+  localRevoked: boolean;
+  remoteRevoked: boolean;
+};
+
+async function checkSessionRevocationOnWorker(jti: string): Promise<AdminSessionRevocationState> {
   const workerToken = getAdminWorkerToken();
-  if (!workerToken) return false;
+  if (!workerToken) return "unavailable";
   let baseUrl = "";
   try {
     baseUrl = getCatalogApiBase();
   } catch {
-    return false;
+    return "unavailable";
   }
+  if (!baseUrl) return "unavailable";
   try {
     const response = await fetch(`${baseUrl}/admin/sessions/revoked/${encodeURIComponent(jti)}`, {
       method: "GET",
@@ -134,31 +147,33 @@ async function isSessionRevokedOnWorker(jti: string): Promise<boolean> {
       cache: "no-store",
       ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
     });
-    if (!response.ok) return false;
-    const data = await response.json().catch(() => null) as { revoked?: boolean } | null;
-    return data?.revoked === true;
+    if (!response.ok) return "unavailable";
+    const data = await response.json().catch(() => null) as { revoked?: unknown } | null;
+    if (!data || typeof data.revoked !== "boolean") return "unavailable";
+    return data.revoked ? "revoked" : "active";
   } catch {
-    return false;
+    return "unavailable";
   }
 }
 
-export async function revokeAdminSessionToken(token: string): Promise<void> {
+export async function revokeAdminSessionToken(token: string): Promise<AdminSessionRevocationResult> {
   const secret = getAdminLoginSecret();
   const parsed = verifyAdminSessionToken(token, secret);
-  if (!parsed) return;
+  if (!parsed) return { localRevoked: false, remoteRevoked: true };
   pruneLocalMaps();
   localRevokedJtis.set(parsed.jti, parsed.expiresAt);
 
   const workerToken = getAdminWorkerToken();
-  if (!workerToken) return;
+  if (!workerToken) return { localRevoked: true, remoteRevoked: false };
   let baseUrl = "";
   try {
     baseUrl = getCatalogApiBase();
   } catch {
-    return;
+    return { localRevoked: true, remoteRevoked: false };
   }
+  if (!baseUrl) return { localRevoked: true, remoteRevoked: false };
   try {
-    await fetch(`${baseUrl}/admin/sessions/revoke`, {
+    const response = await fetch(`${baseUrl}/admin/sessions/revoke`, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -169,8 +184,14 @@ export async function revokeAdminSessionToken(token: string): Promise<void> {
       cache: "no-store",
       ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
     });
+    if (!response.ok) return { localRevoked: true, remoteRevoked: false };
+    const data = await response.json().catch(() => null) as { ok?: unknown; revoked?: unknown } | null;
+    return {
+      localRevoked: true,
+      remoteRevoked: Boolean(data && (data.ok === true || data.revoked === true)),
+    };
   } catch {
-    // Local revocation is already recorded; Worker retry is best-effort on network blip.
+    return { localRevoked: true, remoteRevoked: false };
   }
 }
 
@@ -196,7 +217,7 @@ export async function checkAdminLoginRateLimit(
         },
         body: JSON.stringify({ scope: "admin_login", subject, limit, windowSeconds }),
         cache: "no-store",
-        signal: AbortSignal.timeout(3000),
+        ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
       });
       if (response.status === 429) {
         const data = await response.json().catch(() => null) as { retryAfterSeconds?: number } | null;
@@ -236,18 +257,28 @@ export function getAdminCookieOptions(maxAge: number) {
   };
 }
 
-export async function isAdminAuthenticated() {
+export async function getAdminSessionStatus(): Promise<AdminSessionStatus> {
   const secret = getAdminLoginSecret();
-  if (!secret) return false;
+  if (!secret) return { authenticated: false, reason: "unauthenticated" };
   const session = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value || "";
   const parsed = verifyAdminSessionToken(session, secret);
-  if (!parsed) return false;
-  if (isLocallyRevokedSession(parsed.jti)) return false;
-  if (await isSessionRevokedOnWorker(parsed.jti)) {
+  if (!parsed) return { authenticated: false, reason: "unauthenticated" };
+  if (isLocallyRevokedSession(parsed.jti)) return { authenticated: false, reason: "revoked" };
+
+  const remoteState = await checkSessionRevocationOnWorker(parsed.jti);
+  if (remoteState === "revoked") {
     localRevokedJtis.set(parsed.jti, parsed.expiresAt);
-    return false;
+    return { authenticated: false, reason: "revoked" };
   }
-  return true;
+  if (remoteState === "unavailable") {
+    return { authenticated: false, reason: "service_unavailable" };
+  }
+  return { authenticated: true, reason: "ok" };
+}
+
+export async function isAdminAuthenticated() {
+  const status = await getAdminSessionStatus();
+  return status.authenticated;
 }
 
 export async function requireAdmin() {

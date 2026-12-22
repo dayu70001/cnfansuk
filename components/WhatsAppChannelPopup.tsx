@@ -158,6 +158,26 @@ function WhatsAppChannelPopupRoute({ pathname, channelUrl }: { pathname: string 
       return;
     }
 
+    if (sessionShownRef.current) {
+      visitRef.current = null;
+      return;
+    }
+
+    try {
+      if (window.sessionStorage.getItem(CHANNEL_POPUP_SESSION_SHOWN_KEY) === "1") {
+        sessionShownRef.current = true;
+        visitRef.current = null;
+        return;
+      }
+      if (isChannelPopupCoolingDown(readOutcome())) {
+        visitRef.current = null;
+        return;
+      }
+    } catch {
+      visitRef.current = null;
+      return;
+    }
+
     let productVisitIndex = -1;
     const productSlug = pageType === "product" ? getProductSlug(pathname) : null;
     if (productSlug) {
@@ -200,8 +220,15 @@ function WhatsAppChannelPopupRoute({ pathname, channelUrl }: { pathname: string 
         setClockTick((value) => value + 1);
       });
     };
+    let timer: number | null = null;
     const advanceClock = () => {
-      if (sessionShownRef.current) return;
+      if (sessionShownRef.current) {
+        if (timer !== null) {
+          window.clearInterval(timer);
+          timer = null;
+        }
+        return;
+      }
       const now = performance.now();
       if (document.visibilityState === "visible") {
         visit.activeMs += Math.max(0, now - lastTick);
@@ -209,7 +236,7 @@ function WhatsAppChannelPopupRoute({ pathname, channelUrl }: { pathname: string 
       }
       lastTick = now;
     };
-    const timer = window.setInterval(advanceClock, 1_000);
+    timer = window.setInterval(advanceClock, 1_000);
     const handleVisibility = () => {
       if (document.visibilityState === "visible") lastTick = performance.now();
       else advanceClock();
@@ -255,7 +282,7 @@ function WhatsAppChannelPopupRoute({ pathname, channelUrl }: { pathname: string 
     inspectHomeProducts();
 
     return () => {
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
       if (clockFrame !== null) window.cancelAnimationFrame(clockFrame);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("scroll", handleScroll);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getAdminWorkerToken, isAdminAuthenticated } from "@/lib/adminAuth";
+import { getAdminSessionStatus, getAdminWorkerToken } from "@/lib/adminAuth";
 import { fetchSiteSettings, sanitizeSiteSettings, SITE_SETTINGS_CACHE_TAG } from "@/lib/siteSettings";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
@@ -8,13 +8,27 @@ function workerBaseUrl() {
   return getCatalogApiBase();
 }
 
+const NO_STORE_HEADERS = { "Cache-Control": "private, no-store, max-age=0" };
+
+function authErrorResponse(reason: "unauthenticated" | "revoked" | "service_unavailable" | "ok") {
+  if (reason === "service_unavailable") {
+    return NextResponse.json(
+      { error: "后台会话验证服务暂时不可用，请稍后重试。", code: "AUTH_SERVICE_UNAVAILABLE" },
+      { status: 503, headers: NO_STORE_HEADERS },
+    );
+  }
+  return NextResponse.json({ error: "未登录" }, { status: 401, headers: NO_STORE_HEADERS });
+}
+
 export async function GET() {
-  if (!(await isAdminAuthenticated())) return NextResponse.json({ error: "未登录" }, { status: 401 });
-  return NextResponse.json(await fetchSiteSettings());
+  const authStatus = await getAdminSessionStatus();
+  if (!authStatus.authenticated) return authErrorResponse(authStatus.reason);
+  return NextResponse.json(await fetchSiteSettings(), { headers: NO_STORE_HEADERS });
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) return NextResponse.json({ error: "未登录" }, { status: 401 });
+  const authStatus = await getAdminSessionStatus();
+  if (!authStatus.authenticated) return authErrorResponse(authStatus.reason);
   const baseUrl = workerBaseUrl();
   const token = getAdminWorkerToken();
   if (!baseUrl || !token) return NextResponse.json({ error: "后台服务环境变量尚未配置。" }, { status: 503 });

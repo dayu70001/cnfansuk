@@ -16,6 +16,7 @@ export const SITEMAP_STATIC_PATHS = [
   "/category/bottoms",
   "/category/co-ords-sets",
   "/delivery",
+  "/customer-care",
   "/returns",
   "/size-guide",
   "/track-order",
