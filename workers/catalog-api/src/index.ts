@@ -495,11 +495,11 @@ async function catalogDataVersion(env: WorkerEnv, endpoint: string): Promise<str
       env,
       { endpoint, label: "catalog_cache_version", limit: 2, offset: 0 },
       `SELECT id, updated_at FROM (
-         SELECT id, updated_at FROM products WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+         SELECT id, updated_at FROM products INDEXED BY idx_products_status_updated_id WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
        )
        UNION ALL
        SELECT id, updated_at FROM (
-         SELECT id, updated_at FROM products WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+         SELECT id, updated_at FROM products INDEXED BY idx_products_status_updated_id WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
        )`,
       ["active", "inactive"],
     );

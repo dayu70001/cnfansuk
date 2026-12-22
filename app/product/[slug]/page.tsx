@@ -10,9 +10,16 @@ import { catalogSeoSubcategoryPath, getCatalogSeoSubcategory } from "@/lib/catal
 import { getProductGuideLink } from "@/lib/categorySeoContent";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-// Product detail pages use 10-minute ISR backed by per-slug + catalog cache tags
-// with immediate on-demand invalidation on product edits, unpublish, or restore.
+// Product detail pages use 10-minute on-demand ISR backed by per-slug + catalog
+// cache tags with immediate on-demand invalidation on product edits, unpublish,
+// or restore. Returning [] from generateStaticParams opts the dynamic segment
+// into on-demand Full Route Cache / Vercel CDN HIT without prebuilding 5k pages.
 export const revalidate = 600;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 async function resolveProduct(slug: string) {
   return fetchCatalogProductBySlug(slug);
