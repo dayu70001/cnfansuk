@@ -95,8 +95,11 @@ test("AUD-009: adminAuth issues expiring HMAC v2 tokens, rejects static v1 hashe
     // Expired token is strictly rejected
     assert.equal(adminAuth.verifyAdminSessionToken(token, secret, now + 3601 * 1000), null);
 
-    // Tampered token is rejected
-    assert.equal(adminAuth.verifyAdminSessionToken(`${token.slice(0, -1)}0`, secret, now + 1000), null);
+    // Tampered token is rejected (deterministic flip so trailing '0' signatures still change)
+    const replacement = token.endsWith("0") ? "1" : "0";
+    const tamperedToken = `${token.slice(0, -1)}${replacement}`;
+    assert.notEqual(tamperedToken, token);
+    assert.equal(adminAuth.verifyAdminSessionToken(tamperedToken, secret, now + 1000), null);
 
     // Legacy static hash cookie is rejected
     assert.equal(adminAuth.verifyAdminSessionToken("a".repeat(64), secret, now + 1000), null);
@@ -114,6 +117,23 @@ test("AUD-009: adminAuth issues expiring HMAC v2 tokens, rejects static v1 hashe
     if (prevToken === undefined) delete process.env.ADMIN_TOKEN;
     else process.env.ADMIN_TOKEN = prevToken;
   }
+});
+
+test("AUD-009: deterministic token tampering rejects signatures whose original last hex char is '0'", () => {
+  const adminAuth = loadAdminAuthWithCookies(new Map());
+  const secret = "super-secret-password-v421";
+  const fixedNow = 1_760_000_000_000;
+  const fixedJti = "00000000000000000000000000000001";
+  const tokenEndingInZero = adminAuth.createAdminSessionValue(secret, fixedNow, 3600, fixedJti);
+
+  assert.equal(tokenEndingInZero.endsWith("0"), true);
+  assert.ok(adminAuth.verifyAdminSessionToken(tokenEndingInZero, secret, fixedNow + 1000));
+
+  const replacement = tokenEndingInZero.endsWith("0") ? "1" : "0";
+  const tamperedToken = `${tokenEndingInZero.slice(0, -1)}${replacement}`;
+  assert.notEqual(tamperedToken, tokenEndingInZero);
+  assert.equal(tamperedToken.endsWith("1"), true);
+  assert.equal(adminAuth.verifyAdminSessionToken(tamperedToken, secret, fixedNow + 1000), null);
 });
 
 test("AUD-011: JsonLd escapes closing </script> tags and angle brackets while remaining valid JSON", () => {
