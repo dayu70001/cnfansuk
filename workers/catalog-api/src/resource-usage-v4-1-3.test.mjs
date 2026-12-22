@@ -83,6 +83,7 @@ function createSqliteD1Harness(productCount = 500) {
   `);
   sqlite.exec(fs.readFileSync(path.join(projectRoot, "workers/catalog-api/migrations/0024_product_content_change_events.sql"), "utf8"));
   sqlite.exec(fs.readFileSync(path.join(projectRoot, "workers/catalog-api/migrations/0025_v4_1_3_resource_usage_optimization.sql"), "utf8"));
+  sqlite.exec(fs.readFileSync(path.join(projectRoot, "workers/catalog-api/migrations/0026_drop_shadowing_stats_index.sql"), "utf8"));
 
   const insertProd = sqlite.prepare(`
     INSERT INTO products (
@@ -397,14 +398,18 @@ test("V4.1.3 P0: Admin single-product lookup uses PK/UNIQUE index with 0 COUNT(*
     assert.ok(fuzzyData.total > 10);
     assert.equal(fuzzyData.products.length, 10);
 
-    // 5. EXPLAIN QUERY PLAN checks for new V4.1.3 indexes
+    // 5. EXPLAIN QUERY PLAN checks for V4.1.3 indexes (ensuring NO index shadowing on hot listing queries!)
     const planAdminAll = sqlite.prepare("EXPLAIN QUERY PLAN SELECT * FROM products ORDER BY updated_at DESC, id DESC LIMIT 24 OFFSET 0").all().map((r) => r.detail).join(" | ");
     assert.match(planAdminAll, /idx_products_updated_id/i, `Expected idx_products_updated_id, got: ${planAdminAll}`);
     assert.doesNotMatch(planAdminAll, /TEMP B-TREE/i);
 
-    const planStats = sqlite.prepare("EXPLAIN QUERY PLAN SELECT category, subcategory, brand, COUNT(*) AS count FROM products WHERE status = 'active' GROUP BY category, subcategory, brand").all().map((r) => r.detail).join(" | ");
-    assert.match(planStats, /COVERING INDEX idx_products_status_cat_sub_brand/i, `Expected covering index, got: ${planStats}`);
-    assert.doesNotMatch(planStats, /TEMP B-TREE/i);
+    const planAdminActive = sqlite.prepare("EXPLAIN QUERY PLAN SELECT * FROM products WHERE status = 'active' ORDER BY updated_at DESC, id DESC LIMIT 24 OFFSET 0").all().map((r) => r.detail).join(" | ");
+    assert.match(planAdminActive, /idx_products_status_updated_(id|at)/i, `Expected status+updated index, got: ${planAdminActive}`);
+    assert.doesNotMatch(planAdminActive, /TEMP B-TREE/i);
+
+    const planCatalogL1 = sqlite.prepare("EXPLAIN QUERY PLAN SELECT * FROM products WHERE status = 'active' AND category IN ('outerwear') ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 0").all().map((r) => r.detail).join(" | ");
+    assert.match(planCatalogL1, /idx_products_status_category_created_id/i, `Expected idx_products_status_category_created_id, got: ${planCatalogL1}`);
+    assert.doesNotMatch(planCatalogL1, /TEMP B-TREE/i);
   } finally {
     sqlite.close();
   }
