@@ -491,18 +491,36 @@ async function catalogDataVersion(env: WorkerEnv, endpoint: string): Promise<str
   // In full D1 environments, combine both branches into ONE UNION ALL query
   // (2 index reads, 1 round-trip instead of 2).
   if (typeof env.DB.batch === "function") {
-    const { results = [] } = await d1All<{ id: number; updated_at: string }>(
-      env,
-      { endpoint, label: "catalog_cache_version", limit: 2, offset: 0 },
-      `SELECT id, updated_at FROM (
-         SELECT id, updated_at FROM products INDEXED BY idx_products_status_updated_id WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
-       )
-       UNION ALL
-       SELECT id, updated_at FROM (
-         SELECT id, updated_at FROM products INDEXED BY idx_products_status_updated_id WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
-       )`,
-      ["active", "inactive"],
-    );
+    let results: Array<{ id: number; updated_at: string }> = [];
+    try {
+      const pinned = await d1All<{ id: number; updated_at: string }>(
+        env,
+        { endpoint, label: "catalog_cache_version", limit: 2, offset: 0 },
+        `SELECT id, updated_at FROM (
+           SELECT id, updated_at FROM products INDEXED BY idx_products_status_updated_id WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+         )
+         UNION ALL
+         SELECT id, updated_at FROM (
+           SELECT id, updated_at FROM products INDEXED BY idx_products_status_updated_id WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+         )`,
+        ["active", "inactive"],
+      );
+      results = pinned.results || [];
+    } catch {
+      const fallback = await d1All<{ id: number; updated_at: string }>(
+        env,
+        { endpoint, label: "catalog_cache_version", limit: 2, offset: 0 },
+        `SELECT id, updated_at FROM (
+           SELECT id, updated_at FROM products WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+         )
+         UNION ALL
+         SELECT id, updated_at FROM (
+           SELECT id, updated_at FROM products WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+         )`,
+        ["active", "inactive"],
+      );
+      results = fallback.results || [];
+    }
     const versionRow = results
       .filter((row): row is { id: number; updated_at: string } => Boolean(row && row.id != null))
       .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || b.id - a.id)[0];
