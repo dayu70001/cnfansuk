@@ -139,7 +139,7 @@ const PhotoBox = memo(function PhotoBox({ photo, label, uploadState, locked, rep
   retry?: () => void;
 }) {
   const accept = (files: File[]) => { if (files[0] && !locked) replace?.(files[0]); };
-  const inFlight = uploadState?.status === "original" || uploadState?.status === "preview";
+  const inFlight = uploadState?.status === "waiting" || uploadState?.status === "original" || uploadState?.status === "preview";
   const image = photo?.draft ? <LocalPhoto file={photo.draft.file} label={label} /> : photo?.id ? (
     // Use 400px thumbnail inside the compact slot card; clicking opens the HD preview.
     // eslint-disable-next-line @next/next/no-img-element
@@ -336,12 +336,18 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
   useEffect(() => () => { if (progressTimer.current) clearTimeout(progressTimer.current); }, []);
 
   // Non-destructive manual template switcher: remaps semantic equivalents and retains all other photos/values.
+  // Clears stale savedSlot on any photo whose slot key changed so saving persists its remapped position.
   const handleSwitchTemplate = useCallback((nextId: ProductMediaTemplateId) => {
-    if (nextId === templateId) return;
-    setPictures((current) => ({
-      ...current,
-      slots: remapSlotsForTemplate(current.slots, templateId, nextId),
-    }));
+    if (nextId === templateId || busy || running.current) return;
+    setPictures((current) => {
+      const remapped = remapSlotsForTemplate(current.slots, templateId, nextId);
+      const nextSlots: Record<string, Photo> = {};
+      for (const [newKey, photo] of Object.entries(remapped)) {
+        const moved = current.slots[newKey] !== photo;
+        nextSlots[newKey] = moved ? { ...photo, savedSlot: undefined } : photo;
+      }
+      return { ...current, slots: nextSlots };
+    });
     if (nextId === "sets") {
       const currentSingle = size.trim() || source.order?.size || "";
       if (!topSize.trim() && currentSingle) setTopSize(currentSingle);
@@ -351,7 +357,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       if (combined) setSize(combined);
     }
     setTemplateId(nextId);
-  }, [templateId, size, topSize, bottomSize, source.order?.size]);
+  }, [busy, templateId, size, topSize, bottomSize, source.order?.size]);
 
   const handleReplaceSlot = useCallback((slotKey: string, file: File) => {
     setPictures((current) => ({
@@ -399,6 +405,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
 
   // Retry a SINGLE failed photo without touching or re-uploading any other photos.
   const retrySinglePhoto = useCallback(async (targetKey: string, isExtra = false) => {
+    if (running.current) return;
     const cur = latestRef.current;
     const activeTpl = getProductMediaTemplate(cur.templateId);
     const photo = isExtra
@@ -410,6 +417,8 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       : activeTpl.allSlots.find((s) => s.key === targetKey) || { key: targetKey, ...describeSlot(targetKey) };
     const effectiveSize = activeTpl.splitSizes ? formatCombinedSetSize(cur.topSize, cur.bottomSize) : cur.size.trim();
     const stateKey = isExtra ? `extra:${targetKey}` : targetKey;
+    running.current = true;
+    setBusy(true);
     setError("");
     setUploadStates((prev) => ({ ...prev, [stateKey]: { status: "original", percent: photo.draft?.originalDone ? 75 : 0 } }));
     try {
@@ -442,6 +451,9 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       const msg = cause instanceof Error ? cause.message : "上传失败";
       setUploadStates((prev) => ({ ...prev, [stateKey]: { status: "failed", percent: photo.draft?.originalDone ? 75 : 0, error: msg } }));
       setError(`${role.zh} 重试失败：${msg}`);
+    } finally {
+      running.current = false;
+      setBusy(false);
     }
   }, [source.order, source.product.product_code, source.product.title]);
 
@@ -843,6 +855,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
             <button
               key={tpl.id}
               type="button"
+              disabled={busy}
               aria-pressed={templateId === tpl.id}
               onClick={() => handleSwitchTemplate(tpl.id)}
             >

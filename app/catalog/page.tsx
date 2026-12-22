@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CatalogPagination } from "@/components/CatalogPagination";
 import { CatalogSearchForm } from "@/components/CatalogSearchForm";
@@ -140,6 +141,9 @@ export default async function CatalogPage({
   const products = catalog?.products || [];
   const brandOptions = getBrandOptions(catalogFilters?.brands || []);
   const totalPages = catalog?.totalPages || 0;
+  if (page > 1 && (totalPages === 0 || page > totalPages)) {
+    notFound();
+  }
   const visibleSubcategories = filters.category ? subcategoryOptions[filters.category] || [] : allSubcategoryOptions;
   const hasClearableFilters = Boolean(
     filters.category ||

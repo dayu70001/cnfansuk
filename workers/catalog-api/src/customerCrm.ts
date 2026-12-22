@@ -99,8 +99,14 @@ async function listCustomers(request: Request, env: CrmEnv) {
        (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)) AS linked_order_count,
       ((SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
        (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)) AS paid_order_count,
-      MAX((SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})),
-          (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)) AS recent_order_at,
+      CASE
+        WHEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})) IS NULL
+          THEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)
+        WHEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1) IS NULL
+          THEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))
+        ELSE MAX((SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})),
+                 (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1))
+      END AS recent_order_at,
       (SELECT GROUP_CONCAT(t.tag, ' · ') FROM crm_customer_tags t WHERE t.customer_id = c.id) AS tags
       FROM crm_customers c WHERE ${where} ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`, [...values, limit, (page - 1) * limit]),
     first<{ total: number; potential: number; new_buyers: number; repeat_buyers: number; archived: number }>(env,
@@ -285,9 +291,15 @@ async function customerDetail(request: Request, env: CrmEnv, customerId: string)
        (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)) AS order_count,
       ((SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
        (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)) AS paid_order_count,
-      MAX((SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})),
-          (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)) AS recent_order_at`,
-      [customerId,customerId,customerId,customerId,customerId,customerId]),
+      CASE
+        WHEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})) IS NULL
+          THEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)
+        WHEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1) IS NULL
+          THEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))
+        ELSE MAX((SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})),
+                 (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1))
+      END AS recent_order_at`,
+      [customerId,customerId,customerId,customerId,customerId,customerId,customerId,customerId,customerId,customerId]),
   ]);
   const ordersWithSnapshots = orders.map((row) => {
     let snapshot: { items?: Array<{ title?: string; size?: string; quantity?: number }> } = {};
@@ -301,9 +313,14 @@ async function customerDetail(request: Request, env: CrmEnv, customerId: string)
 }
 
 async function updateCustomer(request: Request, env: CrmEnv, customerId: string) {
-  if (!await customerExists(env, customerId)) return fail(request, "未找到客户。", 404);
+  const currentCustomer = await first<{ id: string; updated_at: string }>(env, "SELECT id, updated_at FROM crm_customers WHERE id = ?", [customerId]);
+  if (!currentCustomer) return fail(request, "未找到客户。", 404);
   const input = await body(request);
   if (!input) return fail(request, "客户资料格式无效。", 400);
+  const expectedUpdatedAt = text(input.expectedUpdatedAt, 60);
+  if (expectedUpdatedAt && currentCustomer.updated_at !== expectedUpdatedAt) {
+    return fail(request, "客户资料已被其他管理员更新，请刷新后重试。", 409);
+  }
   const fields: Record<string, [string, (v: unknown) => unknown]> = {
     name: ["name", (v) => text(v, 120)], nickname: ["nickname", (v) => text(v, 80)],
     whatsapp: ["whatsapp_raw", (v) => text(v, 80)], email: ["email", (v) => text(v, 160)],
@@ -359,7 +376,7 @@ async function addressRoute(request: Request, env: CrmEnv, customerId: string, a
     return json(request, { address: await first(env, "SELECT * FROM crm_customer_addresses WHERE id = ?", [newId]) }, 201);
   }
   if (!addressId || !ID.test(addressId)) return fail(request, "地址编号无效。", 400);
-  const existing = await first(env, "SELECT id FROM crm_customer_addresses WHERE id = ? AND customer_id = ?", [addressId, customerId]);
+  const existing = await first<Row>(env, "SELECT * FROM crm_customer_addresses WHERE id = ? AND customer_id = ?", [addressId, customerId]);
   if (!existing) return fail(request, "未找到该客户地址。", 404);
   if (request.method === "DELETE") {
     await run(env, "DELETE FROM crm_customer_addresses WHERE id = ? AND customer_id = ?", [addressId, customerId]);
@@ -367,12 +384,23 @@ async function addressRoute(request: Request, env: CrmEnv, customerId: string, a
   }
   if (request.method === "PATCH") {
     if (!input) return fail(request, "地址数据无效。", 400);
-    const fields = addressFields(input);
+    const mergedFields = [
+      "label" in input ? text(input.label, 80) : String(existing.label ?? ""),
+      "recipientName" in input ? text(input.recipientName, 120) : String(existing.recipient_name ?? ""),
+      "phone" in input ? text(input.phone, 80) : String(existing.phone ?? ""),
+      "addressLine1" in input ? text(input.addressLine1, 180) : String(existing.address_line1 ?? ""),
+      "addressLine2" in input ? text(input.addressLine2, 180) : String(existing.address_line2 ?? ""),
+      "city" in input ? text(input.city, 100) : String(existing.city ?? ""),
+      "county" in input ? text(input.county, 100) : String(existing.county ?? ""),
+      "postcode" in input ? text(input.postcode, 30) : String(existing.postcode ?? ""),
+      "countryCode" in input ? text(input.countryCode, 3).toUpperCase() : String(existing.country_code ?? ""),
+      "countryName" in input ? text(input.countryName, 80) : String(existing.country_name ?? ""),
+    ];
     const makeDefault = input.isDefault === true;
     const statements = [] as D1PreparedStatement[];
     if (makeDefault) statements.push(env.DB.prepare("UPDATE crm_customer_addresses SET is_default = 0 WHERE customer_id = ?").bind(customerId));
     statements.push(env.DB.prepare(`UPDATE crm_customer_addresses SET label = ?, recipient_name = ?, phone = ?, address_line1 = ?, address_line2 = ?, city = ?, county = ?, postcode = ?, country_code = ?, country_name = ?, is_default = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND customer_id = ?`)
-      .bind(...fields as [string,string,string,string,string,string,string,string,string,string], makeDefault ? 1 : (input.isDefault === false ? 0 : Number((await first<{is_default:number}>(env,"SELECT is_default FROM crm_customer_addresses WHERE id = ?",[addressId]))?.is_default || 0)), addressId, customerId));
+      .bind(...mergedFields as [string,string,string,string,string,string,string,string,string,string], makeDefault ? 1 : (input.isDefault === false ? 0 : Number(existing.is_default || 0)), addressId, customerId));
     await env.DB.batch(statements);
     return json(request, { address: await first(env, "SELECT * FROM crm_customer_addresses WHERE id = ?", [addressId]) });
   }
@@ -381,7 +409,27 @@ async function addressRoute(request: Request, env: CrmEnv, customerId: string, a
 
 async function wearerRoute(request: Request, env: CrmEnv, customerId: string, wearerId?: string, action?: string) {
   if (!await customerExists(env, customerId)) return fail(request, "未找到客户。", 404);
-  if (request.method === "GET" && !wearerId) return json(request, { wearers: await all(env, "SELECT w.*, p.* FROM crm_wearers w LEFT JOIN crm_wearer_size_profiles p ON p.wearer_id=w.id AND p.is_current=1 WHERE w.customer_id=? ORDER BY w.is_default DESC", [customerId]) });
+  if (request.method === "GET" && !wearerId) {
+    return json(request, {
+      wearers: await all(
+        env,
+        `SELECT w.*, p.id AS profile_id, p.version_number, p.height_cm, p.weight_kg,
+                p.body_chest_cm, p.body_waist_cm, p.body_hip_cm, p.upper_pit_to_pit_cm,
+                p.upper_length_cm, p.upper_shoulder_cm, p.upper_sleeve_cm, p.upper_hem_cm,
+                p.trouser_waist_flat_cm, p.trouser_hip_flat_cm, p.trouser_outseam_cm,
+                p.trouser_inseam_cm, p.trouser_thigh_cm, p.trouser_rise_cm, p.trouser_hem_cm,
+                p.usual_size, p.fit_preference, p.upper_type, p.upper_reference_size,
+                p.trouser_fit_preference, p.trouser_reference_size, p.measurement_method,
+                p.input_notes, p.source_values_json, p.custom_measurements_json,
+                p.note AS profile_note, p.created_at AS profile_created_at
+         FROM crm_wearers w
+         LEFT JOIN crm_wearer_size_profiles p ON p.wearer_id=w.id AND p.is_current=1
+         WHERE w.customer_id=?
+         ORDER BY w.is_default DESC`,
+        [customerId],
+      ),
+    });
+  }
   const input = await body(request);
   if (request.method === "POST" && !wearerId) {
     const label = text(input?.label, 80);
@@ -442,14 +490,18 @@ async function communicationRoute(request: Request, env: CrmEnv, customerId: str
     return json(request, { communication: await first(env, "SELECT * FROM crm_communications WHERE id=?", [itemId]) }, 201);
   }
   if (!communicationId || !ID.test(communicationId)) return fail(request, "沟通记录编号无效。", 400);
-  const existing = await first(env, "SELECT id FROM crm_communications WHERE id=? AND customer_id=?", [communicationId, customerId]);
+  const existing = await first<Row>(env, "SELECT * FROM crm_communications WHERE id=? AND customer_id=?", [communicationId, customerId]);
   if (!existing) return fail(request, "未找到沟通记录。", 404);
   if (request.method === "DELETE") { await run(env, "DELETE FROM crm_communications WHERE id=? AND customer_id=?", [communicationId, customerId]); return json(request, { ok: true }); }
   if (request.method === "PATCH" && input) {
-    const content = "body" in input ? text(input.body, 5000) : null;
-    if (content !== null && !content) return fail(request, "沟通内容不能为空。", 400);
+    const content = "body" in input ? text(input.body, 5000) : String(existing.body ?? "");
+    if (!content) return fail(request, "沟通内容不能为空。", 400);
+    const kind = "kind" in input ? (text(input.kind, 40) || "其他") : String(existing.kind ?? "普通沟通");
+    const orderNumber = "orderNumber" in input ? text(input.orderNumber, 40) : String(existing.order_number ?? "");
+    const productCode = "productCode" in input ? text(input.productCode, 120) : String(existing.product_code ?? "");
+    const occurredAt = "occurredAt" in input ? (text(input.occurredAt, 40) || String(existing.occurred_at ?? new Date().toISOString())) : String(existing.occurred_at ?? new Date().toISOString());
     await run(env, `UPDATE crm_communications SET kind=?, body=?, order_number=?, product_code=?, occurred_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND customer_id=?`,
-      ["kind" in input ? text(input.kind, 40) || "其他" : "普通沟通", content ?? "", text(input.orderNumber, 40), text(input.productCode, 120), text(input.occurredAt, 40) || new Date().toISOString(), communicationId, customerId]);
+      [kind, content, orderNumber, productCode, occurredAt, communicationId, customerId]);
     return json(request, { communication: await first(env, "SELECT * FROM crm_communications WHERE id=?", [communicationId]) });
   }
   return fail(request, "不支持的沟通记录操作。", 405);
@@ -539,7 +591,7 @@ async function linkOrder(request: Request, env: CrmEnv, customerId: string) {
   const input = await body(request);
   const orderNumber = text(input?.orderNumber, 40);
   if (!orderNumber) return fail(request, "请输入订单号。", 400);
-  const order = await first<Row>(env, "SELECT order_number, created_at, status, currency, total, final_total, customer_name, country_name FROM orders WHERE order_number=?", [orderNumber]);
+  const order = await first<Row>(env, "SELECT id, order_number, created_at, status, currency, total, final_total, customer_name, country_name FROM orders WHERE order_number=?", [orderNumber]);
   if (!order) return fail(request, "未找到真实订单，未建立关联。", 404);
   const existing = await first<{ customer_id: string }>(env, "SELECT customer_id FROM crm_order_links WHERE order_number=?", [orderNumber]);
   if (existing && existing.customer_id !== customerId && input?.replace !== true) return json(request, { error: "该订单已关联到另一位客户。请明确确认后更正关联。", linkedCustomerId: existing.customer_id }, 409);
@@ -582,6 +634,7 @@ async function privacyErase(request: Request, env: CrmEnv, customerId: string) {
     env.DB.prepare("DELETE FROM crm_wearers WHERE customer_id=?").bind(customerId),
     env.DB.prepare("DELETE FROM crm_customer_tags WHERE customer_id=?").bind(customerId),
     env.DB.prepare("DELETE FROM crm_order_links WHERE customer_id=?").bind(customerId),
+    env.DB.prepare("DELETE FROM crm_manual_transactions WHERE customer_id=?").bind(customerId),
     env.DB.prepare(`UPDATE crm_customers SET name='', nickname='', whatsapp_raw='', whatsapp_normalized='', email='', phone='', telegram='',
       country_code='', country_name='', language='', source='隐私删除', customer_type='其他', note='', is_archived=1,
       archived_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(customerId),
@@ -602,9 +655,13 @@ async function fromOrder(request: Request, env: CrmEnv) {
   if (existingLink) return json(request, { error: "该订单已经关联客户。", linkedCustomer: existingLink }, 409);
   if (input?.existingCustomerId) {
     const customerId = text(input.existingCustomerId, 40);
-    if (!await customerExists(env, customerId)) return fail(request, "所选客户不存在。", 404);
+    const customer = await first<Row>(env, "SELECT * FROM crm_customers WHERE id=?", [customerId]);
+    if (!customer) return fail(request, "所选客户不存在。", 404);
     const fake = new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ orderNumber }) });
-    return linkOrder(fake, env, customerId);
+    const linkResp = await linkOrder(fake, env, customerId);
+    if (!linkResp.ok) return linkResp;
+    const linkBody = await linkResp.json().catch(() => ({})) as Record<string, unknown>;
+    return json(request, { ...linkBody, customer });
   }
   const email = text(order.email, 160).toLowerCase();
   const phone = normalizePhone(text(order.whatsapp || order.phone, 80));

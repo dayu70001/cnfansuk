@@ -67,7 +67,8 @@ export function CategoryFilterDrawer({
   const [draftSelections, setDraftSelections] = useState<Record<CategoryFilterDrawerId, CategoryFilterDrawerOption[]>>(() => getInitialSelections(groups));
   const mounted = useClientMounted();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const desktopTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const mobileTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const activeGroup = groups.find((group) => group.id === activeId) || null;
   const activeDraft = activeId ? draftSelections[activeId] || [] : [];
 
@@ -88,7 +89,9 @@ export function CategoryFilterDrawer({
     setCategoryLevel(null);
     setBrandSearch("");
     requestAnimationFrame(() => {
-      if (previousId) triggerRefs.current[previousId]?.focus();
+      if (!previousId) return;
+      const refs = window.innerWidth <= 860 ? mobileTriggerRefs.current : desktopTriggerRefs.current;
+      refs[previousId]?.focus();
     });
   }, [activeId, groups]);
 
@@ -110,8 +113,10 @@ export function CategoryFilterDrawer({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeDrawer(true);
     };
+    const wasDesktop = window.innerWidth > 860;
     const handleResize = () => {
-      if (window.innerWidth <= 860) closeDrawer(true);
+      const isDesktop = window.innerWidth > 860;
+      if (isDesktop !== wasDesktop) closeDrawer(true);
     };
     document.addEventListener("keydown", handleKeyDown);
     window.addEventListener("resize", handleResize);
@@ -209,7 +214,7 @@ export function CategoryFilterDrawer({
     const nextHref = query ? `${pathname}?${query}` : pathname;
     closeDrawer(false);
     router.push(nextHref);
-  }, [activeId, closeDrawer, draftSelections, router]);
+  }, [activeId, closeDrawer, draftSelections, groups, router]);
 
   const categoryParent = activeId === "category" && categoryLevel
     ? activeGroup?.options.find((option) => option.label === categoryLevel && option.children?.length)
@@ -225,7 +230,7 @@ export function CategoryFilterDrawer({
         <div className={`category-mobile-filter-control${group.clearHref ? " has-clear" : ""}`} key={group.id}>
           <button
             ref={(element) => {
-              triggerRefs.current[group.id] = element;
+              mobileTriggerRefs.current[group.id] = element;
             }}
             type="button"
             className="category-mobile-filter-button"
@@ -265,6 +270,7 @@ export function CategoryFilterDrawer({
         aria-modal="true"
         aria-label={categoryParent?.label || activeGroup?.title || "Filters"}
         aria-hidden={!activeGroup}
+        inert={!activeGroup ? true : undefined}
       >
         <div className="desktop-filter-drawer-head">
           <span>{categoryParent?.label || activeGroup?.title || "Filters"}</span>
@@ -333,7 +339,7 @@ export function CategoryFilterDrawer({
           <div className={`category-desktop-filter-control${group.clearHref ? " has-clear" : ""}`} key={group.id}>
             <button
               ref={(element) => {
-                triggerRefs.current[group.id] = element;
+                desktopTriggerRefs.current[group.id] = element;
               }}
               type="button"
               className="category-desktop-filter-button"

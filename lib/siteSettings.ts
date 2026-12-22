@@ -140,7 +140,7 @@ export const defaultSiteSettings: SiteSettings = {
         imageUrl: "https://taplink.st/p/e/2/4/9/70226617.jpg?3",
         imageFit: "cover",
         imagePosition: "70% center",
-        href: "/category/hoodies",
+        href: "/category/tops/hoodies",
       },
       {
         key: "tracksuits",
@@ -149,7 +149,7 @@ export const defaultSiteSettings: SiteSettings = {
         imageUrl: "https://taplink.st/p/2/2/4/0/70226615.jpg?9",
         imageFit: "cover",
         imagePosition: "center center",
-        href: "/category/tracksuits",
+        href: "/category/co-ords-sets/tracksuits",
       },
       {
         key: "jackets",
@@ -158,7 +158,7 @@ export const defaultSiteSettings: SiteSettings = {
         imageUrl: "https://taplink.st/p/a/1/8/8/70226769.jpg?2",
         imageFit: "cover",
         imagePosition: "60% center",
-        href: "/category/jackets",
+        href: "/category/outerwear/jackets",
       },
       {
         key: "trousers",
@@ -167,7 +167,7 @@ export const defaultSiteSettings: SiteSettings = {
         imageUrl: "https://taplink.st/p/e/1/b/9/70226771.jpg?2",
         imageFit: "cover",
         imagePosition: "center bottom",
-        href: "/category/jeans-trousers",
+        href: "/category/bottoms",
       },
     ],
     apparelEdit: {

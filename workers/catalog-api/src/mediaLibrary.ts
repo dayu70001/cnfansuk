@@ -1765,6 +1765,10 @@ async function measurementMayBePublic(env: MediaEnv, assetId: string, categoryId
 }
 
 async function updateFlatAsset(request: Request, env: MediaEnv, asset: MediaAssetRow, input: Record<string, unknown>) {
+  const expectedUpdatedAt = typeof input.expectedUpdatedAt === "string" ? input.expectedUpdatedAt.trim() : "";
+  if (expectedUpdatedAt && expectedUpdatedAt !== asset.updated_at) {
+    return error(request, "素材已被其他人更新，请刷新后再保存。", 409);
+  }
   const categoryId = input.categoryId === undefined ? asset.category_id : text(input.categoryId,80);
   const nameInput = input.displayName === undefined ? asset.display_name : text(input.displayName,150);
   if (!nameInput || !await categoryExists(env, categoryId)) return error(request, "名称或分类无效。", 400);
@@ -1782,10 +1786,13 @@ async function updateFlatAsset(request: Request, env: MediaEnv, asset: MediaAsse
   const name = input.displayName === undefined ? asset.display_name : asset.sequence_number
     ? sequencedDisplayName(nameBase,asset.sequence_number,asset.original_extension) : nameBase;
   if (!nameBase) return error(request,"请输入名称。",400);
+  const casSql = expectedUpdatedAt ? " AND updated_at=?" : "";
+  const bindings: unknown[] = [categoryId,folderId,name,Number(input.displayName!==undefined),nameBase,asset.id,asset.visibility];
+  if (expectedUpdatedAt) bindings.push(expectedUpdatedAt);
   const saved = await env.DB.prepare(`UPDATE media_assets SET category_id=?, folder_id=?, display_name=?,
     display_name_base=CASE WHEN ?=1 THEN ? ELSE display_name_base END, updated_at=CURRENT_TIMESTAMP
-    WHERE id=? AND deleted_at IS NULL AND visibility=?`)
-    .bind(categoryId,folderId,name,Number(input.displayName!==undefined),nameBase,asset.id,asset.visibility).run();
+    WHERE id=? AND deleted_at IS NULL AND visibility=?${casSql}`)
+    .bind(...bindings).run();
   return saved.meta.changes ? json(request,{ok:true}) : error(request,"素材状态已变化，请刷新后再修改。",409);
 }
 
@@ -1796,6 +1803,10 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
   const body = await parseJson(request);
   if (!body) return error(request, "请求内容无效。", 400);
   if (body.flatEdit === true) return updateFlatAsset(request,env,asset,body);
+  const expectedUpdatedAt = typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt.trim() : "";
+  if (expectedUpdatedAt && expectedUpdatedAt !== asset.updated_at) {
+    return error(request, "素材已被其他人更新，请刷新后再保存。", 409);
+  }
   const displayNameInput = text(body.displayName, 180);
   const displayNameBase = asset.sequence_number ? text(body.displayNameBase || displayNameInput, 150)
     .replace(/\s+-\s+\d+\.[a-z0-9]{1,8}$/i, "").replace(/\.[a-z0-9]{1,8}$/i, "").trim() : displayNameInput;
@@ -1837,9 +1848,11 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
     if (!validId(asset.id) || (asset.public_key && asset.public_key !== publicKey)
       || (asset.thumbnail_key && asset.thumbnail_key !== thumbnailKey)) return error(request, "公开对象路径不符合媒体库安全范围，已拒绝撤销。", 409);
     try {
+      const pendingCasSql = expectedUpdatedAt ? " AND updated_at = ?" : "";
+      const pendingBindings = expectedUpdatedAt ? [assetId, expectedUpdatedAt] : [assetId];
       const pending = await env.DB.prepare(`UPDATE media_assets SET upload_status = 'processing', failed_reason = '撤销公开待完成',
-        updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL AND visibility = 'public' AND upload_status IN ('ready', 'processing')`)
-        .bind(assetId).run();
+        updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL AND visibility = 'public' AND upload_status IN ('ready', 'processing')${pendingCasSql}`)
+        .bind(...pendingBindings).run();
       if (!pending.meta.changes) return error(request, "素材状态已变化，请刷新后重试撤销公开。", 409);
       await env.PRODUCT_IMAGES.delete([publicKey, thumbnailKey]);
       const remaining = await Promise.all([publicKey, thumbnailKey].map((key) => env.PRODUCT_IMAGES.head(key)));
@@ -1858,6 +1871,11 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
     }
   }
   let saved;
+  const revokingPublic = visibility === "private" && asset.visibility === "public";
+  const saveCasSql = expectedUpdatedAt && !revokingPublic ? " AND updated_at = ?" : "";
+  const saveBindings: unknown[] = [displayName, displayNameBase, folderId, categoryId, note, altText, visibility, visibility, visibility, visibility, visibility,
+    revokingPublic ? 1 : 0, visibility, assetId];
+  if (expectedUpdatedAt && !revokingPublic) saveBindings.push(expectedUpdatedAt);
   try {
     saved = await env.DB.prepare(`UPDATE media_assets SET display_name = ?, display_name_base = ?, folder_id = ?, category_id = ?, note_zh = ?, alt_text_en = ?, visibility = ?,
       public_key = CASE WHEN ? = 'private' THEN NULL ELSE public_key END,
@@ -1866,9 +1884,8 @@ async function updateAsset(request: Request, env: MediaEnv, assetId: string) {
       thumbnail_bytes = CASE WHEN ? = 'private' THEN 0 ELSE thumbnail_bytes END,
       upload_status = CASE WHEN ? = 1 AND upload_status = 'processing' THEN 'ready' ELSE upload_status END,
       failed_reason = CASE WHEN ? = 'private' THEN '' ELSE failed_reason END,
-      updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`)
-      .bind(displayName, displayNameBase, folderId, categoryId, note, altText, visibility, visibility, visibility, visibility, visibility,
-        visibility === "private" && asset.visibility === "public" ? 1 : 0, visibility, assetId).run();
+      updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL${saveCasSql}`)
+      .bind(...saveBindings).run();
   } catch {
     return error(request, visibility === "private" && asset.visibility === "public"
       ? "公开对象已移除，但数据库尚未确认撤销状态；请重试，当前不会生成素材公开链接。"

@@ -22,6 +22,8 @@ export async function GET() {
       headers: {
         "Content-Type": "application/xml; charset=utf-8",
         "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+        "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
       },
     });
   } catch (error) {
