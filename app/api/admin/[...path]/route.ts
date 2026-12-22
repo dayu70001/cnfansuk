@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { getAdminWorkerToken, isAdminAuthenticated, safeEqualText } from "@/lib/adminAuth";
+import { CATALOG_CACHE_TAG, CATALOG_FILTERS_CACHE_TAG, productCacheTag } from "@/lib/catalogApi";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -48,6 +49,9 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
     body,
     cache: "no-store",
   });
+  const isProductByCodeWrite = path[0] === "products"
+    && path.length === 2
+    && request.method === "PATCH";
   const isProductByIdWrite = path[0] === "products"
     && path[1] === "by-id"
     && /^\d+$/.test(path[2] || "")
@@ -57,8 +61,13 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
       || (request.method === "PATCH" && path[3] === "category" && path.length === 4)
       || (request.method === "POST" && path[3] === "category" && path[4] === "rollback" && path.length === 5)
       || (request.method === "POST" && path[3] === "content" && path[4] === "rollback" && path.length === 5));
-  if (response.ok && isProductByIdWrite) {
+  if (response.ok && (isProductByIdWrite || isProductByCodeWrite)) {
     const result = await response.clone().json().catch(() => null) as { product?: { slug?: string } } | null;
+    if (typeof revalidateTag === "function") {
+      revalidateTag(CATALOG_CACHE_TAG, { expire: 0 });
+      revalidateTag(CATALOG_FILTERS_CACHE_TAG, { expire: 0 });
+      if (result?.product?.slug) revalidateTag(productCacheTag(result.product.slug), { expire: 0 });
+    }
     if (result?.product?.slug) revalidatePath(`/product/${encodeURIComponent(result.product.slug)}`, "page");
     revalidatePath("/", "page");
     revalidatePath("/catalog", "page");

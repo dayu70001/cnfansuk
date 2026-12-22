@@ -195,11 +195,14 @@ export function ProductDuplicateManager() {
   }
 
   useEffect(() => {
+    if (mode === "duplicates") return;
     const timer = window.setTimeout(() => {
       void refreshStats();
     }, 0);
     return () => window.clearTimeout(timer);
-    // The full product list and duplicate counts are independently paginated.
+    // When mode === "duplicates", refreshGroups() already returns identical
+    // summary counts, so skip the redundant full-catalog mount scan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

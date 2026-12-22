@@ -12,6 +12,9 @@ CLOUDFLARE_ZONE_ID = "b096a28c2c269c18aa90ea50441197e2"
 [observability]
 enabled = true
 
+[triggers]
+crons = ["*/5 * * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "cnfansuk-db"

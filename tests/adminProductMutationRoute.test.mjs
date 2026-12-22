@@ -6,13 +6,17 @@ import { loadProjectTypeScript } from "../workers/catalog-api/src/test-support/l
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const invalidated = [];
+const invalidatedTags = [];
 const routeModule = loadProjectTypeScript(path.join(root, "app/api/admin/[...path]/route.ts"), {
   "next/server": {
     NextResponse: class extends Response {
       static json(body, init = {}) { return Response.json(body, init); }
     },
   },
-  "next/cache": { revalidatePath: (route) => invalidated.push(route) },
+  "next/cache": {
+    revalidatePath: (route) => invalidated.push(route),
+    revalidateTag: (tag) => invalidatedTags.push(tag),
+  },
   "@/lib/adminAuth": {
     getAdminWorkerToken: () => "test-worker-token",
     isAdminAuthenticated: async () => true,
@@ -47,6 +51,9 @@ test("successful title, remove and restore writes invalidate storefront, categor
   assert.match(requests[0].init.headers.Authorization, /^Bearer /);
   for (const path of ["/product/current-product-slug", "/", "/catalog", "/category/[slug]", "/category/[slug]/[subcategory]", "/sitemap.xml"]) {
     assert.ok(invalidated.includes(path), `expected cache invalidation for ${path}`);
+  }
+  for (const tag of ["catalog", "catalog-filters", "product:current-product-slug"]) {
+    assert.ok(invalidatedTags.includes(tag), `expected tag invalidation for ${tag}`);
   }
 });
 

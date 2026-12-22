@@ -5,7 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { createRequire } from "node:module";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -917,8 +917,24 @@ async function runWrangler(args, config) {
   throw lastError;
 }
 
-async function readD1PublishedSourceKeys(config, sourceUrl = "") {
+const d1PublishedSourceCache = {
+  dbName: "",
+  fetchedAt: 0,
+  keys: new Set(),
+};
+const D1_PUBLISHED_SOURCE_TTL_MS = 5 * 60 * 1000;
+
+async function readD1PublishedSourceKeys(config, sourceUrl = "", { forceRefresh = false } = {}) {
   if (!config?.cloudflareAccountId || !config?.d1DatabaseName) return new Set();
+  const now = Date.now();
+  if (
+    !forceRefresh
+    && d1PublishedSourceCache.dbName === config.d1DatabaseName
+    && now - d1PublishedSourceCache.fetchedAt < D1_PUBLISHED_SOURCE_TTL_MS
+    && d1PublishedSourceCache.keys.size > 0
+  ) {
+    return new Set(d1PublishedSourceCache.keys);
+  }
   try {
     const output = await runWrangler([
       "d1",
@@ -938,6 +954,9 @@ async function readD1PublishedSourceKeys(config, sourceUrl = "") {
       const key = sourceUrlKey(row?.source_url, sourceUrl);
       if (key) keys.add(key);
     }
+    d1PublishedSourceCache.dbName = config.d1DatabaseName;
+    d1PublishedSourceCache.fetchedAt = now;
+    d1PublishedSourceCache.keys = new Set(keys);
     return keys;
   } catch {
     return new Set();
@@ -1854,12 +1873,26 @@ const server = createServer(async (request, response) => {
       if (confirm !== true) throw new Error("上传 R2 前必须明确确认");
       if (!product.processedImages?.length) throw new Error("请先完成本地图片处理");
       const config = await readConfig();
+      const existingUploadedByKey = new Map(
+        (Array.isArray(product.r2Images) ? product.r2Images : [])
+          .filter((img) => img?.imageKey && img?.imageUrl)
+          .map((img) => [img.imageKey, img]),
+      );
       const r2Images = [];
+      let uploadedCount = 0;
+      let reusedCount = 0;
       for (const image of product.processedImages || []) {
+        const existing = existingUploadedByKey.get(image.imageKey);
+        if (existing) {
+          r2Images.push({ ...image, imageUrl: existing.imageUrl });
+          reusedCount += 1;
+          continue;
+        }
         await runWrangler(["r2", "object", "put", `${config.r2BucketName}/${image.imageKey}`, "--file", image.filePath, "--content-type", "image/webp", "--remote", "--force"], config);
         r2Images.push({ ...image, imageUrl: `${config.r2ImageBase.replace(/\/+$/, "")}/${image.imageKey}` });
+        uploadedCount += 1;
       }
-      sendJson(response, 200, { ok: true, product: { ...product, r2Images, d1Sql: "", r2UploadStatus: "uploaded", stage: "r2_uploaded", workflowStatus: "r2_uploaded" } });
+      sendJson(response, 200, { ok: true, uploadedCount, reusedCount, product: { ...product, r2Images, d1Sql: "", r2UploadStatus: "uploaded", stage: "r2_uploaded", workflowStatus: "r2_uploaded" } });
     } catch (error) {
       sendJson(response, 400, { ok: false, error: error instanceof Error ? error.message : "R2 上传失败" });
     }
@@ -1884,12 +1917,21 @@ const server = createServer(async (request, response) => {
       if (!product.r2Images?.length) throw new Error("请先上传图片到 R2");
       const config = await readConfig();
       const sql = buildD1Sql(product);
+      const sqlHash = createHash("sha256").update(sql).digest("hex");
+      if (product.stage === "d1_written" && product.d1SqlHash === sqlHash) {
+        sendJson(response, 200, { ok: true, skippedUnchanged: true, output: "Skipped unchanged duplicate D1 write.", product });
+        return;
+      }
       const sqlPath = join(publishRoot, `${product.productCode}-d1.sql`);
       await mkdir(publishRoot, { recursive: true });
       await writeFile(sqlPath, `${sql}\n`, "utf8");
       const output = await runWrangler(["d1", "execute", config.d1DatabaseName, "--remote", "--file", sqlPath, "--yes"], config);
+      const writtenSourceKey = sourceUrlKey(product.sourceUrl, product.sourceAlbumUrl || product.source_album_url || product.sourceUrl);
+      if (writtenSourceKey && d1PublishedSourceCache.dbName === config.d1DatabaseName) {
+        d1PublishedSourceCache.keys.add(writtenSourceKey);
+      }
       await rememberScannedProduct(product.sourceAlbumUrl || product.source_album_url || product.sourceUrl, product.sourceName || "", product.sourceUrl);
-      sendJson(response, 200, { ok: true, output, product: { ...product, d1Sql: sql, stage: "d1_written", workflowStatus: "d1_written" } });
+      sendJson(response, 200, { ok: true, output, product: { ...product, d1Sql: sql, d1SqlHash: sqlHash, stage: "d1_written", workflowStatus: "d1_written" } });
     } catch (error) {
       sendJson(response, 400, { ok: false, error: error instanceof Error ? error.message : "D1 写入失败" });
     }

@@ -169,9 +169,9 @@ export default async function CategoryPage({
     : { category: filterCategory, q, brand, subcategory, price, sort, page, limit: 20 };
   const PAGE_SIZE = 20;
   const [catalog, newInBase, filters] = await Promise.all([
-    fetchCatalogPage(catalogQuery, { bypassNextCache: true }),
+    fetchCatalogPage(catalogQuery),
     isNewIn
-      ? fetchCatalogPage({ collection: "new-in", sort: "newest", page: 1, limit: 100 }, { bypassNextCache: true })
+      ? fetchCatalogPage({ collection: "new-in", sort: "newest", page: 1, limit: 100 })
       : Promise.resolve(null),
     isNewIn ? Promise.resolve(null) : fetchCatalogFilters(),
   ]);
@@ -181,7 +181,6 @@ export default async function CategoryPage({
   const sweatshirtsCountResult = !isNewIn && filterCategory === "tops" && !existingSweatshirtsCount
     ? await fetchCatalogPage(
       { category: "tops", subcategory: "sweatshirts", page: 1, limit: 1 },
-      { bypassNextCache: true },
     )
     : null;
   const sweatshirtsCount = (existingSweatshirtsCount ?? 0) > 0

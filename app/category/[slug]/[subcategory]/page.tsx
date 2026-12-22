@@ -25,7 +25,6 @@ const PAGE_SIZE = 20;
 const getSweatshirtsCatalogCount = cache(async () => {
   const result = await fetchCatalogPage(
     { category: "tops", subcategory: "sweatshirts", page: 1, limit: 1 },
-    { bypassNextCache: true },
   );
   return result?.total ?? null;
 });
@@ -110,7 +109,6 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
   const [catalog, filters] = await Promise.all([
     fetchCatalogPage(
       { category: slug, subcategory, q, brand, price, sort, page, limit: PAGE_SIZE },
-      { bypassNextCache: true },
     ),
     fetchCatalogFilters(),
   ]);

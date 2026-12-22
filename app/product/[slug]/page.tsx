@@ -10,8 +10,9 @@ import { catalogSeoSubcategoryPath, getCatalogSeoSubcategory } from "@/lib/catal
 import { getProductGuideLink } from "@/lib/categorySeoContent";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-// Product pages are stable SEO pages and do not need ten-minute regeneration.
-export const revalidate = 21600;
+// Product detail pages use 10-minute ISR backed by per-slug + catalog cache tags
+// with immediate on-demand invalidation on product edits, unpublish, or restore.
+export const revalidate = 600;
 
 async function resolveProduct(slug: string) {
   return fetchCatalogProductBySlug(slug);

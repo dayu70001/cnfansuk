@@ -12,9 +12,9 @@ import { getDirectTelegramLinkFromSettings, getDirectWhatsappLinkFromSettings } 
 import { fetchSiteSettings } from "@/lib/siteSettings";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-// Homepage content changes infrequently, so hourly ISR avoids regenerating it
-// for every short burst of crawler traffic.
-export const revalidate = 3600;
+// Homepage uses 5-minute ISR backed by tagged Data Cache + immediate on-demand
+// invalidation on admin product mutations so Vercel CDN serves warm hits safely.
+export const revalidate = 300;
 
 const HOME_TITLE = `${SITE_NAME} | Everyday Apparel, Hoodies, Jackets & Sets`;
 const HOME_DESCRIPTION =

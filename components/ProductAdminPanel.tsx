@@ -28,6 +28,7 @@ async function requestProducts(search: string) {
 export function ProductAdminPanel() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const savedProducts = useRef(new Map<string, AdminProduct>());
+  const lastSearchedQueryRef = useRef<string | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
@@ -39,11 +40,16 @@ export function ProductAdminPanel() {
   const [categoryError, setCategoryError] = useState("");
 
   async function searchProducts() {
+    if (loading) return;
     const cleanQuery = query.trim();
     if (!cleanQuery) {
       setProducts([]);
       setHasSearched(false);
+      lastSearchedQueryRef.current = null;
       setMessage("请输入商品标题、商品编号或品牌后搜索。");
+      return;
+    }
+    if (hasSearched && lastSearchedQueryRef.current === cleanQuery) {
       return;
     }
     setLoading(true);
@@ -52,6 +58,7 @@ export function ProductAdminPanel() {
     const { response, result } = await requestProducts(cleanQuery);
     if (!response.ok) setMessage(result.error || "读取产品失败。");
     const found = response.ok ? result.products || [] : [];
+    if (response.ok) lastSearchedQueryRef.current = cleanQuery;
     savedProducts.current = new Map(found.map((product) => [product.product_code, product]));
     setProducts(found);
     setLoading(false);
@@ -155,7 +162,7 @@ export function ProductAdminPanel() {
       <form className="admin-toolbar" onSubmit={submitSearch}>
         <input aria-label="搜索产品" placeholder="输入商品标题、商品编号或品牌" value={query} onChange={(event) => setQuery(event.target.value)} />
         <button className="btn btn-solid" type="submit">搜索</button>
-        <button className="btn" type="button" onClick={() => { setQuery(""); setProducts([]); setHasSearched(false); setMessage(""); }}>清空</button>
+        <button className="btn" type="button" onClick={() => { setQuery(""); setProducts([]); setHasSearched(false); lastSearchedQueryRef.current = null; setMessage(""); }}>清空</button>
       </form>
       {message ? <p className="admin-status">{message}</p> : null}
       {loading ? <p>正在搜索产品…</p> : null}

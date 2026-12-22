@@ -94,3 +94,20 @@
 - **回滚基准**：
   - Vercel 上一正式部署：`dpl_A5xtv874hQGmw7ug1MzMc1ejrF8d`（Commit `ff1e32b31334c4ace42f8e0bb4b545925f3fdb00`）
   - Cloudflare Worker 上一正式版本：`3f45ce19-13c3-455e-aa4b-afce5b413220`（Tag `media-v3.0.3`，Commit `f57f9a4261bc604cb620da6ca248a3d486448395`）
+
+## 10. 永久生产发布五项共同验收标准与资源消耗审查规范（V4.1.3 起永久生效）
+
+从 V4.1.3 起，CNFANS 每一次生产发布都必须同时通过以下**五项共同验收标准**，不得只看功能跑通或构建成功而忽略长期资源与运营成本：
+
+1. **功能正确性**：业务链路、数据一致性、权限边界、历史兼容与失败回滚全部验证通过。
+2. **SEO + GEO**：Metadata、Canonical、JSON-LD、Sitemap、Robots、AI 搜索爬虫策略与可抓取内链保持完整一致。
+3. **页面及操作性能**：首屏渲染、分类/筛选/分页/详情页跳转、后台检索与批量操作响应达到目标且无明显卡顿。
+4. **数据库、CDN、Worker、R2 资源消耗**：控制无意义 Prefetch、Vercel Function 回源、D1 行读取/写入与 R2 读写次数。
+5. **长期运营成本**：避免将单次工具调用、批量上架或后台检索放大为全表扫描或持续性高额账单支出。
+
+### 强制资源消耗审查项（上线前必检）
+
+- **高频商品查询**：后台及内部程序按 `id` 或完整 `product_code` 读取单件商品必须走主键或唯一索引（如 `GET /admin/products/by-id/:id`、`GET /admin/products/by-code/:code` 或精确快速路径），禁止对单件读取触发全表 `LIKE` 扫描与冗余 `SELECT COUNT(*)`；新增查询或排序必须经 `EXPLAIN QUERY PLAN` 与 D1 `rows_read` 核验。
+- **批量写入与采集上架**：批量商品上架、修改、分类调整不得在每次单件写入时重读全量商品目录、重复上传相同 R2 对象或重复执行无变化 D1 写入。
+- **全局缓存失效与缓存分层**：公开只读目录/详情页可采用短周期带 Tag 的 Next Data Cache / ISR 与 Worker 版本化边缘缓存，并在后台写接口成功后执行精准 `revalidateTag` / `revalidatePath`；后台管理、购物车、Checkout、订单、客户隐私与支付响应严禁使用公开共享缓存（必须 `private, no-store`）；保留 V4.1.2 定向 `prefetch={false}` 策略。
+- **Sitemap 重建**：严禁每修改/上架一件商品就立即触发全表 D1 Sitemap 重建与 R2 覆写；必须通过持久化变更标记（`sitemap_refresh_state`）、合并刷新与跨实例租约锁避免并发重复重建，同时保留 R2 Last-Known-Good 快照与 50,000 URL 协议校验。

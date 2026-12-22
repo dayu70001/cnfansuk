@@ -108,7 +108,7 @@ export default async function CatalogPage({
   const page = Number(filters.page);
   const PAGE_SIZE = 20;
   const [catalog, catalogFilters] = await Promise.all([
-    fetchCatalogPage({ ...filters, page, limit: PAGE_SIZE }, { bypassNextCache: true }),
+    fetchCatalogPage({ ...filters, page, limit: PAGE_SIZE }),
     fetchCatalogFilters(),
   ]);
   const existingSweatshirtsCount = catalogFilters?.counts.subcategories.find((row) =>
@@ -117,7 +117,6 @@ export default async function CatalogPage({
   const sweatshirtCountResult = (existingSweatshirtsCount ?? 0) <= 0
     ? await fetchCatalogPage(
       { category: "tops", subcategory: "sweatshirts", page: 1, limit: 1 },
-      { bypassNextCache: true },
     )
     : null;
   const sweatshirtsCount = (existingSweatshirtsCount ?? 0) > 0

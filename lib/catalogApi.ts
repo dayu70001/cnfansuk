@@ -7,6 +7,13 @@ import {
   type SitemapCatalogSnapshot,
 } from "@/lib/sitemapSnapshot";
 
+export const CATALOG_CACHE_TAG = "catalog";
+export const CATALOG_FILTERS_CACHE_TAG = "catalog-filters";
+
+export function productCacheTag(slug: string): string {
+  return `product:${slug.trim().toLowerCase()}`;
+}
+
 export function catalogApiUrl(path: string): string {
   const normalisedPath = path.startsWith("/") ? path : `/${path}`;
   return `${getCatalogApiBase()}${normalisedPath}`;
@@ -120,10 +127,9 @@ type CatalogQuery = {
 };
 
 export async function fetchCatalogProducts(query: CatalogQuery = {}): Promise<Product[] | null> {
-  // Homepage product data must reflect status changes promptly. The Worker
-  // still serves its versioned edge cache, so this bypasses only Next's own
-  // long-lived Data Cache copy.
-  const response = await requestCatalog<CatalogResponse>("/catalog", query, 3600, true);
+  // V4.1.3: Enable short tagged Next Data Cache + ISR (5 min) on homepage
+  // catalog reads, immediately invalidated via revalidateTag on product writes.
+  const response = await requestCatalog<CatalogResponse>("/catalog", query, 300, false, [CATALOG_CACHE_TAG]);
   if (!response?.products) return response ? [] : null;
   return response.products.map(mapCatalogProduct);
 }
@@ -132,7 +138,14 @@ export async function fetchCatalogPage(
   query: CatalogQuery = {},
   options: { bypassNextCache?: boolean } = {},
 ): Promise<{ products: Product[]; total: number; page: number; limit: number; totalPages: number } | null> {
-  const response = await requestCatalog<CatalogResponse>("/catalog", query, 3600, options.bypassNextCache);
+  const revalidateSeconds = query.q ? 60 : 120;
+  const response = await requestCatalog<CatalogResponse>(
+    "/catalog",
+    query,
+    revalidateSeconds,
+    Boolean(options.bypassNextCache),
+    [CATALOG_CACHE_TAG],
+  );
   const catalogItems = response?.products || response?.items;
   if (!response || !Array.isArray(catalogItems)) return null;
   const total = Number(response.total ?? response.pagination?.total ?? catalogItems.length);
@@ -152,12 +165,22 @@ export async function fetchCatalogPage(
 }
 
 export async function fetchCatalogProductBySlug(slug: string): Promise<Product | null> {
-  const response = await requestCatalog<ProductResponse>(`/product/${encodeURIComponent(slug)}`, {}, 21600, true);
+  // V4.1.3: Enable 10-min tagged ISR + Full Route Cache on public PDP routes,
+  // with immediate per-product + catalog tag invalidation on admin mutations.
+  const response = await requestCatalog<ProductResponse>(
+    `/product/${encodeURIComponent(slug)}`,
+    {},
+    600,
+    false,
+    [CATALOG_CACHE_TAG, productCacheTag(slug)],
+  );
   return response?.product ? mapCatalogProduct(response.product) : null;
 }
 
 export async function fetchCatalogSizeOptionsBySlug(slug: string): Promise<string[] | null> {
-  const response = await requestCatalog<ProductResponse>(`/product/${encodeURIComponent(slug)}`, {}, 21600, true);
+  // Used by live cart/checkout size recovery API (/api/cart/product-sizes):
+  // MUST remain no-store so cart & checkout never serve stale size availability.
+  const response = await requestCatalog<ProductResponse>(`/product/${encodeURIComponent(slug)}`, {}, 0, true);
   return response?.product ? getSupplierSizes(response.product.options) : null;
 }
 
@@ -239,19 +262,24 @@ export async function fetchSitemapCatalogSnapshot(staticManifestHash: string): P
 }
 
 export async function fetchCatalogFilters(): Promise<CatalogFilters | null> {
-  // The Worker owns the catalog cache and versions it from the indexed D1
-  // catalog version. Avoid a second, long-lived Next Data Cache copy here so
-  // category edits become visible as soon as the Worker cache version rolls.
-  return requestCatalog<CatalogFilters>("/filters", {}, 21600, true);
+  // V4.1.3: Short 5-min tagged Next Data Cache backed by Worker versioned edge cache,
+  // immediately invalidated via revalidateTag on category/product mutations.
+  return requestCatalog<CatalogFilters>("/filters", {}, 300, false, [CATALOG_CACHE_TAG, CATALOG_FILTERS_CACHE_TAG]);
 }
 
 export async function fetchCatalogSizeStats(): Promise<CatalogSizeStats | null> {
   // Size distribution is aggregated once at the Worker and served from its
-  // versioned cache. This keeps guide requests from scanning product options.
-  return requestCatalog<CatalogSizeStats>("/catalog-size-stats", {}, 21600, true);
+  // versioned cache; 1-hour tagged Data Cache avoids repeated guide origin hits.
+  return requestCatalog<CatalogSizeStats>("/catalog-size-stats", {}, 3600, false, [CATALOG_CACHE_TAG]);
 }
 
-async function requestCatalog<T>(path: string, query: CatalogQuery = {}, revalidate = 3600, bypassNextCache = false): Promise<T | null> {
+async function requestCatalog<T>(
+  path: string,
+  query: CatalogQuery = {},
+  revalidate = 300,
+  bypassNextCache = false,
+  tags?: string[],
+): Promise<T | null> {
   const catalogApiBase = getCatalogApiBase();
   if (!catalogApiBase) return null;
 
@@ -263,17 +291,16 @@ async function requestCatalog<T>(path: string, query: CatalogQuery = {}, revalid
   });
 
   try {
-    const init: RequestInit & { next?: { revalidate: number } } = {
+    const init: RequestInit & { next?: { revalidate: number; tags?: string[] } } = {
       headers: { Accept: "application/json" },
     };
     if (bypassNextCache) {
-      // This bypasses only Next's duplicate response cache. The Worker still
-      // serves its versioned edge cache, so requests do not scan the catalog.
+      // Explicit no-store for cart/checkout size recovery and sitemap snapshots.
       init.cache = "no-store";
     } else {
-      // Public read-only catalog data. Cached in the Next.js Data Cache and
-      // revalidated on a timer so repeated visits do not hit D1 every request.
-      init.next = { revalidate };
+      // Public read-only catalog data. Cached in the Next.js Data Cache with
+      // explicit cache tags for immediate on-demand invalidation on writes.
+      init.next = tags?.length ? { revalidate, tags } : { revalidate };
     }
     const response = await fetch(url, init);
 

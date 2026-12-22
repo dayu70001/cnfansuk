@@ -104,9 +104,10 @@ test("V4.1.2 preserves selective high-intent prefetch (CartDrawer Checkout & /gu
   assert.match(guidesIndex, /<Link className="seo-inline-link" href="\/category\/outerwear">Outerwear<\/Link>/);
 });
 
-test("V4.1.2 leaves cache architecture (no-store) and SEO/business boundaries untouched", () => {
+test("V4.1.2/V4.1.3 preserves no-store safety boundaries on sensitive/cart paths while enabling tagged storefront ISR", () => {
   const catalogApi = read("lib/catalogApi.ts");
-  assert.match(catalogApi, /init\.cache = "no-store"/, "V4.1.2 diagnosis phase must not remove existing no-store behavior");
-  assert.match(read("app/page.tsx"), /export const revalidate = 3600;/);
-  assert.match(read("app/product/[slug]/page.tsx"), /export const revalidate = 21600;/);
+  assert.match(catalogApi, /init\.cache = "no-store"/, "Explicit no-store support remains for cart sizes and sitemap snapshots");
+  assert.match(catalogApi, /export const CATALOG_CACHE_TAG = "catalog"/, "Public catalog fetches use explicit cache tags");
+  assert.match(read("app/page.tsx"), /export const revalidate = 300;/);
+  assert.match(read("app/product/[slug]/page.tsx"), /export const revalidate = 600;/);
 });
