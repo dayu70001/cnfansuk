@@ -773,7 +773,7 @@ export default function CheckoutFlow({ personalWhatsappUrl, personalWhatsappNumb
         <div className="checkout-empty">
           <h1>Your cart is empty</h1>
           <p>Add some items to your cart before proceeding to checkout.</p>
-          <Link className="btn btn-solid" href="/category/new-in">Continue Shopping</Link>
+          <Link className="btn btn-solid" href="/category/new-in" prefetch={false}>Continue Shopping</Link>
         </div>
       </section>
     );

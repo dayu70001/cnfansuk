@@ -187,26 +187,11 @@ export default async function CategoryPage({
     ? existingSweatshirtsCount!
     : sweatshirtsCountResult?.total ?? existingSweatshirtsCount ?? 0;
   const collectionProducts = isNewIn
-    ? (newInBase?.products || localProducts).slice(0, 100)
-    : localProducts;
-  const fallbackProducts = sortProducts(
-    collectionProducts.filter((product) => {
-      const matchesSearch = q ? `${product.name} ${product.shortDescription} ${product.description}`.toLowerCase().includes(q.toLowerCase()) : true;
-      const selectedBrands = splitFilterValues(brand).map((value) => value.toLowerCase());
-      const matchesBrand = selectedBrands.length === 0 || selectedBrands.includes(product.brand.toLowerCase());
-      const matchesCategory = categoryFilter ? product.category === categoryFilter : true;
-      const matchesStyle = subcategory ? product.style === subcategory : true;
-      const matchesPrice = matchesPriceRange(product.priceGBP, price);
-      return matchesSearch && matchesBrand && matchesCategory && matchesStyle && matchesPrice;
-    }),
-    sort,
-    isNewIn,
-  );
-  const paginatedProducts = catalog === null
-    ? fallbackProducts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-    : catalog.products;
-  const totalProducts = catalog === null ? fallbackProducts.length : catalog.total;
-  const totalPages = catalog === null ? Math.ceil(totalProducts / PAGE_SIZE) : catalog.totalPages;
+    ? (newInBase?.products || []).slice(0, 100)
+    : [];
+  const paginatedProducts = catalog === null ? [] : catalog.products;
+  const totalProducts = catalog === null ? 0 : catalog.total;
+  const totalPages = catalog === null ? 0 : catalog.totalPages;
   if ((brand || subcategory) && totalProducts === 0) {
     notFound();
   }

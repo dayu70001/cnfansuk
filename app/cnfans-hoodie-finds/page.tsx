@@ -52,7 +52,7 @@ export default async function CnfansHoodieFindsPage() {
           the rest of your wardrobe, rather than loud one-off designs. That means they slot straight into your daily rotation.
         </p>
         <p>
-          Browse hoodies and sweatshirts within our <Link href="/category/tops/hoodies">hoodies</Link> category, where they sit alongside
+          Browse hoodies and sweatshirts within our <Link href="/category/tops/hoodies" prefetch={false}>hoodies</Link> category, where they sit alongside
           tees and shirts you can layer them over.
         </p>
       </section>
@@ -74,7 +74,7 @@ export default async function CnfansHoodieFindsPage() {
         <h2>Relaxed fits</h2>
         <p>
           Most of our hoodies have a comfortable, relaxed cut. If you like that classic loose look, take your usual size; if
-          you prefer something neater, sizing down usually does the trick. Our <Link href="/cnfans-size-guide">size guide</Link> has
+          you prefer something neater, sizing down usually does the trick. Our <Link href="/cnfans-size-guide" prefetch={false}>size guide</Link> has
           more detail on hoodie fit so you can order with confidence.
         </p>
       </section>
@@ -83,7 +83,7 @@ export default async function CnfansHoodieFindsPage() {
         <h2>Seasonal layering</h2>
         <p>
           Hoodies earn their keep all year. On milder days they work on their own; when it turns cold, layer one under a
-          jacket for easy warmth. Pair with a <Link href="/cnfans-jacket-finds">jacket</Link> for cooler weather, or keep it simple
+          jacket for easy warmth. Pair with a <Link href="/cnfans-jacket-finds" prefetch={false}>jacket</Link> for cooler weather, or keep it simple
           over a tee.
         </p>
       </section>
@@ -92,7 +92,7 @@ export default async function CnfansHoodieFindsPage() {
         <h2>Hoodie sets and co-ords</h2>
         <p>
           Want a full look without the effort? A matching hoodie set takes care of it. Browse{" "}
-          <Link href="/category/co-ords-sets">co-ords and sets</Link> for hoodie-and-bottom combinations that already work together.
+          <Link href="/category/co-ords-sets" prefetch={false}>co-ords and sets</Link> for hoodie-and-bottom combinations that already work together.
         </p>
       </section>
 
@@ -125,8 +125,8 @@ export default async function CnfansHoodieFindsPage() {
       <section className="seo-section">
         <h2>Ready to browse?</h2>
         <p>
-          New styles are added in batches, so check <Link href="/category/new-in">New In</Link> for the latest hoodies. If you are
-          not sure which size to pick, <Link href="/contact">contact us</Link> before ordering and we will help you choose. It only
+          New styles are added in batches, so check <Link href="/category/new-in" prefetch={false}>New In</Link> for the latest hoodies. If you are
+          not sure which size to pick, <Link href="/contact" prefetch={false}>contact us</Link> before ordering and we will help you choose. It only
           takes a moment and it means you order the right fit first time.
         </p>
       </section>
@@ -140,7 +140,7 @@ export default async function CnfansHoodieFindsPage() {
         </p>
         <p>
           Keep the rest of the outfit simple and a hoodie does the work for you. If you want a fuller look with no thinking
-          involved, a matching <Link href="/category/co-ords-sets">hoodie set</Link> pairs the top and bottom for you. Either way,
+          involved, a matching <Link href="/category/co-ords-sets" prefetch={false}>hoodie set</Link> pairs the top and bottom for you. Either way,
           a good everyday hoodie tends to become one of the pieces you reach for first.
         </p>
         <p>

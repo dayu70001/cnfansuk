@@ -34,7 +34,7 @@ export default async function OrderSuccessPage({
         useLegacyConfirmationCookie={useLegacyConfirmationCookie}
       />
 
-      <Link href="/" className="success-link">
+      <Link href="/" className="success-link" prefetch={false}>
         Continue shopping →
       </Link>
     </section>

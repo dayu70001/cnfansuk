@@ -31,7 +31,7 @@ export default function CnfansDeliveryUkPage() {
         <p className="seo-lead">
           Practical guidance for UK shoppers covering preparation time, UK carrier choices, tracking updates and what to do
           if a parcel is delayed. For live multi-country rates (including Europe and the US), see our{" "}
-          <Link href="/delivery">Delivery &amp; Shipping page</Link>.
+          <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping page</Link>.
         </p>
       </header>
 
@@ -60,7 +60,7 @@ export default function CnfansDeliveryUkPage() {
         </ul>
         <p>
           {BUSINESS_POLICY.vatAndDutiesStatement} {BUSINESS_POLICY.estimateQualification} Ordering to Europe or the United
-          States? Check exact country services on <Link href="/delivery">Delivery &amp; Shipping</Link>.
+          States? Check exact country services on <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link>.
         </p>
       </section>
 
@@ -77,14 +77,14 @@ export default function CnfansDeliveryUkPage() {
         <h2>Tracking updates and delays</h2>
         <p>
           Tracking details are shared once provided by the carrier. International tracking can pause briefly between
-          handover scans, which is normal. You can check status anytime on <Link href="/track-order">Track Your Order</Link>.
+          handover scans, which is normal. You can check status anytime on <Link href="/track-order" prefetch={false}>Track Your Order</Link>.
           If your parcel is running late:
         </p>
         <ul>
           <li>Check your tracking link for the latest handover or local courier scan.</li>
           <li>Allow extra time around bank holidays, seasonal peaks or customs processing.</li>
           <li>Check safe places, neighbours or courier redelivery cards if a delivery attempt was missed.</li>
-          <li>If tracking stalls or marks delivered without arrival, <Link href="/contact">contact support</Link> with your order number.</li>
+          <li>If tracking stalls or marks delivered without arrival, <Link href="/contact" prefetch={false}>contact support</Link> with your order number.</li>
         </ul>
       </section>
 

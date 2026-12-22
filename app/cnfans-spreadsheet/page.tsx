@@ -7,6 +7,8 @@ import { FirstPartyCatalogueSnapshot } from "@/components/FirstPartyCatalogueSna
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
 import { fetchFirstPartyCatalogueData } from "@/lib/firstPartyData";
 
+export const revalidate = 3600;
+
 export const metadata: Metadata = buildGuideMetadata({
   path: "/cnfans-spreadsheet",
   title: "CNFans Spreadsheet 2026 UK | Clothing Finds & Product Links",
@@ -53,8 +55,8 @@ export default async function CnfansSpreadsheetPage() {
           CNFANS.co.uk is an independent clothing retailer — separate from CNFans.com — selling directly through our own
           live product pages with new arrivals added weekly. We do not control third-party spreadsheets and cannot access
           CNFans.com accounts, orders or balances. Compare the two workflows on our{" "}
-          <Link href="/cnfans-alternative">direct-shopping alternative page</Link>, or jump straight into{" "}
-          <Link href="/category/new-in">New In</Link>.
+          <Link href="/cnfans-alternative" prefetch={false}>direct-shopping alternative page</Link>, or jump straight into{" "}
+          <Link href="/category/new-in" prefetch={false}>New In</Link>.
         </p>
       </section>
 
@@ -65,11 +67,11 @@ export default async function CnfansSpreadsheetPage() {
         <p>
           Always confirm size options, photos and pricing on the live product page rather than relying on an older
           spreadsheet row. If a third-party link fails, check whether the listing moved or expired before assuming an entire
-          website is down — see our <Link href="/cnfans-dead-links">dead-links troubleshooting guide</Link> and dated{" "}
-          <Link href="/cnfans-status">CNFans website status note</Link>.
+          website is down — see our <Link href="/cnfans-dead-links" prefetch={false}>dead-links troubleshooting guide</Link> and dated{" "}
+          <Link href="/cnfans-status" prefetch={false}>CNFans website status note</Link>.
         </p>
         <p>
-          Looking for a style you saved from a spreadsheet? Browse our <Link href="/cnfans-finds">clothing finds hub</Link>{" "}
+          Looking for a style you saved from a spreadsheet? Browse our <Link href="/cnfans-finds" prefetch={false}>clothing finds hub</Link>{" "}
           or send a reference image via our support channels; we can check our live catalogue for a similar option, though
           we cannot guarantee an exact match.
         </p>
@@ -82,15 +84,15 @@ export default async function CnfansSpreadsheetPage() {
             <h3>Check flat measurements first</h3>
             <p>
               Relaxed hoodies, puffers and trousers vary by cut. Compare a garment you already wear using our{" "}
-              <Link href="/cnfans-size-guide">CNFANS size guide</Link> or try the{" "}
-              <Link href="/size-recommender">Size Recommender</Link>.
+              <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link> or try the{" "}
+              <Link href="/size-recommender" prefetch={false}>Size Recommender</Link>.
             </p>
           </article>
           <article className="seo-callout-card">
             <h3>UK, European &amp; US shipping</h3>
             <p>
               Check preparation time, country-specific carriers, shipping fees and transit estimates on our{" "}
-              <Link href="/delivery">Delivery &amp; Shipping</Link> page, or read <Link href="/about">About CNFANS UK</Link>.
+              <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link> page, or read <Link href="/about" prefetch={false}>About CNFANS UK</Link>.
             </p>
           </article>
         </div>

@@ -125,12 +125,9 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
     ? existingSweatshirtsCount!
     : sweatshirtCountResult ?? existingSweatshirtsCount ?? 0;
 
-  const localFallback = filterLocalProducts(getProductsByCategory(slug), { q, brand, price, sort, subcategory });
-  const pageProducts = catalog === null
-    ? localFallback.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-    : catalog.products;
-  const totalProducts = catalog === null ? localFallback.length : catalog.total;
-  const totalPages = catalog === null ? Math.ceil(totalProducts / PAGE_SIZE) : catalog.totalPages;
+  const pageProducts = catalog === null ? [] : catalog.products;
+  const totalProducts = catalog === null ? 0 : catalog.total;
+  const totalPages = catalog === null ? 0 : catalog.totalPages;
   // Every known canonical and legacy category URL remains addressable even
   // when it has no active products. Metadata keeps empty categories noindex;
   // only an out-of-range pagination request is a 404.

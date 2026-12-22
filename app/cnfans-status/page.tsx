@@ -111,7 +111,7 @@ export default function CnfansStatusPage() {
           <em>Historical note (not current status):</em> in an earlier check on{" "}
           <time dateTime="2026-11-28">28 November 2026</time>, an external page-check service received an HTTP 502 Bad
           Gateway response from <code>cnfans.com</code>. If you are troubleshooting an individual saved URL, read our{" "}
-          <Link href="/cnfans-dead-links">dead-links troubleshooting guide</Link>.
+          <Link href="/cnfans-dead-links" prefetch={false}>dead-links troubleshooting guide</Link>.
         </p>
       </section>
 
@@ -128,9 +128,9 @@ export default function CnfansStatusPage() {
         <h2>Independent clothing shopping options</h2>
         <p>
           If you are looking for a separate direct-retail clothing store serving the UK, Europe and the US, explore how our{" "}
-          <Link href="/cnfans-alternative">direct-shopping model works</Link>, browse the live{" "}
-          <Link href="/category/new-in">New In clothing catalogue</Link>, or view live category totals in our{" "}
-          <Link href="/cnfans-spreadsheet">CNFans spreadsheet &amp; catalogue guide</Link>.
+          <Link href="/cnfans-alternative" prefetch={false}>direct-shopping model works</Link>, browse the live{" "}
+          <Link href="/category/new-in" prefetch={false}>New In clothing catalogue</Link>, or view live category totals in our{" "}
+          <Link href="/cnfans-spreadsheet" prefetch={false}>CNFans spreadsheet &amp; catalogue guide</Link>.
         </p>
       </section>
 

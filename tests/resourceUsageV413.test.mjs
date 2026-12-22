@@ -13,7 +13,7 @@ test("V4.1.3 storefront caching uses short tagged Next Data Cache / ISR for publ
   assert.match(catalogApi, /export const CATALOG_FILTERS_CACHE_TAG = "catalog-filters";/);
   assert.match(catalogApi, /export function productCacheTag\(slug: string\)/);
   assert.match(catalogApi, /requestCatalog<CatalogResponse>\("\/catalog", query, 300, false, \[CATALOG_CACHE_TAG\]\)/);
-  assert.match(catalogApi, /requestCatalog<ProductResponse>\(\s*`\/product\/\$\{encodeURIComponent\(slug\)\}`,\s*\{\},\s*600,\s*false,\s*\[CATALOG_CACHE_TAG, productCacheTag\(slug\)\]/);
+  assert.match(catalogApi, /requestCatalog<ProductResponse>\(\s*`\/product\/\$\{encodeURIComponent\(slug\)\}`,\s*\{\},\s*600,\s*false,\s*\[productCacheTag\(slug\)\]/);
   // Live cart/checkout size recovery MUST stay no-store
   assert.match(catalogApi, /fetchCatalogSizeOptionsBySlug[\s\S]*?requestCatalog<ProductResponse>\(`\/product\/\$\{encodeURIComponent\(slug\)\}`, \{\}, 0, true\)/);
 

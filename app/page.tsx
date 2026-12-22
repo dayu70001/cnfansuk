@@ -6,7 +6,6 @@ import { CustomerFeedbackCarousel } from "@/components/CustomerFeedbackCarousel"
 import { ProductCard } from "@/components/ProductCard";
 import { JsonLd } from "@/components/JsonLd";
 import { customerFeedbackItems } from "@/data/customerFeedback";
-import { products } from "@/data/products";
 import { fetchCatalogProducts } from "@/lib/catalogApi";
 import { getDirectTelegramLinkFromSettings, getDirectWhatsappLinkFromSettings } from "@/lib/contactLinks";
 import { fetchSiteSettings } from "@/lib/siteSettings";
@@ -45,7 +44,10 @@ export default async function Home() {
   const personalWhatsappUrl = getDirectWhatsappLinkFromSettings(settings);
   const personalTelegramUrl = getDirectTelegramLinkFromSettings(settings);
   const catalogProducts = await fetchCatalogProducts({ limit: 24 });
-  const displayProducts = catalogProducts ?? products;
+  if (catalogProducts === null && process.env.NEXT_PHASE !== "phase-production-build") {
+    throw new Error("Upstream catalog unavailable during homepage render");
+  }
+  const displayProducts = catalogProducts ?? [];
   const newIn = displayProducts.filter((product) => product.newIn).slice(0, 10);
 
   // Organization + WebSite structured data. sameAs only uses real public

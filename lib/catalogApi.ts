@@ -136,9 +136,12 @@ export async function fetchCatalogProducts(query: CatalogQuery = {}): Promise<Pr
 
 export async function fetchCatalogPage(
   query: CatalogQuery = {},
-  options: { bypassNextCache?: boolean } = {},
+  options: { bypassNextCache?: boolean; revalidateSeconds?: number } = {},
 ): Promise<{ products: Product[]; total: number; page: number; limit: number; totalPages: number } | null> {
-  const revalidateSeconds = query.q ? 60 : 120;
+  const defaultRevalidate = query.q ? 60 : 120;
+  const revalidateSeconds = typeof options.revalidateSeconds === "number" && options.revalidateSeconds > 0
+    ? options.revalidateSeconds
+    : defaultRevalidate;
   const response = await requestCatalog<CatalogResponse>(
     "/catalog",
     query,
@@ -165,14 +168,15 @@ export async function fetchCatalogPage(
 }
 
 export async function fetchCatalogProductBySlug(slug: string): Promise<Product | null> {
-  // V4.1.3: Enable 10-min tagged ISR + Full Route Cache on public PDP routes,
-  // with immediate per-product + catalog tag invalidation on admin mutations.
+  // V4.2.2 (AUD-014): Tag individual PDP fetches ONLY with productCacheTag(slug)
+  // so editing Product A invalidates /product/A and list pages without purging
+  // all other cached PDPs across the catalogue.
   const response = await requestCatalog<ProductResponse>(
     `/product/${encodeURIComponent(slug)}`,
     {},
     600,
     false,
-    [CATALOG_CACHE_TAG, productCacheTag(slug)],
+    [productCacheTag(slug)],
   );
   return response?.product ? mapCatalogProduct(response.product) : null;
 }

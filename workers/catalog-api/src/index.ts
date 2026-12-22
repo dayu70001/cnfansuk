@@ -241,6 +241,7 @@ const PRODUCT_CACHE_SECONDS = 1800;
 const SITEMAP_CACHE_SECONDS = 3600;
 const SITEMAP_SNAPSHOT_CACHE_SECONDS = 300;
 const SITEMAP_SNAPSHOT_MAX_AGE_SECONDS = 86400;
+const SITEMAP_PROACTIVE_REFRESH_SECONDS = 20 * 3600;
 const SITEMAP_SNAPSHOT_MAX_BYTES = 25 * 1024 * 1024;
 const SITEMAP_SNAPSHOT_R2_KEY = "__cnfans/system/sitemap/catalog-snapshot-v1.json";
 const SITEMAP_REFRESH_STATE_KEY = "default";
@@ -799,20 +800,21 @@ async function catalogCacheKey(request: Request, env: WorkerEnv, precomputedVers
     "limit",
     String(normaliseLimit(sourceUrl.searchParams.get("limit"), DEFAULT_LIST_LIMIT, isNewIn ? NEW_IN_LIMIT : MAX_LIST_LIMIT)),
   );
+  if (sourceUrl.searchParams.has("offset")) {
+    url.searchParams.set("offset", String(normaliseOffset(sourceUrl.searchParams.get("offset"))));
+  }
   if (collection) url.searchParams.set("collection", collection);
   const category = cleanText(sourceUrl.searchParams.get("category"), 100);
   const subcategory = cleanText(sourceUrl.searchParams.get("subcategory"), 100);
   const brand = cleanText(sourceUrl.searchParams.get("brand"), 100);
   const price = cleanText(sourceUrl.searchParams.get("price"), 30);
   const q = cleanText(sourceUrl.searchParams.get("q"), 100);
-  const search = cleanText(sourceUrl.searchParams.get("search"), 100);
   const sort = cleanText(sourceUrl.searchParams.get("sort"), 30);
   if (category) url.searchParams.set("category", category);
   if (subcategory) url.searchParams.set("subcategory", subcategory);
   if (brand) url.searchParams.set("brand", brand.toLowerCase());
   if (price) url.searchParams.set("price", price);
   if (q) url.searchParams.set("q", q);
-  if (search) url.searchParams.set("search", search);
   if (sort) url.searchParams.set("sort", sort);
   // Keep this version only in the internal cache key. Public API URLs remain
   // unchanged, while category writes create a new key without scanning rows.
@@ -820,19 +822,39 @@ async function catalogCacheKey(request: Request, env: WorkerEnv, precomputedVers
   return new Request(url.toString(), { method: "GET" });
 }
 
+function withDynamicCors(request: Request, response: Response, extraHeaders: Record<string, string>) {
+  const headers = new Headers(response.headers);
+  headers.delete("Access-Control-Allow-Origin");
+  headers.delete("Access-Control-Allow-Methods");
+  headers.delete("Access-Control-Allow-Headers");
+  headers.delete("Vary");
+  for (const [k, v] of Object.entries(corsHeaders(request))) headers.set(k, v);
+  for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+function stripCorsForSharedCache(response: Response) {
+  const headers = new Headers(response.headers);
+  headers.delete("Access-Control-Allow-Origin");
+  headers.delete("Access-Control-Allow-Methods");
+  headers.delete("Access-Control-Allow-Headers");
+  headers.delete("Vary");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 async function cachedCatalog(request: Request, env: WorkerEnv, ctx: ExecutionContext) {
   const cache = (caches as CloudflareCacheStorage).default;
   const version = await catalogDataVersion(env, "/catalog");
   const key = await catalogCacheKey(request, env, version);
   const cached = await cache.match(key);
-  if (cached) return addResponseHeaders(cached, { "x-cnfans-cache": "HIT" });
+  if (cached) return withDynamicCors(request, cached, { "x-cnfans-cache": "HIT" });
 
   const response = await handleCatalog(request, env, ctx, version);
-  const responseWithCache = addResponseHeaders(response, {
+  const responseWithCache = withDynamicCors(request, response, {
     "Cache-Control": `public, max-age=${CATALOG_CACHE_SECONDS}, s-maxage=${CATALOG_CACHE_SECONDS}, stale-while-revalidate=${CATALOG_CACHE_SECONDS * 2}`,
     "x-cnfans-cache": "MISS",
   });
-  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, responseWithCache.clone()));
+  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, stripCorsForSharedCache(responseWithCache.clone())));
   return responseWithCache;
 }
 
@@ -868,14 +890,14 @@ async function cachedProductByField(request: Request, env: WorkerEnv, ctx: Execu
   const cache = (caches as CloudflareCacheStorage).default;
   const key = await productCacheKey(request, env, field, value);
   const cached = await cache.match(key);
-  if (cached) return addResponseHeaders(cached, { "x-cnfans-cache": "HIT" });
+  if (cached) return withDynamicCors(request, cached, { "x-cnfans-cache": "HIT" });
 
   const response = await productByField(request, env, field, value);
-  const responseWithCache = addResponseHeaders(response, {
+  const responseWithCache = withDynamicCors(request, response, {
     "Cache-Control": `public, max-age=${PRODUCT_CACHE_SECONDS}, s-maxage=${PRODUCT_CACHE_SECONDS}, stale-while-revalidate=${PRODUCT_CACHE_SECONDS * 2}`,
     "x-cnfans-cache": "MISS",
   });
-  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, responseWithCache.clone()));
+  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, stripCorsForSharedCache(responseWithCache.clone())));
   return responseWithCache;
 }
 
@@ -901,14 +923,14 @@ async function cachedFilters(request: Request, env: WorkerEnv, ctx: ExecutionCon
   const version = await catalogDataVersion(env, "/filters");
   const key = await filtersCacheKey(request, env, version);
   const cached = await cache.match(key);
-  if (cached) return addResponseHeaders(cached, { "x-cnfans-cache": "HIT" });
+  if (cached) return withDynamicCors(request, cached, { "x-cnfans-cache": "HIT" });
 
   const response = await handleFilters(request, env, ctx, version);
-  const responseWithCache = addResponseHeaders(response, {
+  const responseWithCache = withDynamicCors(request, response, {
     "Cache-Control": `public, max-age=${FILTER_CACHE_SECONDS}, s-maxage=${FILTER_CACHE_SECONDS}, stale-while-revalidate=${FILTER_CACHE_SECONDS * 2}`,
     "x-cnfans-cache": "MISS",
   });
-  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, responseWithCache.clone()));
+  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, stripCorsForSharedCache(responseWithCache.clone())));
   return responseWithCache;
 }
 
@@ -959,14 +981,14 @@ async function cachedSitemapProducts(request: Request, env: WorkerEnv, ctx: Exec
   const cache = (caches as CloudflareCacheStorage).default;
   const key = await sitemapCacheKey(request, env);
   const cached = await cache.match(key);
-  if (cached) return addResponseHeaders(cached, { "x-cnfans-cache": "HIT" });
+  if (cached) return withDynamicCors(request, cached, { "x-cnfans-cache": "HIT" });
 
   const response = await handleSitemapProducts(request, env);
-  const responseWithCache = addResponseHeaders(response, {
+  const responseWithCache = withDynamicCors(request, response, {
     "Cache-Control": `public, max-age=${SITEMAP_CACHE_SECONDS}, s-maxage=${SITEMAP_CACHE_SECONDS}, stale-while-revalidate=${SITEMAP_CACHE_SECONDS * 2}`,
     "x-cnfans-cache": "MISS",
   });
-  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, responseWithCache.clone()));
+  if (responseWithCache.status === 200) ctx.waitUntil(cache.put(key, stripCorsForSharedCache(responseWithCache.clone())));
   return responseWithCache;
 }
 
@@ -1303,20 +1325,33 @@ async function releaseSitemapRebuildLease(env: WorkerEnv, token: string, errorRe
 async function readValidStoredSitemapLkg(
   env: WorkerEnv,
   staticManifestHash: string,
+  options: { validateXml?: boolean } = {},
 ): Promise<{ stored: StoredSitemapSnapshot; validSnapshot: SitemapCatalogSnapshot | null; ageSeconds: number }> {
   const stored = await readStoredSitemapSnapshot(env);
   const candidate = stored.snapshot?.staticManifestHash === staticManifestHash ? stored.snapshot : null;
   const candidateAge = candidate ? sitemapSnapshotAgeSeconds(candidate) : Number.POSITIVE_INFINITY;
   let validSnapshot: SitemapCatalogSnapshot | null = null;
   if (candidate && candidate.totalCount > 0 && candidateAge <= SITEMAP_SNAPSHOT_MAX_AGE_SECONDS) {
-    try {
-      validatePublishableSitemapSnapshot(candidate);
+    if (options.validateXml) {
+      try {
+        validatePublishableSitemapSnapshot(candidate);
+        validSnapshot = candidate;
+      } catch (error) {
+        logSitemapRefreshFailure("sitemap_lkg_rejected", error, candidate);
+      }
+    } else if (candidate.totalCount <= 50_000) {
+      // Snapshot integrityHash, manifestHash, totalCount and age were verified
+      // by validateSitemapCatalogSnapshot(); avoid rebuilding full XML in Worker CPU on read.
       validSnapshot = candidate;
-    } catch (error) {
-      logSitemapRefreshFailure("sitemap_lkg_rejected", error, candidate);
     }
   }
   return { stored, validSnapshot, ageSeconds: validSnapshot ? candidateAge : Number.POSITIVE_INFINITY };
+}
+
+function sitemapEdgeCacheTtlSeconds(ageSeconds: number): number {
+  const remaining = SITEMAP_SNAPSHOT_MAX_AGE_SECONDS - ageSeconds - 60;
+  if (remaining < 30) return 0;
+  return Math.min(SITEMAP_SNAPSHOT_CACHE_SECONDS, Math.floor(remaining));
 }
 
 async function handleSitemapSnapshot(request: Request, env: WorkerEnv, ctx?: ExecutionContext) {
@@ -1335,10 +1370,14 @@ async function handleSitemapSnapshot(request: Request, env: WorkerEnv, ctx?: Exe
     ]);
     const builtVersion = Number(refreshState?.last_built_version || 0);
     const dirtyVersion = Number(refreshState?.catalog_dirty_version || 0);
+    const builtAtAgeSeconds = refreshState?.last_built_at
+      ? Math.max(0, Math.floor((Date.now() - Date.parse(refreshState.last_built_at)) / 1000))
+      : Number.POSITIVE_INFINITY;
     const isDirty = !refreshState
       || dirtyVersion > builtVersion
       || refreshState.last_static_manifest_hash !== staticManifestHash
       || !refreshState.last_built_at
+      || builtAtAgeSeconds >= SITEMAP_SNAPSHOT_MAX_AGE_SECONDS - 60
       || (currentCatalogVersion !== null && refreshState.last_catalog_data_version !== currentCatalogVersion);
 
     const edgeCache = getDefaultEdgeCache();
@@ -1350,27 +1389,33 @@ async function handleSitemapSnapshot(request: Request, env: WorkerEnv, ctx?: Exe
       const edgeHit = await edgeCache.match(edgeKey);
       if (edgeHit) {
         const payload = await edgeHit.json() as SitemapCatalogSnapshot;
-        return sitemapSnapshotResponse(request, payload, "cached");
+        if (sitemapSnapshotAgeSeconds(payload) <= SITEMAP_SNAPSHOT_MAX_AGE_SECONDS - 30) {
+          return sitemapSnapshotResponse(request, payload, "cached");
+        }
       }
     }
 
-    const { stored, validSnapshot: existingSnapshot, ageSeconds: existingAge } =
-      await readValidStoredSitemapLkg(env, staticManifestHash);
-
-    if (!isDirty && existingSnapshot) {
-      if (edgeCache && edgeKey) {
-        const edgeResp = Response.json(existingSnapshot, {
-          headers: { "Cache-Control": `public, max-age=${SITEMAP_SNAPSHOT_CACHE_SECONDS}` },
-        });
-        if (typeof ctx?.waitUntil === "function") ctx.waitUntil(edgeCache.put(edgeKey, edgeResp));
+    if (!isDirty) {
+      const { validSnapshot: existingSnapshot, ageSeconds: existingAge } =
+        await readValidStoredSitemapLkg(env, staticManifestHash, { validateXml: false });
+      if (existingSnapshot) {
+        const edgeTtl = sitemapEdgeCacheTtlSeconds(existingAge);
+        if (edgeCache && edgeKey && edgeTtl > 0) {
+          const edgeResp = Response.json(existingSnapshot, {
+            headers: { "Cache-Control": `public, max-age=${edgeTtl}` },
+          });
+          if (typeof ctx?.waitUntil === "function") ctx.waitUntil(edgeCache.put(edgeKey, edgeResp));
+        }
+        return sitemapSnapshotResponse(request, existingSnapshot, "cached");
       }
-      return sitemapSnapshotResponse(request, existingSnapshot, "cached");
     }
 
-    // Attempt to acquire cross-instance rebuild lease so only ONE Worker instance
-    // scans the full products table at a time.
+    // Acquire cross-instance rebuild lease BEFORE reading R2 ETag so concurrent
+    // rebuilders do not waste full-catalog D1 scans on stale ETags.
     const leaseToken = await acquireSitemapRebuildLease(env);
     if (!leaseToken) {
+      const { validSnapshot: existingSnapshot, ageSeconds: existingAge } =
+        await readValidStoredSitemapLkg(env, staticManifestHash, { validateXml: false });
       if (existingSnapshot && existingAge <= SITEMAP_SNAPSHOT_MAX_AGE_SECONDS) {
         return sitemapSnapshotResponse(request, existingSnapshot, "last-known-good");
       }
@@ -1379,6 +1424,9 @@ async function handleSitemapSnapshot(request: Request, env: WorkerEnv, ctx?: Exe
         retryAfterSeconds: 60,
       }, 503, { "Cache-Control": "no-store", "Retry-After": "60" });
     }
+
+    const { stored, validSnapshot: existingSnapshot, ageSeconds: existingAge } =
+      await readValidStoredSitemapLkg(env, staticManifestHash, { validateXml: false });
 
     let leaseCompleted = false;
     try {
@@ -1447,7 +1495,7 @@ async function handleSitemapSnapshot(request: Request, env: WorkerEnv, ctx?: Exe
 
   // Fallback path for minimal unit-test mocks without full D1 batch/coordination tables.
   const { stored, validSnapshot: existingSnapshot, ageSeconds: existingAge } =
-    await readValidStoredSitemapLkg(env, staticManifestHash);
+    await readValidStoredSitemapLkg(env, staticManifestHash, { validateXml: true });
   if (existingSnapshot && existingAge <= SITEMAP_SNAPSHOT_CACHE_SECONDS) {
     return sitemapSnapshotResponse(request, existingSnapshot, "cached");
   }
@@ -1508,30 +1556,38 @@ async function maybeRefreshDirtySitemapSnapshot(env: WorkerEnv, nowMs = Date.now
   ]);
   const builtVersion = Number(refreshState?.last_built_version || 0);
   const dirtyVersion = Number(refreshState?.catalog_dirty_version || 0);
+  const lastBuiltMs = refreshState?.last_built_at ? Date.parse(refreshState.last_built_at) : 0;
+  const ageExceedsProactiveWindow = !lastBuiltMs
+    || Number.isNaN(lastBuiltMs)
+    || ((nowMs - lastBuiltMs) / 1000) >= SITEMAP_PROACTIVE_REFRESH_SECONDS;
   const isDirty = !refreshState
     || dirtyVersion > builtVersion
+    || ageExceedsProactiveWindow
     || (currentCatalogVersion !== null && refreshState.last_catalog_data_version !== currentCatalogVersion);
   if (!isDirty) return { status: "clean" };
 
   // During active batch writes, wait until a brief quiet window has elapsed
   // (or max dirty wait reached) so 100 consecutive writes coalesce into 1 rebuild.
-  const lastMutatedMs = refreshState?.last_mutated_at ? Date.parse(refreshState.last_mutated_at) : 0;
-  const dirtySinceMs = refreshState?.dirty_since ? Date.parse(refreshState.dirty_since) : 0;
-  const quietElapsedSec = lastMutatedMs ? (nowMs - lastMutatedMs) / 1000 : Number.POSITIVE_INFINITY;
-  const dirtyElapsedSec = dirtySinceMs ? (nowMs - dirtySinceMs) / 1000 : Number.POSITIVE_INFINITY;
-  if (quietElapsedSec < SITEMAP_QUIET_WINDOW_SECONDS && dirtyElapsedSec < SITEMAP_MAX_DIRTY_WAIT_SECONDS) {
-    return { status: "coalescing" };
+  if (!ageExceedsProactiveWindow) {
+    const lastMutatedMs = refreshState?.last_mutated_at ? Date.parse(refreshState.last_mutated_at) : 0;
+    const dirtySinceMs = refreshState?.dirty_since ? Date.parse(refreshState.dirty_since) : 0;
+    const quietElapsedSec = lastMutatedMs ? (nowMs - lastMutatedMs) / 1000 : Number.POSITIVE_INFINITY;
+    const dirtyElapsedSec = dirtySinceMs ? (nowMs - dirtySinceMs) / 1000 : Number.POSITIVE_INFINITY;
+    if (quietElapsedSec < SITEMAP_QUIET_WINDOW_SECONDS && dirtyElapsedSec < SITEMAP_MAX_DIRTY_WAIT_SECONDS) {
+      return { status: "coalescing" };
+    }
   }
+
+  const leaseToken = await acquireSitemapRebuildLease(env, nowMs);
+  if (!leaseToken) return { status: "lease_busy" };
 
   let staticManifestHash = refreshState?.last_static_manifest_hash || null;
   const stored = await readStoredSitemapSnapshot(env);
   if (!staticManifestHash) staticManifestHash = stored.snapshot?.staticManifestHash || null;
   if (!staticManifestHash || !/^[a-f0-9]{64}$/.test(staticManifestHash)) {
+    await releaseSitemapRebuildLease(env, leaseToken, "missing_manifest");
     return { status: "missing_manifest" };
   }
-
-  const leaseToken = await acquireSitemapRebuildLease(env, nowMs);
-  if (!leaseToken) return { status: "lease_busy" };
 
   let leaseCompleted = false;
   try {
@@ -3223,6 +3279,25 @@ async function handleAdminProducts(request: Request, env: WorkerEnv) {
   });
 }
 
+type CachedDuplicateGroupSummary = {
+  key: string;
+  title: string;
+  count: number;
+  kind: "exact" | "normalized";
+  rawTitles: string[];
+  productIds: Array<number | string>;
+  productCodes: string[];
+};
+
+type CachedDuplicateIndex = {
+  totalProducts: number;
+  duplicateGroupCount: number;
+  exactDuplicateGroupCount: number;
+  normalizedVariantGroupCount: number;
+  affectedProductCount: number;
+  groups: CachedDuplicateGroupSummary[];
+};
+
 async function adminProductRows(env: WorkerEnv, endpoint: string, status: string) {
   const clause = status === "all" ? "" : " WHERE status = ?";
   const { results = [] } = await d1All<ProductRow>(
@@ -3234,36 +3309,44 @@ async function adminProductRows(env: WorkerEnv, endpoint: string, status: string
   return results;
 }
 
-async function handleAdminDuplicateGroups(request: Request, env: WorkerEnv) {
-  const url = new URL(request.url);
-  const status = url.searchParams.get("status") === "all" ? "all" : "active";
-  const page = normalisePage(url.searchParams.get("page"));
-  const limit = normaliseLimit(url.searchParams.get("limit"), 24, 100);
-  const query = cleanText(url.searchParams.get("q"), 100);
-  const queryKey = normalizeProductTitle(query);
-  const rows = await adminProductRows(env, "/admin/products/duplicates", status);
+async function loadAdminDuplicateIndex(
+  env: WorkerEnv,
+  ctx: ExecutionContext | undefined,
+  endpoint: string,
+  status: "active" | "all",
+): Promise<CachedDuplicateIndex> {
+  const edgeCache = supportsSitemapStateCoordination(env) ? getDefaultEdgeCache() : null;
+  let cacheKey: Request | null = null;
+  if (edgeCache) {
+    const version = await catalogDataVersion(env, endpoint).catch(() => null);
+    if (version) {
+      cacheKey = new Request(
+        `https://admin-duplicates-${CATALOG_CACHE_NAMESPACE}.internal/?status=${status}&cv=${encodeURIComponent(version)}`,
+        { method: "GET" },
+      );
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        return await cached.json() as CachedDuplicateIndex;
+      }
+    }
+  }
+
+  const clause = status === "all" ? "" : " WHERE status = ?";
+  const { results: rows = [] } = await d1All<Pick<ProductRow, "id" | "product_code" | "title">>(
+    env,
+    { endpoint, label: "admin_duplicate_product_titles", limit: 50_000, offset: 0 },
+    `SELECT id, product_code, title FROM products${clause} ORDER BY id`,
+    status === "all" ? [] : ["active"],
+  );
   const groups = buildDuplicateTitleGroups(rows);
-  const exactGroupCount = countExactTitleGroups(rows);
-  const filtered = query
-    ? groups.filter((group) => (queryKey ? group.key.includes(queryKey) : false)
-      || group.rawTitles.some((title) => title.toLocaleLowerCase("en").includes(query.toLocaleLowerCase("en")))
-      || group.products.some((product) => String(product.id).includes(query)
-        || product.product_code.toLocaleLowerCase("en").includes(query.toLocaleLowerCase("en"))))
-    : groups;
-  const totalPages = Math.ceil(filtered.length / limit);
-  const safePage = Math.min(page, Math.max(totalPages, 1));
-  const start = (safePage - 1) * limit;
-  return jsonResponse(request, {
+  const exactDuplicateGroupCount = countExactTitleGroups(rows);
+  const indexData: CachedDuplicateIndex = {
     totalProducts: rows.length,
     duplicateGroupCount: groups.length,
-    exactDuplicateGroupCount: exactGroupCount,
+    exactDuplicateGroupCount,
     normalizedVariantGroupCount: groups.filter((group) => group.kind === "normalized").length,
-    affectedProductCount: new Set(groups.flatMap((group) => group.products.map((product) => product.id))).size,
-    filteredGroupCount: filtered.length,
-    page: safePage,
-    limit,
-    totalPages,
-    groups: filtered.slice(start, start + limit).map((group) => ({
+    affectedProductCount: new Set(groups.flatMap((group) => group.productIds)).size,
+    groups: groups.map((group) => ({
       key: group.key,
       title: group.title,
       count: group.count,
@@ -3272,29 +3355,100 @@ async function handleAdminDuplicateGroups(request: Request, env: WorkerEnv) {
       productIds: group.productIds,
       productCodes: group.productCodes,
     })),
+  };
+
+  if (edgeCache && cacheKey) {
+    const resp = Response.json(indexData, { headers: { "Cache-Control": "public, max-age=300" } });
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(edgeCache.put(cacheKey, resp));
+  }
+  return indexData;
+}
+
+async function handleAdminDuplicateGroups(request: Request, env: WorkerEnv, ctx?: ExecutionContext) {
+  const url = new URL(request.url);
+  const status = url.searchParams.get("status") === "all" ? "all" : "active";
+  const page = normalisePage(url.searchParams.get("page"));
+  const limit = normaliseLimit(url.searchParams.get("limit"), 24, 100);
+  const query = cleanText(url.searchParams.get("q"), 100);
+  const queryKey = normalizeProductTitle(query);
+  const indexData = await loadAdminDuplicateIndex(env, ctx, "/admin/products/duplicates", status);
+  const filtered = query
+    ? indexData.groups.filter((group) => (queryKey ? group.key.includes(queryKey) : false)
+      || group.rawTitles.some((title) => title.toLocaleLowerCase("en").includes(query.toLocaleLowerCase("en")))
+      || group.productIds.some((id) => String(id).includes(query))
+      || group.productCodes.some((code) => code.toLocaleLowerCase("en").includes(query.toLocaleLowerCase("en"))))
+    : indexData.groups;
+  const totalPages = Math.ceil(filtered.length / limit);
+  const safePage = Math.min(page, Math.max(totalPages, 1));
+  const start = (safePage - 1) * limit;
+  return jsonResponse(request, {
+    totalProducts: indexData.totalProducts,
+    duplicateGroupCount: indexData.duplicateGroupCount,
+    exactDuplicateGroupCount: indexData.exactDuplicateGroupCount,
+    normalizedVariantGroupCount: indexData.normalizedVariantGroupCount,
+    affectedProductCount: indexData.affectedProductCount,
+    filteredGroupCount: filtered.length,
+    page: safePage,
+    limit,
+    totalPages,
+    groups: filtered.slice(start, start + limit),
   });
 }
 
-async function handleAdminDuplicateItems(request: Request, env: WorkerEnv) {
+async function handleAdminDuplicateItems(request: Request, env: WorkerEnv, ctx?: ExecutionContext) {
   const url = new URL(request.url);
   const key = cleanText(url.searchParams.get("key"), 240);
   if (!key || normalizeProductTitle(key) !== key) return jsonResponse(request, { error: "重复标题组标识无效。" }, 400);
   const status = url.searchParams.get("status") === "all" ? "all" : "active";
   const page = normalisePage(url.searchParams.get("page"));
   const limit = normaliseLimit(url.searchParams.get("limit"), 12, 24);
-  const rows = await adminProductRows(env, "/admin/products/duplicate-items", status);
-  const items = rows.filter((product) => normalizeProductTitle(product.title) === key)
-    .sort((a, b) => Number(a.id) - Number(b.id));
-  const totalPages = Math.ceil(items.length / limit);
-  const safePage = Math.min(page, Math.max(totalPages, 1));
-  const pageItems = items.slice((safePage - 1) * limit, safePage * limit);
+
+  let pageItems: ProductRow[] = [];
+  let total = 0;
+  let totalPages = 0;
+  let safePage = 1;
+
+  if (supportsSitemapStateCoordination(env)) {
+    const indexData = await loadAdminDuplicateIndex(env, ctx, "/admin/products/duplicate-items", status);
+    const matchedGroup = indexData.groups.find((group) => group.key === key);
+    const memberIds = (matchedGroup?.productIds || [])
+      .map((id) => Number(id))
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .sort((a, b) => a - b);
+    total = memberIds.length;
+    totalPages = Math.ceil(total / limit);
+    safePage = Math.min(page, Math.max(totalPages, 1));
+    const pageIds = memberIds.slice((safePage - 1) * limit, safePage * limit);
+    if (pageIds.length > 0) {
+      const placeholders = pageIds.map(() => "?").join(", ");
+      const { results = [] } = await d1All<ProductRow>(
+        env,
+        { endpoint: "/admin/products/duplicate-items", label: "admin_duplicate_items_by_pk", limit: pageIds.length, offset: 0 },
+        `SELECT id, product_code, slug, title, category, subcategory, brand, price_gbp, status, updated_at
+         FROM products
+         WHERE id IN (${placeholders})
+         ORDER BY id ASC`,
+        pageIds,
+      );
+      pageItems = results;
+    }
+  } else {
+    const rows = await adminProductRows(env, "/admin/products/duplicate-items", status);
+    const items = rows.filter((product) => normalizeProductTitle(product.title) === key)
+      .sort((a, b) => Number(a.id) - Number(b.id));
+    total = items.length;
+    totalPages = Math.ceil(total / limit);
+    safePage = Math.min(page, Math.max(totalPages, 1));
+    pageItems = items.slice((safePage - 1) * limit, safePage * limit);
+  }
+
   const codes = pageItems.map((product) => product.product_code);
   const [images, options] = await Promise.all([
     imagesForProducts(env, "/admin/products/duplicate-items", codes),
     optionsForProducts(env, "/admin/products/duplicate-items", codes),
   ]);
   return jsonResponse(request, {
-    total: items.length,
+    total,
     page: safePage,
     limit,
     totalPages,
@@ -4278,8 +4432,8 @@ export default {
         return handleWhatsappClicked(request, env, decodeURIComponent(adminWhatsappClickedMatch[1]));
       }
       if (pathname === "/admin/products" && request.method === "GET") return handleAdminProducts(request, env);
-      if (pathname === "/admin/products/duplicates" && request.method === "GET") return handleAdminDuplicateGroups(request, env);
-      if (pathname === "/admin/products/duplicate-items" && request.method === "GET") return handleAdminDuplicateItems(request, env);
+      if (pathname === "/admin/products/duplicates" && request.method === "GET") return handleAdminDuplicateGroups(request, env, ctx);
+      if (pathname === "/admin/products/duplicate-items" && request.method === "GET") return handleAdminDuplicateItems(request, env, ctx);
       if (pathname === "/admin/classification/queue" && request.method === "GET") return handleClassificationQueue(request, env);
       if (pathname === "/admin/classification/summary" && request.method === "GET") return handleClassificationSummary(request, env);
       if (pathname === "/admin/classification/suggestions" && request.method === "GET") return handleClassificationSuggestions(request, env);
@@ -4305,7 +4459,10 @@ export default {
       const adminProductCategoryMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category$/);
       if(adminProductCategoryMatch&&request.method==="PATCH"){
         const response=await handleAdminProductCategoryUpdate(request,env,Number(adminProductCategoryMatch[1]));
-        if(response.ok)scheduleSitemapSnapshotRefresh(env,ctx);
+        if(response.ok){
+          const body = await response.clone().json().catch(() => null) as { unchanged?: boolean; changed?: boolean } | null;
+          if (body?.unchanged !== true && body?.changed !== false) scheduleSitemapSnapshotRefresh(env,ctx);
+        }
         return response;
       }
       const adminProductContentRollbackMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)\/content\/rollback$/);
@@ -4320,7 +4477,10 @@ export default {
       }
       if (adminProductByIdMatch && request.method === "PATCH") {
         const response = await handleAdminProductTitleUpdate(request, env, Number(adminProductByIdMatch[1]));
-        if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
+        if (response.ok) {
+          const body = await response.clone().json().catch(() => null) as { unchanged?: boolean; changed?: boolean } | null;
+          if (body?.unchanged !== true && body?.changed !== false) scheduleSitemapSnapshotRefresh(env, ctx);
+        }
         return response;
       }
       if (adminProductByIdMatch && request.method === "DELETE") {

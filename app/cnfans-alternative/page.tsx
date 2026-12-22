@@ -167,8 +167,8 @@ export default async function CnfansAlternativePage() {
         <p>
           CNFANS.co.uk is an independent clothing retailer, not CNFans.com or an official replacement. Accounts, balances
           and order history held with CNFans.com remain with that service and cannot be accessed here. If you are checking
-          an access issue or old link, see the dated <Link href="/cnfans-status">CNFans status note</Link> and{" "}
-          <Link href="/cnfans-dead-links">link troubleshooting guide</Link>.
+          an access issue or old link, see the dated <Link href="/cnfans-status" prefetch={false}>CNFans status note</Link> and{" "}
+          <Link href="/cnfans-dead-links" prefetch={false}>link troubleshooting guide</Link>.
         </p>
         <div className="first-party-table-wrap">
           <table className="first-party-table seo-text-table direct-shopping-comparison">
@@ -224,7 +224,7 @@ export default async function CnfansAlternativePage() {
           estimated at {BUSINESS_POLICY.ukStandardTransit} for the UK and Europe, or {BUSINESS_POLICY.usStandardTransit}{" "}
           for the US, while FedEx Priority is estimated at {BUSINESS_POLICY.fedexPriorityTransit} after dispatch. All
           timings are estimates rather than guaranteed delivery dates. For sizing help, use our{" "}
-          <Link href="/cnfans-size-guide">CNFANS size guide</Link> or <Link href="/size-recommender">Size Recommender</Link>.
+          <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link> or <Link href="/size-recommender" prefetch={false}>Size Recommender</Link>.
         </p>
       </section>
 
@@ -237,13 +237,13 @@ export default async function CnfansAlternativePage() {
           before ordering).
         </p>
         <p>
-          If you have a reference photo, send it through our <Link href="/connect">customer service channels</Link>. We can
+          If you have a reference photo, send it through our <Link href="/connect" prefetch={false}>customer service channels</Link>. We can
           check our live catalogue and supply network for a similar style, though we cannot guarantee an identical match or
-          continuing availability. Learn more on <Link href="/about">About CNFANS UK</Link>.
+          continuing availability. Learn more on <Link href="/about" prefetch={false}>About CNFANS UK</Link>.
         </p>
         <div className="alt-cat-showcase" aria-label="Browse main CNFANS UK clothing categories">
           {cataloguePreview.map((cat) => (
-            <Link className="alt-cat-tile" href={cat.href} key={cat.href}>
+            <Link className="alt-cat-tile" href={cat.href} key={cat.href} prefetch={false}>
               {cat.image?.imageUrl ? (
                 <div className="alt-cat-media">
                   <img
@@ -269,7 +269,7 @@ export default async function CnfansAlternativePage() {
             <p>
               {BUSINESS_POLICY.alternativeDeliverySummary}{" "}
               {BUSINESS_POLICY.vatAndDutiesStatement}{" "}
-              <Link href="/delivery">Check country rates &amp; carriers →</Link>
+              <Link href="/delivery" prefetch={false}>Check country rates &amp; carriers →</Link>
             </p>
           </article>
           <article className="seo-callout-card">
@@ -277,7 +277,7 @@ export default async function CnfansAlternativePage() {
             <p>
               Always contact support before sending anything back so we can confirm the correct return address and next
               steps. Change-of-mind returns follow applicable consumer law and our policy.{" "}
-              <Link href="/returns">Read our full returns policy →</Link>
+              <Link href="/returns" prefetch={false}>Read our full returns policy →</Link>
             </p>
           </article>
         </div>

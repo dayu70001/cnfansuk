@@ -229,7 +229,7 @@ test("sitemap route serves complete XML and fails closed on upstream or expired 
   const response = await route.GET();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("Content-Type"), /application\/xml/);
-  assert.match(response.headers.get("Cache-Control"), /no-store/);
+  assert.match(response.headers.get("Cache-Control"), /s-maxage=300/);
   const sitemapXml = await response.text();
   assert.match(sitemapXml, /route-test-product/);
   assert.match(sitemapXml, /route-test--historical-slug/);

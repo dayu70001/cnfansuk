@@ -2102,28 +2102,58 @@ async function publicMediaQuery(request: Request, env: MediaEnv) {
   const categoryKey = text(url.searchParams.get("categoryKey"), 50);
   const size = text(url.searchParams.get("size"), 60);
   const q = normalizedQuery(url.searchParams.get("q"));
+  const requestedLimit = Number(url.searchParams.get("limit"));
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0 ? Math.min(Math.trunc(requestedLimit), 24) : 24;
   const clauses = ["a.visibility='public'", "a.upload_status='ready'", "a.deleted_at IS NULL", "a.is_archived=0"];
   const values: Array<string | number> = [];
-  if (productCode) { clauses.push("(f.product_code=? OR EXISTS (SELECT 1 FROM media_asset_products ap WHERE ap.asset_id=a.id AND ap.product_code=? AND ap.relationship_status='active'))"); values.push(productCode, productCode); }
+  if (productCode) {
+    clauses.push(`(
+      (f.product_code=? AND EXISTS (SELECT 1 FROM products p WHERE p.product_code=f.product_code AND p.status='active'))
+      OR EXISTS (
+        SELECT 1 FROM media_asset_products ap
+        JOIN products p ON p.product_code=ap.product_code AND p.status='active'
+        WHERE ap.asset_id=a.id AND ap.product_code=? AND ap.relationship_status='active'
+      )
+    )`);
+    values.push(productCode, productCode);
+  }
   if (categoryKey) { clauses.push("f.category_key=?"); values.push(categoryKey); }
   if (size) {
     clauses.push(`EXISTS (SELECT 1 FROM media_fit_case_assets fa JOIN media_fit_cases fc ON fc.id=fa.case_id
-      WHERE fa.asset_id=a.id AND (fc.actual_made_size=? OR EXISTS (SELECT 1 FROM media_fit_measurements fm WHERE fm.case_id=fc.id AND fm.measurement_label LIKE ?)))`);
-    values.push(size, `%${size}%`);
+      WHERE fa.asset_id=a.id AND (fc.actual_made_size=? OR fc.top_actual_size=? OR fc.bottom_actual_size=? OR EXISTS (SELECT 1 FROM media_fit_measurements fm WHERE fm.case_id=fc.id AND fm.measurement_label LIKE ?)))`);
+    values.push(size, size, size, `%${size}%`);
   }
   if (q) { const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`; clauses.push("(a.display_name LIKE ? ESCAPE '\\' OR a.alt_text_en LIKE ? ESCAPE '\\' OR f.name LIKE ? ESCAPE '\\')"); values.push(pattern, pattern, pattern); }
+  // V4.2.2 (AUD-019): Single batched SQL query replacing up to 201 sequential
+  // per-row N+1 approval queries while preserving identical privacy rules.
   const rows = await env.DB.prepare(`SELECT a.id,a.display_name,a.original_filename,a.media_type,a.category_id,a.folder_id,
       a.sequence_number,a.alt_text_en,a.width,a.height,a.duration_ms,a.public_key,a.thumbnail_key,a.created_at,
       f.category_key,f.name AS folder_name,f.product_code,f.product_title_snapshot,
+      mc.name AS category_name,
       (EXISTS(SELECT 1 FROM media_feedback_case_assets fa WHERE fa.asset_id=a.id)
         OR EXISTS(SELECT 1 FROM media_asset_orders o WHERE o.asset_id=a.id)
-        OR EXISTS(SELECT 1 FROM media_asset_customers c WHERE c.asset_id=a.id)) AS has_private_context
-    FROM media_assets a LEFT JOIN media_folders f ON f.id=a.folder_id WHERE ${clauses.join(" AND ")}
-    ORDER BY a.created_at DESC,a.id LIMIT 50`).bind(...values).all<Record<string, unknown>>();
+        OR EXISTS(SELECT 1 FROM media_asset_customers c WHERE c.asset_id=a.id)) AS has_private_context,
+      (SELECT COUNT(*) FROM media_feedback_case_assets fa JOIN media_feedback_cases fc ON fc.id=fa.case_id WHERE fa.asset_id=a.id) AS feedback_total,
+      (SELECT COALESCE(SUM(CASE WHEN fc.public_permission=1 AND fc.anonymized=1 THEN 1 ELSE 0 END),0) FROM media_feedback_case_assets fa JOIN media_feedback_cases fc ON fc.id=fa.case_id WHERE fa.asset_id=a.id) AS feedback_approved,
+      (SELECT COUNT(*) FROM media_fit_case_assets fa JOIN media_fit_cases fc ON fc.id=fa.case_id WHERE fa.asset_id=a.id) AS fit_total,
+      (SELECT COALESCE(SUM(fc.measurements_confirmed),0) FROM media_fit_case_assets fa JOIN media_fit_cases fc ON fc.id=fa.case_id WHERE fa.asset_id=a.id) AS fit_confirmed
+    FROM media_assets a
+    LEFT JOIN media_folders f ON f.id=a.folder_id
+    LEFT JOIN media_categories mc ON mc.id=a.category_id
+    WHERE ${clauses.join(" AND ")}
+    ORDER BY a.created_at DESC,a.id LIMIT ?`).bind(...values, limit).all<Record<string, unknown>>();
   const safeRows = [];
   for (const row of rows.results || []) {
-    const feedbackApproved = await customerFeedbackMayBePublic(env, String(row.id), String(row.category_id || "") || null);
-    if (!feedbackApproved || !await measurementMayBePublic(env, String(row.id), String(row.category_id || "") || null)) continue;
+    const categoryId = String(row.category_id || "") || null;
+    const feedbackTotal = Number(row.feedback_total || 0);
+    const feedbackApproved = Number(row.feedback_approved || 0);
+    const isFeedback = categoryId === "cat-review" || row.category_name === "客户评价" || row.category_key === "customer-feedback" || feedbackTotal > 0;
+    const feedbackOk = !isFeedback || (feedbackTotal > 0 && feedbackApproved === feedbackTotal);
+    const fitTotal = Number(row.fit_total || 0);
+    const fitConfirmed = Number(row.fit_confirmed || 0);
+    const measurementOk = fitTotal > 0 ? fitConfirmed === fitTotal : categoryId !== "cat-sizing";
+    if (!feedbackOk || !measurementOk) continue;
+
     const sensitive = row.has_private_context || row.category_key === "customer-feedback" || row.category_key === "size-measurements";
     const title = sensitive ? "" : safePublicText(row.display_name, 180);
     safeRows.push({
@@ -2135,7 +2165,13 @@ async function publicMediaQuery(request: Request, env: MediaEnv) {
       thumbnailUrl: getPublicUrl(env, String(row.thumbnail_key || "")), createdAt: row.created_at,
     });
   }
-  return json(request, { assets: safeRows, total: safeRows.length });
+  return new Response(JSON.stringify({ assets: safeRows, total: safeRows.length }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+    },
+  });
 }
 
 async function withRecycleLease(

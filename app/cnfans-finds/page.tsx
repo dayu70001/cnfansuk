@@ -93,7 +93,7 @@ export default async function CnfansFindsPage() {
             return (
               <article className="finds-visual-card" key={group.title}>
                 {visual?.imageUrl ? (
-                  <Link className="finds-visual-media" href={groupHrefs[index] || "/category/new-in"} aria-label={`Browse ${group.title}`}>
+                  <Link className="finds-visual-media" href={groupHrefs[index] || "/category/new-in"} aria-label={`Browse ${group.title}`} prefetch={false}>
                     <img
                       src={visual.imageUrl}
                       alt={visual.label || group.title}
@@ -108,7 +108,7 @@ export default async function CnfansFindsPage() {
                   <p>{group.desc}</p>
                   <div className="seo-shop-bar">
                     {group.links.map((item) => (
-                      <Link className="seo-inline-link" href={item.href} key={item.href}>
+                      <Link className="seo-inline-link" href={item.href} key={item.href} prefetch={false}>
                         {item.label}
                       </Link>
                     ))}
@@ -123,15 +123,15 @@ export default async function CnfansFindsPage() {
       <section className="seo-section">
         <h2>How to evaluate a find before ordering</h2>
         <p>
-          New styles are added weekly in <Link href="/category/new-in">New In</Link>. Before adding a piece to your bag,
+          New styles are added weekly in <Link href="/category/new-in" prefetch={false}>New In</Link>. Before adding a piece to your bag,
           focus on three things that decide whether you will actually wear it: flat garment measurements, fabric weight for
           the season, and how it pairs with clothes already in your wardrobe.
         </p>
         <p>
-          Use our <Link href="/cnfans-size-guide">CNFANS size guide</Link> to compare against a garment you already like,
-          and read our <Link href="/cnfans-qc-photos">QC &amp; pre-dispatch photo guide</Link> for what to check on
+          Use our <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link> to compare against a garment you already like,
+          and read our <Link href="/cnfans-qc-photos" prefetch={false}>QC &amp; pre-dispatch photo guide</Link> for what to check on
           product pages and any order-based pre-dispatch photos. For country shipping rates and carriers across the UK,
-          Europe and the US, visit <Link href="/delivery">Delivery &amp; Shipping</Link>.
+          Europe and the US, visit <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link>.
         </p>
       </section>
 

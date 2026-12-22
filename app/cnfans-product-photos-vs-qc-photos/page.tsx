@@ -4,5 +4,7 @@ import { getPhaseFourGuide } from "@/lib/phaseFourGuides";
 import { buildGuideMetadata } from "@/lib/seoPage";
 
 const guide = getPhaseFourGuide("/cnfans-product-photos-vs-qc-photos");
+export const revalidate = 3600;
+
 export const metadata: Metadata = buildGuideMetadata({ path: guide.path, title: guide.title, description: guide.description });
 export default function CnfansProductPhotosVsQcPhotosPage() { return <LongTailGuidePage guide={guide} />; }

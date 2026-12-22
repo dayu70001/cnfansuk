@@ -42,7 +42,7 @@ export default function SizeRecommenderPage() {
     <div className="seo-page size-recommender-page">
       <JsonLd data={recommenderSchemas} />
       <nav className="category-breadcrumb" aria-label="Breadcrumb">
-        <Link href="/">Home</Link><span aria-hidden="true">/</span><span>Size Recommender</span>
+        <Link href="/" prefetch={false}>Home</Link><span aria-hidden="true">/</span><span>Size Recommender</span>
       </nav>
       <header className="seo-hero">
         <p className="eyebrow">CNFANS UK sizing tool</p>
@@ -131,8 +131,8 @@ export default function SizeRecommenderPage() {
       </section>
 
       <section className="seo-section size-recommender-related-links" aria-label="Related sizing and ordering guides">
-        <p>For measuring advice and broader fit notes, visit the <Link href="/cnfans-size-guide">CNFANS size guide</Link> or our <Link href="/size-guide">quick Size Guide</Link>.</p>
-        <p>Ready to browse? See <Link href="/how-to-order">how to order from CNFANS UK</Link>.</p>
+        <p>For measuring advice and broader fit notes, visit the <Link href="/cnfans-size-guide" prefetch={false}>CNFANS size guide</Link> or our <Link href="/size-guide" prefetch={false}>quick Size Guide</Link>.</p>
+        <p>Ready to browse? See <Link href="/how-to-order" prefetch={false}>how to order from CNFANS UK</Link>.</p>
       </section>
     </div>
   );

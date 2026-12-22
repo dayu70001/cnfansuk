@@ -92,7 +92,7 @@ export default function BankTransferPaymentHelpPage() {
             <h2>Protect your information</h2>
             <p>
               Share your order number and a short description of the issue. Never send passwords, bank logins, full card
-              details or verification codes. You can also use our <Link href="/contact">Contact page</Link>.
+              details or verification codes. You can also use our <Link href="/contact" prefetch={false}>Contact page</Link>.
             </p>
           </div>
         </article>
@@ -126,9 +126,9 @@ export default function BankTransferPaymentHelpPage() {
         <span>More order help</span>
         <p>
           For security rules and order status boundaries, read{" "}
-          <Link href="/payment-security">Payment &amp; Security</Link>. For the full order flow, read{" "}
-          <Link href="/how-to-order">How to Order</Link>, use <Link href="/track-order">Track Your Order</Link> or read
-          the <Link href="/delivery">delivery guidance</Link>.
+          <Link href="/payment-security" prefetch={false}>Payment &amp; Security</Link>. For the full order flow, read{" "}
+          <Link href="/how-to-order" prefetch={false}>How to Order</Link>, use <Link href="/track-order" prefetch={false}>Track Your Order</Link> or read
+          the <Link href="/delivery" prefetch={false}>delivery guidance</Link>.
         </p>
       </section>
     </div>

@@ -24,7 +24,7 @@ function isLocalClassificationServicePath(request: Request, path: string[]) {
 async function proxyAdminRequest(request: Request, context: RouteContext) {
   const { path } = await context.params;
   if (!(await isAdminAuthenticated()) && !isLocalClassificationServicePath(request, path)) {
-    return NextResponse.json({ error: "未登录" }, { status: 401 });
+    return NextResponse.json({ error: "未登录" }, { status: 401, headers: { "Cache-Control": "private, no-store, max-age=0" } });
   }
   const secret = getAdminWorkerToken();
   const baseUrl = workerBaseUrl();
@@ -69,18 +69,25 @@ async function proxyAdminRequest(request: Request, context: RouteContext) {
       || (request.method === "POST" && path[3] === "category" && path[4] === "rollback" && path.length === 5)
       || (request.method === "POST" && path[3] === "content" && path[4] === "rollback" && path.length === 5));
   if (response.ok && (isProductByIdWrite || isProductByCodeWrite)) {
-    const result = await response.clone().json().catch(() => null) as { product?: { slug?: string } } | null;
-    if (typeof revalidateTag === "function") {
-      revalidateTag(CATALOG_CACHE_TAG, { expire: 0 });
-      revalidateTag(CATALOG_FILTERS_CACHE_TAG, { expire: 0 });
-      if (result?.product?.slug) revalidateTag(productCacheTag(result.product.slug), { expire: 0 });
+    const result = await response.clone().json().catch(() => null) as {
+      product?: { slug?: string };
+      changed?: boolean;
+      unchanged?: boolean;
+    } | null;
+    const isNoOpWrite = result?.changed === false || result?.unchanged === true;
+    if (!isNoOpWrite) {
+      if (typeof revalidateTag === "function") {
+        revalidateTag(CATALOG_CACHE_TAG, { expire: 0 });
+        revalidateTag(CATALOG_FILTERS_CACHE_TAG, { expire: 0 });
+        if (result?.product?.slug) revalidateTag(productCacheTag(result.product.slug), { expire: 0 });
+      }
+      if (result?.product?.slug) revalidatePath(`/product/${encodeURIComponent(result.product.slug)}`, "page");
+      revalidatePath("/", "page");
+      revalidatePath("/catalog", "page");
+      revalidatePath("/category/[slug]", "page");
+      revalidatePath("/category/[slug]/[subcategory]", "page");
+      revalidatePath("/sitemap.xml");
     }
-    if (result?.product?.slug) revalidatePath(`/product/${encodeURIComponent(result.product.slug)}`, "page");
-    revalidatePath("/", "page");
-    revalidatePath("/catalog", "page");
-    revalidatePath("/category/[slug]", "page");
-    revalidatePath("/category/[slug]/[subcategory]", "page");
-    revalidatePath("/sitemap.xml");
   }
   return new NextResponse(response.body, {
     status: response.status,

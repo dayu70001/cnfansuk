@@ -66,7 +66,7 @@ export default function CnfansQcPhotosPage() {
             <h3>Stage 1 · Before you order</h3>
             <p>
               Every product page shows listing images, available size options and product details. Compare cut and
-              measurements with our <Link href="/cnfans-size-guide">size guide</Link>, and message our team if you are
+              measurements with our <Link href="/cnfans-size-guide" prefetch={false}>size guide</Link>, and message our team if you are
               between sizes or unsure how a piece layers.
             </p>
           </article>
@@ -109,22 +109,22 @@ export default function CnfansQcPhotosPage() {
               <tr>
                 <th scope="row">Hoodies &amp; sweatshirts</th>
                 <td>Chest width, shoulder drop, ribbed cuff finish, hood shape and graphic alignment.</td>
-                <td><Link href="/cnfans-hoodie-qc">Hoodie QC guide</Link></td>
+                <td><Link href="/cnfans-hoodie-qc" prefetch={false}>Hoodie QC guide</Link></td>
               </tr>
               <tr>
                 <th scope="row">Puffer jackets</th>
                 <td>Even baffle distribution, zip track alignment, collar structure and armhole ease.</td>
-                <td><Link href="/cnfans-puffer-qc">Puffer QC guide</Link></td>
+                <td><Link href="/cnfans-puffer-qc" prefetch={false}>Puffer QC guide</Link></td>
               </tr>
               <tr>
                 <th scope="row">Everyday jackets</th>
                 <td>Shoulder seam balance, sleeve cuff finish, pocket symmetry and lining smoothness.</td>
-                <td><Link href="/cnfans-jacket-qc">Jacket QC guide</Link></td>
+                <td><Link href="/cnfans-jacket-qc" prefetch={false}>Jacket QC guide</Link></td>
               </tr>
               <tr>
                 <th scope="row">Fit from flat photos</th>
                 <td>Why camera angle can distort width and how to combine flat photos with measurements.</td>
-                <td><Link href="/cnfans-qc-photos-fit">QC photos &amp; fit</Link></td>
+                <td><Link href="/cnfans-qc-photos-fit" prefetch={false}>QC photos &amp; fit</Link></td>
               </tr>
             </tbody>
           </table>
@@ -139,8 +139,8 @@ export default function CnfansQcPhotosPage() {
         </p>
         <p>
           For shipping rates, carrier options and transit estimates, visit{" "}
-          <Link href="/delivery">Delivery &amp; Shipping</Link>. For ordering and WhatsApp confirmation steps, read{" "}
-          <Link href="/how-to-order">How to Order</Link>.
+          <Link href="/delivery" prefetch={false}>Delivery &amp; Shipping</Link>. For ordering and WhatsApp confirmation steps, read{" "}
+          <Link href="/how-to-order" prefetch={false}>How to Order</Link>.
         </p>
       </section>
 

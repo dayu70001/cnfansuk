@@ -53,7 +53,7 @@ export default async function CnfansJacketFindsPage() {
           lean towards practical shapes and easy colours that suit day-to-day life rather than one big occasion.
         </p>
         <p>
-          Browse the full range in our <Link href="/category/outerwear">outerwear</Link> category, where jackets, overshirts and
+          Browse the full range in our <Link href="/category/outerwear" prefetch={false}>outerwear</Link> category, where jackets, overshirts and
           coats sit together.
         </p>
       </section>
@@ -62,8 +62,8 @@ export default async function CnfansJacketFindsPage() {
         <h2>Layering pieces</h2>
         <p>
           The best jackets play well with the rest of your wardrobe. Wear one over a{" "}
-          <Link href="/cnfans-hoodie-finds">hoodie</Link> for cold mornings, or over a plain tee when it is milder. Leaving a
-          little room underneath makes layering easy &mdash; our <Link href="/cnfans-size-guide">size guide</Link> covers how to
+          <Link href="/cnfans-hoodie-finds" prefetch={false}>hoodie</Link> for cold mornings, or over a plain tee when it is milder. Leaving a
+          little room underneath makes layering easy &mdash; our <Link href="/cnfans-size-guide" prefetch={false}>size guide</Link> covers how to
           size a jacket for the layers you actually wear.
         </p>
       </section>
@@ -86,7 +86,7 @@ export default async function CnfansJacketFindsPage() {
         <h2>Practical styling</h2>
         <p>
           Keep it simple and a jacket will go with almost anything. Pair outerwear with{" "}
-          <Link href="/category/bottoms">relaxed trousers or joggers</Link> and a neutral top for a look that works for errands,
+          <Link href="/category/bottoms" prefetch={false}>relaxed trousers or joggers</Link> and a neutral top for a look that works for errands,
           work or travel. The aim is pieces you can throw on without thinking.
         </p>
       </section>
@@ -96,7 +96,7 @@ export default async function CnfansJacketFindsPage() {
         <p>
           When the temperature drops, a heavier coat or padded jacket makes all the difference. Check the fabric and weight
           on each product page so you know how warm a piece will be before you order &mdash; our{" "}
-          <Link href="/cnfans-qc-photos">guide to checking products</Link> shows what to look for.
+          <Link href="/cnfans-qc-photos" prefetch={false}>guide to checking products</Link> shows what to look for.
         </p>
       </section>
 
@@ -124,8 +124,8 @@ export default async function CnfansJacketFindsPage() {
       <section className="seo-section">
         <h2>Ready to browse?</h2>
         <p>
-          New outerwear is added in batches, so check <Link href="/category/new-in">New In</Link> for the latest jackets. Not sure
-          on sizing for layering? <Link href="/contact">Contact us</Link> before ordering and we will point you to the right fit for
+          New outerwear is added in batches, so check <Link href="/category/new-in" prefetch={false}>New In</Link> for the latest jackets. Not sure
+          on sizing for layering? <Link href="/contact" prefetch={false}>Contact us</Link> before ordering and we will point you to the right fit for
           the layers you actually wear.
         </p>
       </section>

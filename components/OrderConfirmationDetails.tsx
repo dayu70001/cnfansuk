@@ -110,7 +110,7 @@ export function OrderConfirmationDetails({
 
   if (unavailable) {
     return <>
-      <div className="success-actions">{whatsappAction}<Link className="chan success-track" href="/track-order">Track order →</Link></div>
+      <div className="success-actions">{whatsappAction}<Link className="chan success-track" href="/track-order" prefetch={false}>Track order →</Link></div>
       <p className="success-unavailable">Order details are no longer available in this browser. Please use your order number when contacting us.</p>
     </>;
   }
@@ -122,7 +122,7 @@ export function OrderConfirmationDetails({
         ? orderPaymentStageLabel(order.paymentStage as ReturnType<typeof getOrderPaymentStage>, "en")
         : orderPaymentStageLabel(getOrderPaymentStage({ status: order.status }), "en")}</p>
       <div className="success-actions">{whatsappAction}</div>
-      <div className="success-actions"><Link className="chan success-track" href="/track-order">Track order →</Link></div>
+      <div className="success-actions"><Link className="chan success-track" href="/track-order" prefetch={false}>Track order →</Link></div>
       <section className="confirmation-card" aria-label="Order summary">
         <p className="eyebrow">Order summary</p>
         {order.items.map((item) => (

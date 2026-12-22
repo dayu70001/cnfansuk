@@ -47,7 +47,7 @@ export function CatalogSearchForm({
         Search
       </button>
       {clearHref ? (
-        <Link className="category-clear-button" href={clearHref}>
+        <Link className="category-clear-button" href={clearHref} prefetch={false}>
           Clear
         </Link>
       ) : null}

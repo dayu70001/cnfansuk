@@ -71,13 +71,33 @@ export function AdminClassificationPanel() {
     else setMessage(result.error || "读取分类预览失败。");
   }
 
+  const rootRef = useRef<HTMLElement | null>(null);
+  const loadedRef = useRef(false);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => { void refresh(); }, 0);
+    const node = rootRef.current;
+    const parentDetails = node?.closest("details");
+    const triggerLoad = () => {
+      if (loadedRef.current) return;
+      loadedRef.current = true;
+      void refresh();
+    };
+    if (!parentDetails || parentDetails.open) {
+      const timer = window.setTimeout(triggerLoad, 0);
+      return () => {
+        window.clearTimeout(timer);
+        controllerRef.current?.abort();
+      };
+    }
+    const onToggle = () => {
+      if (parentDetails.open) triggerLoad();
+    };
+    parentDetails.addEventListener("toggle", onToggle);
     return () => {
-      window.clearTimeout(timer);
+      parentDetails.removeEventListener("toggle", onToggle);
       controllerRef.current?.abort();
     };
-    // This panel intentionally loads once; changing the filter is handled by the filter buttons.
+    // Lazy-loads only when parent <details> is opened, avoiding 4 D1 queries on every /admin/products mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -164,7 +184,7 @@ export function AdminClassificationPanel() {
   }
 
   return (
-    <section className="admin-classification-panel" aria-labelledby="admin-classification-heading">
+    <section className="admin-classification-panel" aria-labelledby="admin-classification-heading" ref={rootRef}>
       <div className="admin-classification-header">
         <div>
           <p className="eyebrow">AI 预览</p>

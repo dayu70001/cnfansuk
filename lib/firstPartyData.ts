@@ -38,7 +38,7 @@ export async function fetchFirstPartyCatalogueData(): Promise<FirstPartyCatalogu
   try {
     const [filters, firstPage] = await Promise.all([
       fetchCatalogFilters(),
-      fetchCatalogPage({ sort: "newest", page: 1, limit: 1 }, { bypassNextCache: true }),
+      fetchCatalogPage({ sort: "newest", page: 1, limit: 1 }, { revalidateSeconds: 3600 }),
     ]);
     const totalListings = validateFirstPartyCatalogueState(filters, firstPage);
     if (totalListings === null || !filters) return null;
@@ -54,7 +54,7 @@ export async function fetchFirstPartyCatalogueData(): Promise<FirstPartyCatalogu
           subcategory,
           page: await fetchCatalogPage(
             { category, subcategory, sort: "newest", page: 1, limit: 1 },
-            { bypassNextCache: true },
+            { revalidateSeconds: 3600 },
           ),
         })),
     );

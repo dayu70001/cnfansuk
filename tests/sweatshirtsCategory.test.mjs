@@ -87,7 +87,7 @@ test("direct Sweatshirts page uses exact category/subcategory catalog query and 
   const sitemap = read("lib/sitemap.ts");
   assert.match(subcategoryPage, /category:\s*slug,\s*subcategory,\s*q,\s*brand,\s*price,\s*sort,\s*page,\s*limit:\s*PAGE_SIZE/);
   assert.match(subcategoryPage, /getSubcategoryCount\(filters,\s*slug,\s*subcategory\)/);
-  assert.match(subcategoryPage, /const totalProducts = catalog === null \? localFallback\.length : catalog\.total/);
+  assert.match(subcategoryPage, /const totalProducts = catalog === null \? 0 : catalog\.total/);
   assert.match(subcategoryPage, /sweatshirtFacetCount\s*\?\?\s*0\)\s*<=\s*0/);
   assert.match(subcategoryPage, /getSweatshirtsCatalogCount\s*=\s*cache\(async\s*\(\)/);
   assert.equal((subcategoryPage.match(/await getSweatshirtsCatalogCount\(\)/g) || []).length, 2);

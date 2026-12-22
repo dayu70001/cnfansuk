@@ -7,6 +7,8 @@ import { SizeLabelSnapshot } from "@/components/SizeLabelSnapshot";
 import { buildGuideMetadata, buildGuidePageSchemas } from "@/lib/seoPage";
 import { fetchCatalogSizeStats } from "@/lib/catalogApi";
 
+export const revalidate = 3600;
+
 export const metadata: Metadata = buildGuideMetadata({
   path: "/cnfans-size-guide",
   title: "CNFans UK Size Guide | Hoodies, Jackets, T-Shirts & Bottoms",
@@ -62,7 +64,7 @@ export default async function CnfansSizeGuidePage() {
           Hoodies tend to have a relaxed, everyday fit that is easy to layer. If you want that classic loose look, take your
           normal size. If you prefer a neater shape or plan to wear it on its own, consider sizing down. Check the shoulder
           and body length so the hem sits where you like it. Browse hoodie styles on our{" "}
-          <Link href="/cnfans-hoodie-finds">hoodie finds</Link> page.
+          <Link href="/cnfans-hoodie-finds" prefetch={false}>hoodie finds</Link> page.
         </p>
       </section>
 
@@ -71,7 +73,7 @@ export default async function CnfansSizeGuidePage() {
         <p>
           For jackets, think about what goes underneath. If you will layer over a hoodie or knit, allow a little extra room
           and keep your usual size. For a trimmer look worn over a tee, you may prefer to size down. Sleeve length and
-          shoulder fit matter most here. See more on our <Link href="/cnfans-jacket-finds">jacket finds</Link> page.
+          shoulder fit matter most here. See more on our <Link href="/cnfans-jacket-finds" prefetch={false}>jacket finds</Link> page.
         </p>
       </section>
 
@@ -80,7 +82,7 @@ export default async function CnfansSizeGuidePage() {
         <p>
           Tops are usually the easiest to size. Your normal size gives a standard fit; go up one for a boxier, relaxed look.
           Check the body length if you like to tuck, and the chest measurement if you prefer a closer fit. Browse the full{" "}
-          <Link href="/category/tops">tops</Link> category.
+          <Link href="/category/tops" prefetch={false}>tops</Link> category.
         </p>
       </section>
 
@@ -89,8 +91,8 @@ export default async function CnfansSizeGuidePage() {
         <p>
           For bottoms, the waist and inside leg matter most. Measure a pair you wear often and match the numbers. Joggers and
           relaxed trousers are forgiving; slimmer styles are worth checking more carefully. Browse the full{" "}
-          <Link href="/category/bottoms">bottoms</Link> category, and remember that matching{" "}
-          <Link href="/category/co-ords-sets">sets</Link> follow the same fit notes.
+          <Link href="/category/bottoms" prefetch={false}>bottoms</Link> category, and remember that matching{" "}
+          <Link href="/category/co-ords-sets" prefetch={false}>sets</Link> follow the same fit notes.
         </p>
       </section>
 
@@ -98,7 +100,7 @@ export default async function CnfansSizeGuidePage() {
         <h2>If you are between sizes</h2>
         <p>
           Caught between two sizes? As a rule of thumb, size up for a relaxed fit and down for a closer one. If you would
-          rather talk it through, <Link href="/contact">contact us</Link> before ordering with the style and your usual size, and
+          rather talk it through, <Link href="/contact" prefetch={false}>contact us</Link> before ordering with the style and your usual size, and
           we will give you an honest recommendation.
         </p>
       </section>
@@ -110,7 +112,7 @@ export default async function CnfansSizeGuidePage() {
           Width straight across from armpit to armpit (roughly half of full garment chest circumference), Body Length
           from the top of the shoulder to the hem, Sleeve Length from shoulder seam to cuff, and for bottoms Flat Waist
           Width across the un-stretched waistband (roughly half of full waist circumference) plus Trouser Length. For a
-          short printable checklist, see our <Link href="/size-guide">quick Size Guide</Link>.
+          short printable checklist, see our <Link href="/size-guide" prefetch={false}>quick Size Guide</Link>.
         </p>
         <p>
           Compare those measurements with the piece you are considering and you will have a far clearer idea of the fit than

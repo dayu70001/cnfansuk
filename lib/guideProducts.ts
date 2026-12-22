@@ -90,7 +90,7 @@ export async function fetchSafeGuideProducts(
         page: 1,
         limit: query.limit ?? Math.max(options.limit ?? 4, 8),
       },
-      { bypassNextCache: false },
+      { bypassNextCache: false, revalidateSeconds: 3600 },
     );
     return selectSafeGuideProducts(catalog, options);
   } catch {

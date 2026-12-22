@@ -5,6 +5,8 @@ import { buildGuideMetadata } from "@/lib/seoPage";
 
 const guide = getPhaseThreeGuide("/cnfans-cargo-pants-finds");
 
+export const revalidate = 3600;
+
 export const metadata: Metadata = buildGuideMetadata({
   path: guide.path,
   title: guide.title,

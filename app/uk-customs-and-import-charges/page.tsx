@@ -76,7 +76,7 @@ export default function UkCustomsAndImportChargesPage() {
             <h2>What if I receive an unexpected customs payment request?</h2>
             <p>
               If you are unsure, do not pay immediately. Check that the message is genuinely connected to the delivery, keep
-              your CNFANS order number and <Link href="/contact">contact our support team</Link> so we can check the
+              your CNFANS order number and <Link href="/contact" prefetch={false}>contact our support team</Link> so we can check the
               order-specific situation. Do not share passwords, bank login details or full card details.
             </p>
           </div>
@@ -87,7 +87,7 @@ export default function UkCustomsAndImportChargesPage() {
             <h2>Where does this guidance apply?</h2>
             <p>
               This page explains the UK delivery experience in detail. Across all 29 confirmed UK, European and US
-              checkout destinations shown on our <Link href="/delivery">delivery page</Link>,{" "}
+              checkout destinations shown on our <Link href="/delivery" prefetch={false}>delivery page</Link>,{" "}
               {BUSINESS_POLICY.vatAndDutiesStatement.toLowerCase()} {BUSINESS_POLICY.otherDestinationsNotice}
             </p>
           </div>
@@ -113,7 +113,7 @@ export default function UkCustomsAndImportChargesPage() {
           <span>Unexpected requests</span>
           <div>
             <h2>What should I do if I receive an unexpected payment request?</h2>
-            <p>Verify the delivery message, keep your order number and contact CNFANS UK through the <Link href="/contact">official contact page</Link> if you are unsure.</p>
+            <p>Verify the delivery message, keep your order number and contact CNFANS UK through the <Link href="/contact" prefetch={false}>official contact page</Link> if you are unsure.</p>
           </div>
         </article>
         <article>
@@ -122,7 +122,7 @@ export default function UkCustomsAndImportChargesPage() {
             <h2>Does this page apply outside the UK?</h2>
             <p>
               This page focuses on the current UK delivery experience. Across all available UK, European and US delivery
-              services, VAT and customs duties are included — see our <Link href="/delivery">delivery page</Link> for
+              services, VAT and customs duties are included — see our <Link href="/delivery" prefetch={false}>delivery page</Link> for
               destination-specific services and rates.
             </p>
           </div>
@@ -139,8 +139,8 @@ export default function UkCustomsAndImportChargesPage() {
       <section className="support-notice">
         <span>More delivery information</span>
         <p>
-          Read our <Link href="/delivery">delivery information</Link>, or visit{" "}
-          <Link href="/how-to-order">How to Order</Link> for the steps before and after checkout.
+          Read our <Link href="/delivery" prefetch={false}>delivery information</Link>, or visit{" "}
+          <Link href="/how-to-order" prefetch={false}>How to Order</Link> for the steps before and after checkout.
         </p>
       </section>
     </div>
