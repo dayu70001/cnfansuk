@@ -346,10 +346,11 @@ test("V4.1.3 P0: 100 consecutive product updates coalesce into 1 Sitemap full re
     assert.ok(afterPayload.products.some((p) => p.id === 290), "Restored item 290 included in Sitemap");
 
     // 5. Direct-D1 insert (bypassing Worker write routes, e.g. collector 5071) ALSO triggers coalesced refresh!
+    const directInsertStamp = new Date(Date.now() + 60_000).toISOString().replace("T", " ").slice(0, 19);
     sqlite.prepare(`
       INSERT INTO products (product_code, slug, title, category, subcategory, brand, price_gbp, status, updated_at)
-      VALUES ('CNF-V413DIRECT-999', 'direct-d1-item-999', 'Direct D1 Item', 'tops', 'hoodies', 'Prada', 99, 'active', '2026-12-22 23:59:59')
-    `).run();
+      VALUES ('CNF-V413DIRECT-999', 'direct-d1-item-999', 'Direct D1 Item', 'tops', 'hoodies', 'Prada', 99, 'active', ?)
+    `).run(directInsertStamp);
     const directRes = await worker.fetch(new Request(`https://worker.test/sitemap-snapshot?manifest=${MANIFEST_HASH}`), env, ctx);
     const directPayload = await directRes.json();
     assert.equal(directPayload.delivery, "fresh");
