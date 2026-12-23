@@ -45,8 +45,8 @@ test("checkout creates the order from Delivery and accurately labels its receipt
   assert.match(checkoutFlowSource, /aria-controls="checkout-summary-mobile-content"/);
   assert.match(checkoutFlowSource, /aria-current=\{index === currentIndex \? "step" : undefined\}/);
   assert.match(checkoutFlowSource, /Awaiting Payment/);
-  assert.match(checkoutFlowSource, /Our online checkout payment service is temporarily unavailable while we carry out maintenance\./);
-  assert.match(checkoutFlowSource, /PayPal and bank transfer/);
+  assert.match(checkoutFlowSource, /To help ensure the best fit, please contact our customer service team via WhatsApp before making payment\./);
+  assert.match(checkoutFlowSource, /bank transfer or PayPal/);
   assert.match(checkoutFlowSource, /Continue on WhatsApp/);
   assert.match(checkoutFlowSource, /buildPersonalWhatsAppLink/);
   const messageStart = checkoutFlowSource.indexOf("const whatsappMessage = order");

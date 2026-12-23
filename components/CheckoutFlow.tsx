@@ -1356,9 +1356,9 @@ function PaymentStep({
       </div>
       <div className="checkout-payment-copy">
         <section className="checkout-payment-info" aria-labelledby="checkout-payment-info-heading">
-          <h3 id="checkout-payment-info-heading">Payment Information</h3>
-          <p>Our online checkout payment service is temporarily unavailable while we carry out maintenance.</p>
-          <p>You can still complete your order by contacting us on WhatsApp. We accept <strong>PayPal and bank transfer.</strong></p>
+          <h3 id="checkout-payment-info-heading">Confirm Your Size Before Payment</h3>
+          <p>To help ensure the best fit, please contact our customer service team via WhatsApp before making payment.</p>
+          <p>We&apos;ll compare your measurements with your selected sizes and help you confirm the most suitable fit. Once confirmed, you can complete your payment by <strong>bank transfer or PayPal.</strong></p>
         </section>
         <p className="checkout-payment-note">No payment has been taken yet.</p>
       </div>

@@ -131,9 +131,9 @@ test("Order Received keeps a compact unpaid receipt and WhatsApp payment guidanc
   assert.match(result, /Awaiting Payment/);
   assert.match(result, /order\.orderNumber/);
   assert.match(result, /order\.finalTotal/);
-  assert.match(result, /Payment Information/);
-  assert.match(result, /Our online checkout payment service is temporarily unavailable while we carry out maintenance\./);
-  assert.match(result, /You can still complete your order by contacting us on WhatsApp\. We accept <strong>PayPal and bank transfer\.<\/strong>/);
+  assert.match(result, /Confirm Your Size Before Payment/);
+  assert.match(result, /To help ensure the best fit, please contact our customer service team via WhatsApp before making payment\./);
+  assert.match(result, /We(?:'|&apos;)ll compare your measurements with your selected sizes and help you confirm the most suitable fit\. Once confirmed, you can complete your payment by <strong>bank transfer or PayPal\.<\/strong>/);
   assert.match(result, /Continue on WhatsApp/);
   assert.match(result, /No payment has been taken yet\./);
   assert.match(result, /className="checkout-received-details-toggle"[\s\S]*?aria-expanded=\{detailsOpen\}[\s\S]*?\{detailsOpen \? "Hide details" : "View details"\}/);

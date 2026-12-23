@@ -55,8 +55,8 @@ test("Order Received details render from the saved order snapshot, not the curre
   assert.match(mobileWhatsAppStyles, /\.checkout-order-received \.checkout-received-actions \.checkout-whatsapp-icon\s*\{[^}]*width:\s*24px[^}]*height:\s*24px/);
   assert.match(mobileWhatsAppStyles, /\.checkout-order-received \.checkout-received-actions \.checkout-whatsapp-label\s*\{[^}]*grid-column:\s*2[^}]*justify-self:\s*center/);
   assert.match(mobileWhatsAppStyles, /\.checkout-order-received\.checkout-flow\s*\{[\s\S]*?padding-bottom:\s*calc\(66px \+ env\(safe-area-inset-bottom/);
-  assert.match(receiptSource, /Our online checkout payment service is temporarily unavailable while we carry out maintenance\./);
-  assert.match(receiptSource, /You can still complete your order by contacting us on WhatsApp\. We accept <strong>PayPal and bank transfer\.<\/strong>/);
+  assert.match(receiptSource, /To help ensure the best fit, please contact our customer service team via WhatsApp before making payment\./);
+  assert.match(receiptSource, /We(?:'|&apos;)ll compare your measurements with your selected sizes and help you confirm the most suitable fit\. Once confirmed, you can complete your payment by <strong>bank transfer or PayPal\.<\/strong>/);
   assert.match(receiptSource, /No payment has been taken yet\./);
   const orderConfirmation = fs.readFileSync(path.join(root, "components/OrderConfirmationDetails.tsx"), "utf8");
   assert.match(orderConfirmation, /order\.paymentStage[\s\S]*?orderPaymentStageLabel\(order\.paymentStage/);
