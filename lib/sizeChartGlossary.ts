@@ -1,3 +1,5 @@
+import type { ProductMediaAsset } from "@/lib/types";
+
 export type SizeGlossaryGroup = "tops" | "bottoms" | "sets" | "general";
 
 export type SizeGlossaryRow = {
@@ -11,20 +13,21 @@ export type SizeChartGlossary = {
     heading?: string;
     rows: SizeGlossaryRow[];
   }>;
+  toleranceNote?: string;
 };
 
 const TOPS_ROWS: SizeGlossaryRow[] = [
   { zh: "尺码", en: "Size" },
   { zh: "衣长", en: "Garment Length" },
-  { zh: "胸围", en: "Chest Circumference" },
+  { zh: "胸围", en: "Chest Measurement" },
   { zh: "肩宽", en: "Shoulder Width" },
   { zh: "袖长", en: "Sleeve Length" },
 ];
 
 const BOTTOMS_ROWS: SizeGlossaryRow[] = [
   { zh: "尺码", en: "Size" },
-  { zh: "腰围", en: "Waist Circumference" },
-  { zh: "臀围", en: "Hip Circumference" },
+  { zh: "腰围", en: "Waist Measurement" },
+  { zh: "臀围", en: "Hip Measurement" },
   { zh: "裤长", en: "Trouser Length" },
   { zh: "裤脚宽", en: "Leg Opening Width" },
   { zh: "档长", en: "Rise" },
@@ -90,8 +93,40 @@ export function resolveSizeGlossaryGroup(category: string, subcategory = ""): Si
   return "general";
 }
 
-export function getSizeChartGlossary(category: string, subcategory = ""): SizeChartGlossary {
+export function getSizeChartGlossary(
+  category: string,
+  subcategory = "",
+  items: ProductMediaAsset[] = [],
+): SizeChartGlossary {
   const group = resolveSizeGlossaryGroup(category, subcategory);
+
+  // Prefer verified per-chart extracted headers & explicit tolerance note when available.
+  // Never invent tolerance notes or weight rows when absent from the supplier chart.
+  const firstMeta = items.find((item) => item.meta && (
+    (Array.isArray(item.meta.glossaryRows) && item.meta.glossaryRows.length > 0)
+    || Boolean(item.meta.toleranceNote)
+  ))?.meta;
+
+  const toleranceNote = typeof firstMeta?.toleranceNote === "string"
+    ? firstMeta.toleranceNote.trim()
+    : "";
+
+  const detectedRows = Array.isArray(firstMeta?.glossaryRows)
+    ? firstMeta.glossaryRows
+        .map((row) => ({
+          zh: String(row?.zh || "").trim(),
+          en: String(row?.en || "").trim(),
+        }))
+        .filter((row) => row.zh && row.en)
+    : [];
+
+  if (detectedRows.length > 0) {
+    return {
+      group,
+      sections: [{ rows: detectedRows }],
+      ...(toleranceNote ? { toleranceNote } : {}),
+    };
+  }
 
   if (group === "sets") {
     return {
@@ -100,22 +135,26 @@ export function getSizeChartGlossary(category: string, subcategory = ""): SizeCh
         { heading: "Top", rows: TOPS_ROWS },
         { heading: "Trousers", rows: BOTTOMS_ROWS },
       ],
+      ...(toleranceNote ? { toleranceNote } : {}),
     };
   }
   if (group === "bottoms") {
     return {
       group,
       sections: [{ rows: BOTTOMS_ROWS }],
+      ...(toleranceNote ? { toleranceNote } : {}),
     };
   }
   if (group === "tops") {
     return {
       group,
       sections: [{ rows: TOPS_ROWS }],
+      ...(toleranceNote ? { toleranceNote } : {}),
     };
   }
   return {
     group,
     sections: [{ rows: GENERAL_ROWS }],
+    ...(toleranceNote ? { toleranceNote } : {}),
   };
 }

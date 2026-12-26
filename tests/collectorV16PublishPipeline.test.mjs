@@ -144,11 +144,16 @@ function buildMigratedDb() {
     INSERT INTO products (product_code, slug, title, description, category, subcategory, brand, price_gbp, price_eur, price_usd, status)
     VALUES ('CNF-HIST-001', 'historical-dior-joggers-cnf-hist-001', 'Dior Grey Monogram-Print Drawstring Joggers', 'Historical product.', 'bottoms', 'joggers', 'Dior', 45, 52, 60, 'active');
   `);
-  const sql = readFileSync(
+  const sql0029 = readFileSync(
     new URL("../workers/catalog-api/migrations/0029_v1_4_product_multimedia_and_publish.sql", import.meta.url),
     "utf8",
   );
-  db.exec(sql);
+  const sql0030 = readFileSync(
+    new URL("../workers/catalog-api/migrations/0030_v1_6_2_media_asset_meta.sql", import.meta.url),
+    "utf8",
+  );
+  db.exec(sql0029);
+  db.exec(sql0030);
   return db;
 }
 
@@ -400,6 +405,70 @@ test("V1.6 Collector publish pipeline: health, preflight duplicate/SKU guard, R2
   );
   assert.equal(dupTitleRes.status, 409);
   assert.equal((await dupTitleRes.json()).code, "DUPLICATE_TITLE_CONFLICT");
+
+  // 10. V1.6.2 In-place collector product update preserves id, slug, productCode, prices, sizes, category & created_at,
+  //     updates title/multi-paragraph description/specs/mediaAssets+meta, and blocks historical products (403)
+  const patchHist = await handleCollectorPublishRoutes(
+    new Request("https://api.test/admin/collector/products/CNF-HIST-001", {
+      method: "PATCH",
+      body: JSON.stringify({ title: "Should Be Blocked", description: "Blocked" }),
+    }),
+    env,
+    {},
+    "/admin/collector/products/CNF-HIST-001",
+    deps,
+  );
+  assert.equal(patchHist.status, 403);
+  assert.equal((await patchHist.json()).code, "HISTORICAL_PRODUCT_PROTECTED");
+
+  const patchOk = await handleCollectorPublishRoutes(
+    new Request(`https://api.test/admin/collector/products/${pub1.productCode}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        collectorUid: payload.collectorUid,
+        title: "Prada Triangle Logo Denim Jacket",
+        description: "First clean paragraph.\n\nSecond clean paragraph.",
+        seoDescription: "Prada triangle logo denim jacket.",
+        specs: { Material: "Stone-washed heavy denim", Colour: "Khaki", Fit: "Regular" },
+        mediaAssets: [
+          {
+            category: "size_chart",
+            mediaType: "image",
+            position: 0,
+            r2Key: upImg.key,
+            url: upImg.url,
+            sha256: imgSha,
+            width: 1080,
+            height: 1440,
+            meta: {
+              glossaryRows: [{ zh: "尺码", en: "Size" }, { zh: "胸围", en: "Chest Measurement" }],
+              toleranceNote: "Please allow a 1–3 cm difference due to manual measurement.",
+            },
+          },
+        ],
+      }),
+    }),
+    env,
+    {},
+    `/admin/collector/products/${pub1.productCode}`,
+    deps,
+  );
+  assert.equal(patchOk.status, 200);
+  const patchedBody = await patchOk.json();
+  assert.equal(patchedBody.updatedInPlace, true);
+  assert.equal(patchedBody.slug, pub1.slug, "Slug MUST remain unchanged after title repair!");
+  assert.equal(patchedBody.productCode, pub1.productCode);
+
+  const afterPatch = sqlite.prepare("SELECT * FROM products WHERE product_code = ?").get(pub1.productCode);
+  assert.equal(afterPatch.id, stored.id);
+  assert.equal(afterPatch.slug, stored.slug);
+  assert.equal(afterPatch.price_gbp, stored.price_gbp);
+  assert.equal(afterPatch.created_at, stored.created_at);
+  assert.equal(afterPatch.title, "Prada Triangle Logo Denim Jacket");
+  assert.equal(afterPatch.description, "First clean paragraph.\n\nSecond clean paragraph.");
+  const chartRow = sqlite.prepare("SELECT meta_json FROM product_media_assets WHERE product_code = ? AND media_group = 'size_chart'").get(pub1.productCode);
+  const parsedChartMeta = JSON.parse(chartRow.meta_json);
+  assert.equal(parsedChartMeta.toleranceNote, "Please allow a 1–3 cm difference due to manual measurement.");
 
   // Historical product remains 100% untouched!
   const histAfter = sqlite.prepare("SELECT * FROM products WHERE product_code = 'CNF-HIST-001'").get();

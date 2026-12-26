@@ -12837,6 +12837,21 @@ html.country-currency-modal-cooldown [data-page-type][data-visible="true"] {
 
 /* ──────────────────────────── V1.5.3 Minimalist PDP Entries & Standalone Media Subpages ──────────────────────────── */
 
+.pdp-collector-description {
+  margin: 0 0 12px;
+  color: var(--pdp-secondary, #55514c);
+  font-size: 13.5px;
+  line-height: 1.68;
+}
+
+.pdp-collector-description p {
+  margin: 0;
+}
+
+.pdp-collector-description p + p {
+  margin-top: 10px;
+}
+
 .pdp-collector-specs {
   margin: 12px 0;
   display: grid;
@@ -12997,7 +13012,7 @@ body:has(.pdp-media-page) footer {
   transform: scale(1.03);
 }
 
-/* ── Video Grid (Viewport-Bounded Portrait & Landscape; 1 Centered / 2 Side-by-Side Desktop / Stacked Mobile) ── */
+/* ── Video Grid (True Aspect-Ratio Synced Width & Height; Zero Artificial Pillarbox Bars) ── */
 
 .pdp-v15-video-grid {
   display: grid;
@@ -13015,26 +13030,30 @@ body:has(.pdp-media-page) footer {
 }
 
 .pdp-v15-video-card {
+  --video-max-h: min(74dvh, 660px);
+  --video-max-w: 100%;
   position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
+  width: min(100%, var(--video-max-w), calc(var(--video-max-h) * var(--video-ratio, 0.5625)));
   max-width: 100%;
+  aspect-ratio: var(--video-ratio, 9 / 16);
   border: 1px solid var(--pdp-line, #e5e5e3);
   background: #000;
   overflow: hidden;
 }
 
 .pdp-v15-video-grid.is-single .pdp-v15-video-card.is-portrait {
-  width: min(100%, 400px);
+  --video-max-w: 400px;
 }
 
 .pdp-v15-video-grid.is-single .pdp-v15-video-card.is-landscape {
-  width: min(100%, 760px);
+  --video-max-w: 780px;
 }
 
 .pdp-v15-video-grid.is-multi .pdp-v15-video-card {
-  width: 100%;
+  --video-max-w: 100%;
 }
 
 .pdp-v15-video-poster,
@@ -13044,8 +13063,7 @@ body:has(.pdp-media-page) footer {
   align-items: center;
   justify-content: center;
   width: 100%;
-  max-width: 100%;
-  max-height: min(72dvh, 640px);
+  height: 100%;
   background: #000;
   overflow: hidden;
 }
@@ -13060,7 +13078,6 @@ body:has(.pdp-media-page) footer {
   display: block;
   width: 100%;
   height: 100%;
-  max-height: min(72dvh, 640px);
   object-fit: contain;
   background: #000;
 }
@@ -13104,8 +13121,6 @@ body:has(.pdp-media-page) footer {
   display: block;
   width: 100%;
   height: 100%;
-  max-width: 100%;
-  max-height: min(72dvh, 640px);
   object-fit: contain;
   background: #000;
 }
@@ -13152,6 +13167,13 @@ body:has(.pdp-media-page) footer {
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   font-size: 14px;
   color: var(--pdp-ink, #111);
+}
+
+.pdp-v15-size-note {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--pdp-secondary, #55514c);
 }
 
 .pdp-v15-size-images {
@@ -13208,14 +13230,13 @@ body:has(.pdp-media-page) footer {
 
   .pdp-v15-video-grid.is-single .pdp-v15-video-card,
   .pdp-v15-video-grid.is-multi .pdp-v15-video-card {
-    width: min(100%, 420px);
+    --video-max-w: 420px;
+    --video-max-h: min(72dvh, 600px);
   }
 
-  .pdp-v15-video-poster,
-  .pdp-v15-video-player-wrap,
-  .pdp-v15-video-poster img,
-  .pdp-v15-video-el {
-    max-height: min(68dvh, 560px);
+  .pdp-v15-video-grid.is-single .pdp-v15-video-card.is-landscape,
+  .pdp-v15-video-grid.is-multi .pdp-v15-video-card.is-landscape {
+    --video-max-w: 100%;
   }
 }
 
@@ -13240,14 +13261,8 @@ body:has(.pdp-media-page) footer {
 
   .pdp-v15-video-grid.is-single .pdp-v15-video-card,
   .pdp-v15-video-grid.is-multi .pdp-v15-video-card {
-    width: min(100%, 440px);
-  }
-
-  .pdp-v15-video-poster,
-  .pdp-v15-video-player-wrap,
-  .pdp-v15-video-poster img,
-  .pdp-v15-video-el {
-    max-height: calc(100dvh - 112px);
+    --video-max-h: calc(100dvh - 112px);
+    --video-max-w: 100%;
   }
 
   .pdp-lightbox-topbar {
@@ -13262,16 +13277,26 @@ body:has(.pdp-media-page) footer {
   }
 }
 
-/* ── V1.5.4 PC Responsive Layout Alignment (10004 New Collector Products Only) ── */
+/* ── V1.6.2 PC Responsive Layout (10004 New Collector Products Only — Width + Height Aware) ── */
 
 @media (min-width: 861px) {
   .pdp:has(.pdp-collector-minimal) {
+    --pdp-collector-gap: clamp(36px, 4.2vw, 68px);
+    /* Size 1:1 gallery simultaneously from available container width AND browser viewport height.
+       Shrinks cleanly on short laptops (e.g. 1280x720, 1536x864, 1920x900) and scales up on tall screens
+       (1920x1080, 2560x1440) without locking to a fixed 690px or creating dead left whitespace. */
+    --pdp-collector-gallery-size: clamp(
+      360px,
+      min(50%, 640px, calc((100dvh - 144px) * 0.80)),
+      640px
+    );
     width: min(1240px, calc(100% - 40px));
     max-width: 1240px;
+    padding-top: 18px;
     padding-left: 0;
     padding-right: 0;
-    grid-template-columns: minmax(0, 1.44fr) minmax(0, 1fr);
-    column-gap: clamp(44px, 4.5vw, 72px);
+    grid-template-columns: var(--pdp-collector-gallery-size) minmax(340px, 1fr);
+    column-gap: var(--pdp-collector-gap);
     align-items: start;
   }
 
@@ -13280,5 +13305,11 @@ body:has(.pdp-media-page) footer {
     max-width: none;
     justify-self: start;
     align-self: start;
+  }
+
+  .pdp:has(.pdp-collector-minimal) .pdp-info {
+    width: 100%;
+    max-width: 560px;
+    justify-self: start;
   }
 }

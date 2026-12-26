@@ -63,6 +63,11 @@ export async function POST(request: Request) {
   const productPath = `/product/${encodeURIComponent(slug)}`;
   revalidatePath(productPath, "page");
   revalidated.push(productPath);
+  for (const mediaType of ["size-chart", "details", "on-model", "videos", "construction"]) {
+    const mediaPath = `${productPath}/media/${mediaType}`;
+    revalidatePath(mediaPath, "page");
+    revalidated.push(mediaPath);
+  }
   revalidatePath("/", "page");
   revalidated.push("/");
   revalidatePath("/catalog", "page");

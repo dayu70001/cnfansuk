@@ -33,16 +33,17 @@ test("V1.4 size chart glossary matches Taxonomy 2.0 categories (Tops / Bottoms /
   assert.deepEqual(tops.sections[0].rows.map((r) => r.en), [
     "Size",
     "Garment Length",
-    "Chest Circumference",
+    "Chest Measurement",
     "Shoulder Width",
     "Sleeve Length",
   ]);
+  assert.equal(tops.toleranceNote, undefined);
 
   const bottoms = getSizeChartGlossary("bottoms", "jeans");
   assert.deepEqual(bottoms.sections[0].rows.map((r) => r.en), [
     "Size",
-    "Waist Circumference",
-    "Hip Circumference",
+    "Waist Measurement",
+    "Hip Measurement",
     "Trouser Length",
     "Leg Opening Width",
     "Rise",
@@ -52,6 +53,56 @@ test("V1.4 size chart glossary matches Taxonomy 2.0 categories (Tops / Bottoms /
   assert.equal(sets.sections.length, 2);
   assert.equal(sets.sections[0].heading, "Top");
   assert.equal(sets.sections[1].heading, "Trousers");
+
+  // V1.6.2 per-chart extracted glossary & tolerance note overrides generic fallback
+  const chanelDynamic = getSizeChartGlossary("tops", "jumpers", [
+    {
+      mediaGroup: "size_chart",
+      mediaType: "image",
+      position: 0,
+      url: "https://img.cnfans.co.uk/catalog/media/size-chart/test.jpg",
+      meta: {
+        glossaryRows: [
+          { zh: "尺码", en: "Size" },
+          { zh: "衣长", en: "Garment Length" },
+          { zh: "胸围", en: "Chest Measurement" },
+          { zh: "肩宽", en: "Shoulder Width" },
+          { zh: "袖长", en: "Sleeve Length" },
+          { zh: "成衣克重", en: "Garment Weight" },
+        ],
+        toleranceNote: "Please allow a 1–3 cm difference due to manual measurement.",
+      },
+    },
+  ]);
+  assert.deepEqual(chanelDynamic.sections[0].rows.map((r) => r.en), [
+    "Size",
+    "Garment Length",
+    "Chest Measurement",
+    "Shoulder Width",
+    "Sleeve Length",
+    "Garment Weight",
+  ]);
+  assert.equal(chanelDynamic.toleranceNote, "Please allow a 1–3 cm difference due to manual measurement.");
+
+  // Chart without tolerance note must NOT emit 1–3 cm
+  const lvNoTolerance = getSizeChartGlossary("tops", "sweatshirts", [
+    {
+      mediaGroup: "size_chart",
+      mediaType: "image",
+      position: 0,
+      url: "https://img.cnfans.co.uk/catalog/media/size-chart/lv.webp",
+      meta: {
+        glossaryRows: [
+          { zh: "尺码", en: "Size" },
+          { zh: "衣长", en: "Garment Length" },
+          { zh: "胸围", en: "Chest Measurement" },
+          { zh: "成衣克重", en: "Garment Weight" },
+        ],
+        toleranceNote: "",
+      },
+    },
+  ]);
+  assert.equal(lvNoTolerance.toleranceNote, undefined);
 });
 
 test("V1.5 D1 migration 0029 applies cleanly on legacy schema and uses indexed plans with zero full scans", () => {

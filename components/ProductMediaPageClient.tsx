@@ -62,11 +62,24 @@ function lockPageBodyScroll(): () => void {
   };
 }
 
-function computeMediaAspectRatio(width?: number | null, height?: number | null, fallback = "9 / 16"): string {
-  if (width && height && width > 0 && height > 0) {
-    return `${width} / ${height}`;
-  }
-  return fallback;
+function computeMediaDisplayDimensions(
+  asset: ProductMediaAsset,
+): { width: number; height: number; ratio: number; aspectCss: string; isLandscape: boolean } {
+  const rawW = Number(asset.meta?.displayWidth || asset.width || 0);
+  const rawH = Number(asset.meta?.displayHeight || asset.height || 0);
+  const rot = Math.abs(Number(asset.meta?.rotation || 0)) % 360;
+  // Only swap if meta didn't already provide pre-rotated displayWidth/displayHeight
+  const needsSwap = !asset.meta?.displayWidth && (rot === 90 || rot === 270);
+  const width = rawW > 0 && rawH > 0 ? (needsSwap ? rawH : rawW) : 9;
+  const height = rawW > 0 && rawH > 0 ? (needsSwap ? rawW : rawH) : 16;
+  const ratio = width / height;
+  return {
+    width,
+    height,
+    ratio,
+    aspectCss: `${width} / ${height}`,
+    isLandscape: width > height,
+  };
 }
 
 export function ProductMediaPageClient({
@@ -90,8 +103,8 @@ export function ProductMediaPageClient({
   const images = useMemo(() => items.filter((item) => item.mediaType === "image"), [items]);
   const videos = useMemo(() => items.filter((item) => item.mediaType === "video"), [items]);
   const glossary = useMemo(
-    () => (mediaType === "size-chart" ? getSizeChartGlossary(product.category, product.style) : null),
-    [mediaType, product.category, product.style],
+    () => (mediaType === "size-chart" ? getSizeChartGlossary(product.category, product.style, images) : null),
+    [images, mediaType, product.category, product.style],
   );
 
   const [photoLightbox, setPhotoLightbox] = useState<PhotoLightboxState | null>(null);
@@ -343,6 +356,10 @@ export function ProductMediaPageClient({
               ))}
             </div>
 
+            {glossary.toleranceNote ? (
+              <p className="pdp-v15-size-note">{glossary.toleranceNote}</p>
+            ) : null}
+
             <div className="pdp-v15-size-images">
               {images.map((chart, index) => (
                 <button
@@ -592,16 +609,20 @@ function VideoGrid({
         const vKey = `${sectionKey}:${vid.id || index}`;
         const isPlaying = activeVideoKey === vKey;
         const duration = formatDuration(vid.durationSec);
-        const isLandscape = Boolean(vid.width && vid.height && vid.width > vid.height);
-        const aspect = computeMediaAspectRatio(vid.width, vid.height, "9 / 16");
+        const dims = computeMediaDisplayDimensions(vid);
+        const cardStyle = {
+          "--video-ratio": String(dims.ratio),
+          aspectRatio: dims.aspectCss,
+        } as React.CSSProperties;
 
         return (
           <div
-            className={isLandscape ? "pdp-v15-video-card is-landscape" : "pdp-v15-video-card is-portrait"}
+            className={dims.isLandscape ? "pdp-v15-video-card is-landscape" : "pdp-v15-video-card is-portrait"}
+            style={cardStyle}
             key={vKey}
           >
             {isPlaying ? (
-              <div className="pdp-v15-video-player-wrap" style={{ aspectRatio: aspect }}>
+              <div className="pdp-v15-video-player-wrap">
                 <video
                   key={vid.url}
                   ref={videoRef}
@@ -618,7 +639,6 @@ function VideoGrid({
               <button
                 type="button"
                 className="pdp-v15-video-poster"
-                style={{ aspectRatio: aspect }}
                 aria-label={`Play video ${index + 1} of ${videos.length}`}
                 onClick={() => onPlay(vKey)}
               >

@@ -64,6 +64,23 @@ function productDetailFacts(product: Product): string[] {
   return source.map((line) => String(line).trim()).filter((line) => line && !isPureSizeLine(line) && !isMaterialLine(line));
 }
 
+function collectorDescriptionParagraphs(product: Product): string[] {
+  const raw = String(product.description || "").trim();
+  if (!raw) {
+    return productDetailFacts(product);
+  }
+  const blocks = /\r?\n\s*\r?\n/.test(raw) ? raw.split(/\r?\n\s*\r?\n/) : raw.split(/\r?\n/);
+  return blocks
+    .map((block) =>
+      block
+        .replace(/\r?\n/g, " ")
+        .replace(/\s+/g, " ")
+        .replace(/^\s*(?:[-•·●▪◆■*]|\d+[.)])\s*/, "")
+        .trim(),
+    )
+    .filter((line) => line && !isPureSizeLine(line));
+}
+
 function sizeFitFacts(product: Product): string[] {
   return factLines(product.sizeFit).filter((line) => !isPureSizeLine(line));
 }
@@ -144,6 +161,7 @@ export function ProductDetailClient({
   const currentPrice = getProductPrice(product, currency);
   const publicProductCode = product.productCode?.trim() || product.id;
   const details = useMemo(() => productDetailFacts(product), [product]);
+  const collectorParagraphs = useMemo(() => collectorDescriptionParagraphs(product), [product]);
   const fitFacts = useMemo(() => sizeFitFacts(product), [product]);
   const material = useMemo(() => materialValue(product), [product]);
   const isCollectorLayout = Boolean(product.isCollectorProduct);
@@ -837,7 +855,13 @@ export function ProductDetailClient({
               open={openSection === "details"}
               onToggle={() => setOpenSection(openSection === "details" ? null : "details")}
             >
-              <FactList facts={details} />
+              {collectorParagraphs.length > 0 ? (
+                <div className="pdp-collector-description">
+                  {collectorParagraphs.map((paragraph, idx) => (
+                    <p key={`desc-${idx}`}>{paragraph}</p>
+                  ))}
+                </div>
+              ) : null}
               {specEntries.length > 0 ? (
                 <dl className="pdp-collector-specs">
                   {specEntries.map(([key, value]) => (

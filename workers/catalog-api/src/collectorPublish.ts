@@ -42,6 +42,7 @@ export type ProductMediaAssetRow = {
   height: number | null;
   duration_sec: number | null;
   bytes: number | null;
+  meta_json?: string | null;
 };
 
 type CollectorEnv = {
@@ -201,6 +202,82 @@ export async function mediaPresenceForProduct(
   return presence;
 }
 
+function sanitizeMediaAssetMeta(raw: unknown): string {
+  if (!raw) return "";
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return "";
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return "";
+  const src = obj as Record<string, unknown>;
+  const clean: Record<string, unknown> = {};
+
+  if (Array.isArray(src.glossaryRows)) {
+    const rows = src.glossaryRows
+      .slice(0, 24)
+      .map((r) => ({
+        zh: String((r as Record<string, unknown>)?.zh || "").trim().slice(0, 40),
+        en: String((r as Record<string, unknown>)?.en || "").trim().slice(0, 80),
+      }))
+      .filter((r) => r.zh && r.en);
+    if (rows.length > 0) clean.glossaryRows = rows;
+  }
+  if (typeof src.toleranceNote === "string" && src.toleranceNote.trim()) {
+    clean.toleranceNote = src.toleranceNote.trim().slice(0, 240);
+  }
+  for (const numKey of ["rotation", "codedWidth", "codedHeight", "displayWidth", "displayHeight"] as const) {
+    if (src[numKey] !== undefined && src[numKey] !== null && Number.isFinite(Number(src[numKey]))) {
+      clean[numKey] = Math.round(Number(src[numKey]));
+    }
+  }
+  if (typeof src.hasAudio === "boolean") {
+    clean.hasAudio = src.hasAudio;
+  }
+  if (typeof src.audioCodec === "string" && src.audioCodec.trim()) {
+    clean.audioCodec = src.audioCodec.trim().toLowerCase().slice(0, 24);
+  }
+
+  return Object.keys(clean).length > 0 ? JSON.stringify(clean) : "";
+}
+
+function parseMediaAssetMeta(raw?: string | null): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function mapMediaAssetRow(r: ProductMediaAssetRow): Record<string, unknown> {
+  const meta = parseMediaAssetMeta(r.meta_json);
+  return {
+    id: r.id,
+    mediaGroup: r.media_group,
+    mediaType: r.media_type,
+    position: r.position,
+    r2Key: r.r2_key,
+    url: r.url,
+    thumbR2Key: r.thumb_r2_key || "",
+    thumbUrl: r.thumb_url || "",
+    posterR2Key: r.poster_r2_key || "",
+    posterUrl: r.poster_url || "",
+    sha256: r.sha256 || "",
+    width: r.width,
+    height: r.height,
+    durationSec: r.duration_sec,
+    bytes: r.bytes,
+    ...(meta ? { meta } : {}),
+  };
+}
+
 export async function mediaAssetsForProductByGroup(
   db: D1Database,
   productCode: string,
@@ -212,32 +289,32 @@ export async function mediaAssetsForProductByGroup(
       .prepare(
         `SELECT id, product_code, media_group, media_type, position, r2_key, url,
                 thumb_r2_key, thumb_url, poster_r2_key, poster_url, sha256,
-                width, height, duration_sec, bytes
+                width, height, duration_sec, bytes, meta_json
          FROM product_media_assets
          WHERE product_code = ? AND media_group = ?
          ORDER BY position ASC, id ASC`,
       )
       .bind(productCode, mediaGroup)
       .all<ProductMediaAssetRow>();
-    return results.map((r) => ({
-      id: r.id,
-      mediaGroup: r.media_group,
-      mediaType: r.media_type,
-      position: r.position,
-      r2Key: r.r2_key,
-      url: r.url,
-      thumbR2Key: r.thumb_r2_key || "",
-      thumbUrl: r.thumb_url || "",
-      posterR2Key: r.poster_r2_key || "",
-      posterUrl: r.poster_url || "",
-      sha256: r.sha256 || "",
-      width: r.width,
-      height: r.height,
-      durationSec: r.duration_sec,
-      bytes: r.bytes,
-    }));
+    return results.map(mapMediaAssetRow);
   } catch {
-    return [];
+    // Graceful compatibility prior to migration 0030 (before meta_json column exists).
+    try {
+      const { results = [] } = await db
+        .prepare(
+          `SELECT id, product_code, media_group, media_type, position, r2_key, url,
+                  thumb_r2_key, thumb_url, poster_r2_key, poster_url, sha256,
+                  width, height, duration_sec, bytes
+           FROM product_media_assets
+           WHERE product_code = ? AND media_group = ?
+           ORDER BY position ASC, id ASC`,
+        )
+        .bind(productCode, mediaGroup)
+        .all<ProductMediaAssetRow>();
+      return results.map(mapMediaAssetRow);
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -250,33 +327,32 @@ export async function mediaAssetsForProduct(
       .prepare(
         `SELECT id, product_code, media_group, media_type, position, r2_key, url,
                 thumb_r2_key, thumb_url, poster_r2_key, poster_url, sha256,
-                width, height, duration_sec, bytes
+                width, height, duration_sec, bytes, meta_json
          FROM product_media_assets
          WHERE product_code = ?
          ORDER BY media_group ASC, position ASC, id ASC`,
       )
       .bind(productCode)
       .all<ProductMediaAssetRow>();
-    return results.map((r) => ({
-      id: r.id,
-      mediaGroup: r.media_group,
-      mediaType: r.media_type,
-      position: r.position,
-      r2Key: r.r2_key,
-      url: r.url,
-      thumbR2Key: r.thumb_r2_key || "",
-      thumbUrl: r.thumb_url || "",
-      posterR2Key: r.poster_r2_key || "",
-      posterUrl: r.poster_url || "",
-      sha256: r.sha256 || "",
-      width: r.width,
-      height: r.height,
-      durationSec: r.duration_sec,
-      bytes: r.bytes,
-    }));
+    return results.map(mapMediaAssetRow);
   } catch {
-    // Graceful compatibility if queried against a D1 database prior to migration 0029.
-    return [];
+    try {
+      const { results = [] } = await db
+        .prepare(
+          `SELECT id, product_code, media_group, media_type, position, r2_key, url,
+                  thumb_r2_key, thumb_url, poster_r2_key, poster_url, sha256,
+                  width, height, duration_sec, bytes
+           FROM product_media_assets
+           WHERE product_code = ?
+           ORDER BY media_group ASC, position ASC, id ASC`,
+        )
+        .bind(productCode)
+        .all<ProductMediaAssetRow>();
+      return results.map(mapMediaAssetRow);
+    } catch {
+      // Graceful compatibility if queried against a D1 database prior to migration 0029.
+      return [];
+    }
   }
 }
 
@@ -335,7 +411,7 @@ export async function handleCollectorPublishRoutes(
       activeProducts,
       authScope: deps.authScope || "admin",
       imageBaseUrl: deps.imageBaseUrl,
-      publishProtocol: "collector-v1.6.1",
+      publishProtocol: "collector-v1.6.2",
     }, ready ? 200 : 503);
   }
 
@@ -681,13 +757,14 @@ export async function handleCollectorPublishRoutes(
       const thumbUrl = thumbR2Key ? String(asset.thumbUrl || buildCollectorPublicUrl(deps.imageBaseUrl, thumbR2Key)) : "";
       const posterR2Key = String(asset.posterR2Key || "");
       const posterUrl = posterR2Key ? String(asset.posterUrl || buildCollectorPublicUrl(deps.imageBaseUrl, posterR2Key)) : "";
+      const metaJson = sanitizeMediaAssetMeta(asset.meta ?? asset.metaJson);
       statements.push(
         env.DB.prepare(
           `INSERT INTO product_media_assets (
              product_code, media_group, media_type, position,
              r2_key, url, thumb_r2_key, thumb_url, poster_r2_key, poster_url,
-             sha256, width, height, duration_sec, bytes, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             sha256, width, height, duration_sec, bytes, meta_json, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
           productCode,
           mediaGroup,
@@ -704,6 +781,7 @@ export async function handleCollectorPublishRoutes(
           asset.height != null ? Number(asset.height) : null,
           asset.durationSec != null ? Number(asset.durationSec) : null,
           asset.bytes != null ? Number(asset.bytes) : null,
+          metaJson,
           nowIso,
         ),
       );
@@ -737,6 +815,207 @@ export async function handleCollectorPublishRoutes(
       mediaAssetCount: mediaAssets.length,
       sizeCount: sizes.length,
     }, 201);
+  }
+
+  // 4. Authenticated in-place update for an existing collector-owned product (NEVER mutates historical products, slug, ID, SKU, prices, sizes, category, or created_at!)
+  const patchMatch = pathname.match(/^\/admin\/collector\/products\/([^/]+)$/);
+  if (patchMatch && request.method === "PATCH") {
+    const productCode = decodeURIComponent(patchMatch[1]).trim();
+    if (!productCode) {
+      return deps.jsonResponse(request, { error: "Missing productCode" }, 400);
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return deps.jsonResponse(request, { error: "Invalid JSON payload" }, 400);
+    }
+
+    const existing = await env.DB.prepare(
+      `SELECT id, product_code, slug, title, description, seo_description, specs_json, collector_uid, status, created_at
+       FROM products
+       WHERE product_code = ?
+       LIMIT 1`,
+    )
+      .bind(productCode)
+      .first<{
+        id: number;
+        product_code: string;
+        slug: string;
+        title: string;
+        description: string;
+        seo_description: string;
+        specs_json: string;
+        collector_uid: string | null;
+        status: string;
+        created_at: string;
+      }>();
+
+    if (!existing) {
+      return deps.jsonResponse(request, { error: "Product not found" }, 404);
+    }
+    if (!existing.collector_uid || !String(existing.collector_uid).trim()) {
+      return deps.jsonResponse(request, {
+        error: "Historical non-collector products cannot be modified through the collector update endpoint.",
+        code: "HISTORICAL_PRODUCT_PROTECTED",
+      }, 403);
+    }
+
+    const expectedUid = String(body.collectorUid || "").trim();
+    if (expectedUid && expectedUid !== existing.collector_uid) {
+      return deps.jsonResponse(request, {
+        error: "collectorUid does not match existing product record.",
+        code: "COLLECTOR_UID_MISMATCH",
+      }, 409);
+    }
+
+    const nextTitle = body.title !== undefined ? String(body.title || "").trim().slice(0, 260) : existing.title;
+    const nextDescription = body.description !== undefined ? String(body.description || "").trim().slice(0, 12000) : existing.description;
+    const nextSeoDescription = body.seoDescription !== undefined
+      ? String(body.seoDescription || "").trim().slice(0, 400)
+      : existing.seo_description;
+    if (!nextTitle || !nextDescription) {
+      return deps.jsonResponse(request, { error: "Title and description cannot be empty" }, 400);
+    }
+
+    // Check title uniqueness against OTHER active products (never bypass global duplicate guard)
+    const normalizedTarget = normalizeProductTitle(nextTitle);
+    const lowerTrimTitle = nextTitle.trim().toLowerCase();
+    const { results: dupRows = [] } = await env.DB.prepare(
+      `SELECT id, product_code, slug, title
+       FROM products
+       WHERE status = 'active' AND product_code <> ? AND lower(trim(title)) = ?
+       LIMIT 5`,
+    )
+      .bind(productCode, lowerTrimTitle)
+      .all<{ id: number; product_code: string; slug: string; title: string }>();
+    const dupHit = dupRows.find((row) => normalizeProductTitle(row.title) === normalizedTarget);
+    if (dupHit) {
+      return deps.jsonResponse(request, {
+        error: `Online catalog already has another active product with identical title (${dupHit.product_code}).`,
+        code: "DUPLICATE_TITLE_CONFLICT",
+        conflict: dupHit,
+      }, 409);
+    }
+
+    const nextSpecsJson = body.specs !== undefined
+      ? (() => {
+          const clean = sanitizeSpecs(body.specs);
+          return Object.keys(clean).length ? JSON.stringify(clean) : "";
+        })()
+      : existing.specs_json;
+
+    const hasMediaAssetsUpdate = Array.isArray(body.mediaAssets);
+    const mediaAssets = hasMediaAssetsUpdate ? (body.mediaAssets as Array<Record<string, unknown>>).slice(0, 120) : [];
+
+    // Verify all referenced R2 keys exist BEFORE mutating D1 (and NEVER delete old R2 keys during update!)
+    if (hasMediaAssetsUpdate) {
+      const keysToVerify = new Set<string>();
+      for (const asset of mediaAssets) {
+        const grp = String(asset?.category || asset?.mediaGroup || "").trim().toLowerCase();
+        if (!ALLOWED_MEDIA_GROUPS.has(grp)) {
+          return deps.jsonResponse(request, { error: `Unsupported media asset category: ${grp}` }, 400);
+        }
+        const k = String(asset?.r2Key || "").trim();
+        if (!k) return deps.jsonResponse(request, { error: `Media asset (${grp}) missing r2Key` }, 400);
+        keysToVerify.add(k);
+        const thumbK = String(asset?.thumbR2Key || "").trim();
+        if (thumbK) keysToVerify.add(thumbK);
+        const posterK = String(asset?.posterR2Key || "").trim();
+        if (posterK) keysToVerify.add(posterK);
+      }
+      const missingKeys: string[] = [];
+      await Promise.all(
+        [...keysToVerify].map(async (k) => {
+          const h = await env.PRODUCT_IMAGES.head(k);
+          if (!h) missingKeys.push(k);
+        }),
+      );
+      if (missingKeys.length > 0) {
+        return deps.jsonResponse(request, { error: "Referenced R2 media objects missing", missingKeys }, 422);
+      }
+    }
+
+    const nowIso = formatD1Timestamp();
+    const statements: D1PreparedStatement[] = [
+      env.DB.prepare(
+        `UPDATE products
+         SET title = ?,
+             subtitle = ?,
+             description = ?,
+             seo_description = ?,
+             specs_json = ?,
+             updated_at = ?
+         WHERE product_code = ?`,
+      ).bind(
+        nextTitle,
+        nextSeoDescription || nextTitle,
+        nextDescription,
+        nextSeoDescription,
+        nextSpecsJson,
+        nowIso,
+        productCode,
+      ),
+    ];
+
+    if (hasMediaAssetsUpdate) {
+      statements.push(
+        env.DB.prepare(`DELETE FROM product_media_assets WHERE product_code = ?`).bind(productCode),
+      );
+      mediaAssets.forEach((asset, idx) => {
+        const mediaGroup = String(asset.category || asset.mediaGroup || "").toLowerCase();
+        const mediaType = String(asset.mediaType || "image").toLowerCase() === "video" ? "video" : "image";
+        const r2Key = String(asset.r2Key || "");
+        const url = String(asset.url || buildCollectorPublicUrl(deps.imageBaseUrl, r2Key));
+        const thumbR2Key = String(asset.thumbR2Key || "");
+        const thumbUrl = thumbR2Key ? String(asset.thumbUrl || buildCollectorPublicUrl(deps.imageBaseUrl, thumbR2Key)) : "";
+        const posterR2Key = String(asset.posterR2Key || "");
+        const posterUrl = posterR2Key ? String(asset.posterUrl || buildCollectorPublicUrl(deps.imageBaseUrl, posterR2Key)) : "";
+        const metaJson = sanitizeMediaAssetMeta(asset.meta ?? asset.metaJson);
+        statements.push(
+          env.DB.prepare(
+            `INSERT INTO product_media_assets (
+               product_code, media_group, media_type, position,
+               r2_key, url, thumb_r2_key, thumb_url, poster_r2_key, poster_url,
+               sha256, width, height, duration_sec, bytes, meta_json, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(
+            productCode,
+            mediaGroup,
+            mediaType,
+            Number.isFinite(Number(asset.position)) ? Number(asset.position) : idx,
+            r2Key,
+            url,
+            thumbR2Key,
+            thumbUrl,
+            posterR2Key,
+            posterUrl,
+            String(asset.sha256 || ""),
+            asset.width != null ? Number(asset.width) : null,
+            asset.height != null ? Number(asset.height) : null,
+            asset.durationSec != null ? Number(asset.durationSec) : null,
+            asset.bytes != null ? Number(asset.bytes) : null,
+            metaJson,
+            nowIso,
+          ),
+        );
+      });
+    }
+
+    await env.DB.batch(statements);
+    deps.onProductPublished();
+
+    return deps.jsonResponse(request, {
+      ok: true,
+      updatedInPlace: true,
+      productId: existing.id,
+      productCode: existing.product_code,
+      slug: existing.slug,
+      title: nextTitle,
+      mediaAssetCount: hasMediaAssetsUpdate ? mediaAssets.length : null,
+      updatedAt: nowIso,
+    }, 200);
   }
 
   return null;

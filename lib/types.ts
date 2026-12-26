@@ -27,6 +27,18 @@ export type ProductMediaPresence = {
   manufacturing: boolean;
 };
 
+export type ProductMediaAssetMeta = {
+  glossaryRows?: Array<{ zh: string; en: string }>;
+  toleranceNote?: string;
+  rotation?: number;
+  codedWidth?: number;
+  codedHeight?: number;
+  displayWidth?: number;
+  displayHeight?: number;
+  hasAudio?: boolean;
+  audioCodec?: string;
+};
+
 export type ProductMediaAsset = {
   id?: string;
   mediaGroup: ProductMediaGroup;
@@ -38,6 +50,7 @@ export type ProductMediaAsset = {
   width?: number | null;
   height?: number | null;
   durationSec?: number | null;
+  meta?: ProductMediaAssetMeta | null;
 };
 
 export type ProductMediaSectionPayload = {

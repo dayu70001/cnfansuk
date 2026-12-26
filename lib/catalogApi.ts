@@ -1,6 +1,7 @@
 import type {
   Product,
   ProductMediaAsset,
+  ProductMediaAssetMeta,
   ProductMediaGroup,
   ProductMediaPresence,
   ProductMediaRouteType,
@@ -63,6 +64,8 @@ type CatalogMediaAsset = {
   height?: number | null;
   duration_sec?: number | null;
   durationSec?: number | null;
+  meta?: ProductMediaAssetMeta | string | null;
+  meta_json?: string | null;
 };
 
 type CatalogProduct = {
@@ -514,6 +517,20 @@ function mapMediaAssets(raw: CatalogMediaAsset[] | null | undefined): ProductMed
     if (!url) continue;
     const thumbUrl = cleanText(item.thumbUrl ?? item.thumb_url) || imageFromKey(item.thumbR2Key ?? item.thumb_r2_key);
     const posterUrl = cleanText(item.posterUrl ?? item.poster_url) || imageFromKey(item.posterR2Key ?? item.poster_r2_key);
+    const rawMeta = item.meta ?? item.meta_json;
+    let parsedMeta: ProductMediaAssetMeta | null = null;
+    if (rawMeta && typeof rawMeta === "object") {
+      parsedMeta = rawMeta as ProductMediaAssetMeta;
+    } else if (typeof rawMeta === "string" && rawMeta.trim()) {
+      try {
+        const obj = JSON.parse(rawMeta);
+        if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+          parsedMeta = obj as ProductMediaAssetMeta;
+        }
+      } catch {
+        parsedMeta = null;
+      }
+    }
     mapped.push({
       id: item.id !== undefined && item.id !== null ? String(item.id) : `${group}-${i}`,
       mediaGroup: group,
@@ -527,6 +544,7 @@ function mapMediaAssets(raw: CatalogMediaAsset[] | null | undefined): ProductMed
       ...(Number.isFinite(Number(item.durationSec ?? item.duration_sec))
         ? { durationSec: Number(item.durationSec ?? item.duration_sec) }
         : {}),
+      ...(parsedMeta ? { meta: parsedMeta } : {}),
     });
   }
   return mapped.sort((a, b) => a.position - b.position);
