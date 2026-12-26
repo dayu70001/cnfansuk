@@ -53,6 +53,7 @@ type CollectorDeps = {
   imageBaseUrl: string;
   jsonResponse: (request: Request, body: unknown, status?: number) => Response;
   onProductPublished: () => void;
+  authScope?: "collector_publish" | "admin";
 };
 
 export function buildCollectorMediaR2Key(kind: string, sha256: string, ext: string): string {
@@ -306,9 +307,10 @@ export async function handleCollectorPublishRoutes(
   pathname: string,
   deps: CollectorDeps,
 ): Promise<Response | null> {
-  // 0a. Authenticated read-only health & schema readiness check for Collector 10004
+  // 0a. Authenticated read-only health, D1 schema & R2 binding readiness check for Collector 10004
   if (pathname === "/admin/collector/health" && request.method === "GET") {
     let schemaReady = false;
+    let r2Ready = false;
     let activeProducts = 0;
     try {
       const countRow = await env.DB.prepare("SELECT COUNT(*) AS n FROM products WHERE status = 'active'").first<{ n: number }>();
@@ -319,13 +321,22 @@ export async function handleCollectorPublishRoutes(
     } catch {
       schemaReady = false;
     }
+    try {
+      await env.PRODUCT_IMAGES.head("__collector_health_probe__");
+      r2Ready = true;
+    } catch {
+      r2Ready = false;
+    }
+    const ready = schemaReady && r2Ready;
     return deps.jsonResponse(request, {
-      ok: schemaReady,
+      ok: ready,
       schemaReady,
+      r2Ready,
       activeProducts,
+      authScope: deps.authScope || "admin",
       imageBaseUrl: deps.imageBaseUrl,
-      publishProtocol: "collector-v1.6",
-    }, schemaReady ? 200 : 503);
+      publishProtocol: "collector-v1.6.1",
+    }, ready ? 200 : 503);
   }
 
   // 0b. Pre-publish online SKU, Slug & duplicate title preflight check (read-only, zero writes)

@@ -3,23 +3,43 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { getAdminWorkerToken, safeEqualText } from "@/lib/adminAuth";
 import { CATALOG_CACHE_TAG, CATALOG_FILTERS_CACHE_TAG, productCacheTag } from "@/lib/catalogApi";
 
+function resolveCollectorRevalidateAuth(authHeader: string): "collector_publish" | "admin" | null {
+  const collectorSecret = process.env.COLLECTOR_PUBLISH_TOKEN?.trim() || "";
+  if (collectorSecret && safeEqualText(authHeader, `Bearer ${collectorSecret}`)) {
+    return "collector_publish";
+  }
+  const adminSecret = getAdminWorkerToken();
+  if (adminSecret && safeEqualText(authHeader, `Bearer ${adminSecret}`)) {
+    return "admin";
+  }
+  return null;
+}
+
 export async function POST(request: Request) {
-  const secret = getAdminWorkerToken();
   const authHeader = request.headers.get("authorization") || "";
-  if (!secret || !safeEqualText(authHeader, `Bearer ${secret}`)) {
+  const authScope = resolveCollectorRevalidateAuth(authHeader);
+  if (!authScope) {
     return NextResponse.json(
       { error: "未授权" },
       { status: 401, headers: { "Cache-Control": "private, no-store, max-age=0" } },
     );
   }
 
-  let body: { slug?: string; category?: string; subcategory?: string };
+  let body: { slug?: string; category?: string; subcategory?: string; dryRun?: boolean };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON payload" },
       { status: 400, headers: { "Cache-Control": "private, no-store, max-age=0" } },
+    );
+  }
+
+  // Authenticated read-only auth check without purging live ISR caches
+  if (body?.dryRun === true) {
+    return NextResponse.json(
+      { ok: true, dryRun: true, authScope, revalidated: [] },
+      { status: 200, headers: { "Cache-Control": "private, no-store, max-age=0" } },
     );
   }
 

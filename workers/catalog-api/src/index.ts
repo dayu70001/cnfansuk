@@ -51,6 +51,7 @@ import {
 
 type WorkerEnv = Env & {
   ADMIN_TOKEN: string;
+  COLLECTOR_PUBLISH_TOKEN?: string;
   MEDIA_PRIVATE: R2Bucket;
   MEDIA_PUBLIC_BASE_URL?: string;
   MEDIA_LOCAL_ORIGIN?: string;
@@ -1752,9 +1753,8 @@ async function handleAdminSiteSettings(request: Request, env: WorkerEnv) {
   return handleSiteSettings(request, env);
 }
 
-async function verifyAdmin(request: Request, env: WorkerEnv): Promise<boolean> {
+async function verifyBearerSecret(request: Request, expected: string): Promise<boolean> {
   const provided = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") || "";
-  const expected = env.ADMIN_TOKEN || "";
   if (!provided || !expected) return false;
   const encoder = new TextEncoder();
   const [providedHash, expectedHash] = await Promise.all([
@@ -1766,6 +1766,14 @@ async function verifyAdmin(request: Request, env: WorkerEnv): Promise<boolean> {
   let difference = 0;
   for (let index = 0; index < left.length; index += 1) difference |= left[index] ^ right[index];
   return difference === 0;
+}
+
+async function verifyAdmin(request: Request, env: WorkerEnv): Promise<boolean> {
+  return verifyBearerSecret(request, env.ADMIN_TOKEN || "");
+}
+
+async function verifyCollectorPublishToken(request: Request, env: WorkerEnv): Promise<boolean> {
+  return verifyBearerSecret(request, env.COLLECTOR_PUBLISH_TOKEN || "");
 }
 
 async function readBoundedJson(request: Request): Promise<unknown> {
@@ -4499,6 +4507,25 @@ export default {
       const productCodeMatch = pathname.match(/^\/product-code\/([^/]+)$/);
       if (productCodeMatch && request.method === "GET") return cachedProductByField(request, env, ctx, "product_code", productCodeMatch[1]);
 
+      // Scoped least-privilege auth for Collector 10004 publish endpoints ONLY:
+      // accepts dedicated COLLECTOR_PUBLISH_TOKEN or existing ADMIN_TOKEN.
+      // All other /admin/* routes continue to require ADMIN_TOKEN exclusively.
+      if (pathname.startsWith("/admin/collector/")) {
+        const isAdmin = await verifyAdmin(request, env);
+        const isCollector = !isAdmin && await verifyCollectorPublishToken(request, env);
+        if (!isAdmin && !isCollector) {
+          return jsonResponse(request, { error: "未授权" }, 401);
+        }
+        const collectorRes = await handleCollectorPublishRoutes(request, env, ctx, pathname, {
+          imageBaseUrl: IMAGE_BASE_URL,
+          jsonResponse,
+          authScope: isCollector ? "collector_publish" : "admin",
+          onProductPublished: () => scheduleSitemapSnapshotRefresh(env, ctx),
+        });
+        if (collectorRes) return collectorRes;
+        return jsonResponse(request, { error: "Not found" }, 404);
+      }
+
       if (pathname.startsWith("/admin/") && !(await verifyAdmin(request, env))) {
         return jsonResponse(request, { error: "未授权" }, 401);
       }
@@ -4531,14 +4558,6 @@ export default {
       const adminWhatsappClickedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/whatsapp-clicked$/);
       if (adminWhatsappClickedMatch && request.method === "POST") {
         return handleWhatsappClicked(request, env, decodeURIComponent(adminWhatsappClickedMatch[1]));
-      }
-      if (pathname.startsWith("/admin/collector/")) {
-        const collectorRes = await handleCollectorPublishRoutes(request, env, ctx, pathname, {
-          imageBaseUrl: IMAGE_BASE_URL,
-          jsonResponse,
-          onProductPublished: () => scheduleSitemapSnapshotRefresh(env, ctx),
-        });
-        if (collectorRes) return collectorRes;
       }
       if (pathname === "/admin/products" && request.method === "GET") return handleAdminProducts(request, env);
       if (pathname === "/admin/products/duplicates" && request.method === "GET") return handleAdminDuplicateGroups(request, env, ctx);
