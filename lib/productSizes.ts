@@ -25,6 +25,12 @@ const SIZE_DISPLAY_ALIASES: Record<string, string> = {
   "4XL": "4XL",
   "XXXXXL": "5XL",
   "5XL": "5XL",
+  "ONESIZE": "One Size",
+  "ONE-SIZE": "One Size",
+  "FREESIZE": "One Size",
+  "FREE-SIZE": "One Size",
+  "FREE": "One Size",
+  "均码": "One Size",
 };
 
 const ALPHA_SIZE_SET = new Set(["XXS", "XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "XXXL", "4XL", "XXXXL", "5XL", "XXXXXL"]);

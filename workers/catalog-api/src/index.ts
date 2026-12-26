@@ -9,6 +9,12 @@ import {
   type SitemapCatalogSnapshot,
 } from "../../../lib/sitemapSnapshot";
 import { buildSitemapEntries, SitemapProtocolError, validateSitemapXml } from "../../../lib/sitemap";
+import {
+  handleCollectorPublishRoutes,
+  MEDIA_ROUTE_SLUG_TO_GROUP,
+  mediaAssetsForProductByGroup,
+  mediaPresenceForProduct,
+} from "./collectorPublish";
 import { cleanupExpiredMediaUploads, handleMediaRequest } from "./mediaLibrary";
 import { handleCustomerCrm, handleMediaRelations } from "./customerCrm";
 import {
@@ -116,6 +122,10 @@ type ProductRow = {
   status: string;
   sort_order: number;
   source_url: string | null;
+  specs_json?: string | null;
+  seo_description?: string | null;
+  collector_uid?: string | null;
+  publish_idempotency_key?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -868,9 +878,91 @@ async function productByField(request: Request, env: WorkerEnv, field: "slug" | 
     ["active", normalizedValue],
   );
   if (!product) return jsonResponse(request, { error: "Product not found" }, 404);
-  const images = await imagesForProducts(env, endpoint, [product.product_code]);
-  const options = await optionsForProduct(env, endpoint, product.product_code);
-  return jsonResponse(request, { product: { ...mapProduct(product), images: images.get(product.product_code) ?? [], options } });
+  const [images, options, mediaPresence] = await Promise.all([
+    imagesForProducts(env, endpoint, [product.product_code]),
+    optionsForProduct(env, endpoint, product.product_code),
+    mediaPresenceForProduct(env.DB, product.product_code),
+  ]);
+  return jsonResponse(request, {
+    product: {
+      ...mapProduct(product),
+      images: images.get(product.product_code) ?? [],
+      options,
+      mediaPresence,
+    },
+  });
+}
+
+async function productMediaByGroup(request: Request, env: WorkerEnv, slug: string, mediaTypeSlug: string) {
+  const mediaGroup = MEDIA_ROUTE_SLUG_TO_GROUP[String(mediaTypeSlug || "").trim().toLowerCase()];
+  if (!mediaGroup) return jsonResponse(request, { error: "Media section not found" }, 404);
+
+  const normalizedSlug = normaliseProductLookup(slug, "slug");
+  const product = await d1First<{
+    product_code: string;
+    slug: string;
+    title: string;
+    category: string;
+    subcategory: string | null;
+    collector_uid: string | null;
+  }>(
+    env,
+    { endpoint: "/product/:slug/media/:mediaType", label: "product_media_parent", limit: 1, offset: 0 },
+    `SELECT product_code, slug, title, category, subcategory, collector_uid
+     FROM products
+     WHERE status = ? AND slug = ?
+     LIMIT 1`,
+    ["active", normalizedSlug],
+  );
+  if (!product) return jsonResponse(request, { error: "Product not found" }, 404);
+
+  const items = await mediaAssetsForProductByGroup(env.DB, product.product_code, mediaGroup);
+  if (items.length === 0) return jsonResponse(request, { error: "Media assets not found" }, 404);
+
+  return jsonResponse(request, {
+    product: {
+      productCode: product.product_code,
+      slug: product.slug,
+      title: product.title,
+      category: product.category,
+      subcategory: product.subcategory || "",
+      isCollectorProduct: Boolean(product.collector_uid),
+    },
+    mediaType: mediaTypeSlug.toLowerCase(),
+    mediaGroup,
+    items,
+  });
+}
+
+async function cachedProductMediaByGroup(
+  request: Request,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+  slug: string,
+  mediaTypeSlug: string,
+) {
+  const mediaGroup = MEDIA_ROUTE_SLUG_TO_GROUP[String(mediaTypeSlug || "").trim().toLowerCase()];
+  if (!mediaGroup) return jsonResponse(request, { error: "Media section not found" }, 404);
+
+  const cache = (caches as CloudflareCacheStorage).default;
+  const cacheUrl = new URL(request.url);
+  cacheUrl.pathname = `/product/${encodeURIComponent(normaliseProductLookup(slug, "slug"))}/media/${encodeURIComponent(mediaTypeSlug.toLowerCase())}`;
+  cacheUrl.search = "";
+  cacheUrl.searchParams.set("__catalog_version", await catalogDataVersion(env, "/product/media"));
+  const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+
+  const cached = await cache.match(cacheKey);
+  if (cached) return withDynamicCors(request, cached, { "x-cnfans-cache": "HIT" });
+
+  const response = await productMediaByGroup(request, env, slug, mediaTypeSlug);
+  const responseWithCache = withDynamicCors(request, response, {
+    "Cache-Control": `public, max-age=${PRODUCT_CACHE_SECONDS}, s-maxage=${PRODUCT_CACHE_SECONDS}, stale-while-revalidate=${PRODUCT_CACHE_SECONDS * 2}`,
+    "x-cnfans-cache": "MISS",
+  });
+  if (responseWithCache.status === 200) {
+    ctx.waitUntil(cache.put(cacheKey, stripCorsForSharedCache(responseWithCache.clone())));
+  }
+  return responseWithCache;
 }
 
 async function productCacheKey(request: Request, env: WorkerEnv, field: "slug" | "product_code", value: string) {
@@ -4398,6 +4490,10 @@ export default {
         if (limited) return limited;
         return handlePublicOrder(request, env, decodeURIComponent(publicOrderMatch[1]));
       }
+      const productMediaMatch = pathname.match(/^\/product\/([^/]+)\/media\/([^/]+)$/);
+      if (productMediaMatch && request.method === "GET") {
+        return cachedProductMediaByGroup(request, env, ctx, productMediaMatch[1], productMediaMatch[2]);
+      }
       const productMatch = pathname.match(/^\/product\/([^/]+)$/);
       if (productMatch && request.method === "GET") return cachedProductByField(request, env, ctx, "slug", productMatch[1]);
       const productCodeMatch = pathname.match(/^\/product-code\/([^/]+)$/);
@@ -4435,6 +4531,14 @@ export default {
       const adminWhatsappClickedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/whatsapp-clicked$/);
       if (adminWhatsappClickedMatch && request.method === "POST") {
         return handleWhatsappClicked(request, env, decodeURIComponent(adminWhatsappClickedMatch[1]));
+      }
+      if (pathname.startsWith("/admin/collector/")) {
+        const collectorRes = await handleCollectorPublishRoutes(request, env, ctx, pathname, {
+          imageBaseUrl: IMAGE_BASE_URL,
+          jsonResponse,
+          onProductPublished: () => scheduleSitemapSnapshotRefresh(env, ctx),
+        });
+        if (collectorRes) return collectorRes;
       }
       if (pathname === "/admin/products" && request.method === "GET") return handleAdminProducts(request, env);
       if (pathname === "/admin/products/duplicates" && request.method === "GET") return handleAdminDuplicateGroups(request, env, ctx);

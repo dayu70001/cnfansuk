@@ -25,7 +25,16 @@ async function resolveProduct(slug: string) {
   return fetchCatalogProductBySlug(slug);
 }
 
-function buildProductSeoDescription(description: string, shortDescription: string, productName: string): string {
+function buildProductSeoDescription(
+  seoDescription: string | undefined,
+  description: string,
+  shortDescription: string,
+  productName: string,
+): string {
+  if (seoDescription && seoDescription.trim()) {
+    const clean = seoDescription.trim();
+    return clean.length <= 160 ? clean : `${clean.slice(0, 157).replace(/\s+\S*$/, "")}...`;
+  }
   const detailsSummary = description
     .split(/\r?\n/)
     .map((line) => line.replace(/^\s*(?:[-•·*]|\d+[.)])\s*/, "").trim())
@@ -52,7 +61,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   }
 
   const title = product.name;
-  const description = buildProductSeoDescription(product.description, product.shortDescription, product.name);
+  const description = buildProductSeoDescription(
+    product.seoDescription,
+    product.description,
+    product.shortDescription,
+    product.name,
+  );
   const canonical = `${SITE_URL}/product/${product.slug}`;
   const image = product.images[0];
 
@@ -162,32 +176,37 @@ export default async function ProductPage({ params }: Params) {
           </>
         ) : null}
       </nav>
-      <ProductDetailClient product={product} deliverySummary={BUSINESS_POLICY.productDeliverySummary} />
-      <aside className="pdp-seo-help-bar" aria-label="Sizing and pre-dispatch guidance">
-        <p>
-          {BUSINESS_POLICY.pdpHelpSummary} Check category fit advice, flat measurement guides or delivery options before
-          checkout:
-        </p>
-        <div className="pdp-seo-help-links">
-          {subcategory && subcategoryHref ? (
-            <Link href={subcategoryHref} prefetch={false}>
-              More {subcategory.label}
+      <ProductDetailClient
+        product={product}
+        deliverySummary={BUSINESS_POLICY.productDeliverySummary}
+      />
+      {!product.isCollectorProduct ? (
+        <aside className="pdp-seo-help-bar" aria-label="Sizing and pre-dispatch guidance">
+          <p>
+            {BUSINESS_POLICY.pdpHelpSummary} Check category fit advice, flat measurement guides or delivery options before
+            checkout:
+          </p>
+          <div className="pdp-seo-help-links">
+            {subcategory && subcategoryHref ? (
+              <Link href={subcategoryHref} prefetch={false}>
+                More {subcategory.label}
+              </Link>
+            ) : null}
+            <Link href={guideLink.href} prefetch={false}>
+              {guideLink.label}
             </Link>
-          ) : null}
-          <Link href={guideLink.href} prefetch={false}>
-            {guideLink.label}
-          </Link>
-          <Link href="/size-recommender" prefetch={false}>
-            Size Recommender
-          </Link>
-          <Link href="/cnfans-qc-photos" prefetch={false}>
-            Pre-Dispatch Photos
-          </Link>
-          <Link href="/delivery" prefetch={false}>
-            Delivery Info
-          </Link>
-        </div>
-      </aside>
+            <Link href="/size-recommender" prefetch={false}>
+              Size Recommender
+            </Link>
+            <Link href="/cnfans-qc-photos" prefetch={false}>
+              Pre-Dispatch Photos
+            </Link>
+            <Link href="/delivery" prefetch={false}>
+              Delivery Info
+            </Link>
+          </div>
+        </aside>
+      ) : null}
     </>
   );
 }

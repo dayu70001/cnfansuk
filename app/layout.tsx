@@ -12,6 +12,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { fetchSiteSettings } from "@/lib/siteSettings";
 import { WhatsAppChannelPopup } from "@/components/WhatsAppChannelPopup";
 import { CountryCurrencyController } from "@/components/CountryCurrencyPreferences";
+import { StorefrontChromeGate } from "@/components/StorefrontChromeGate";
 import "./globals.css";
 
 const inter = Inter({
@@ -53,13 +54,17 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en-GB" className={inter.variable}>
       <body>
         <CartProvider>
-          <AnnouncementBar channelUrl={links.whatsappChannelUrl} />
-          <Header />
+          <StorefrontChromeGate>
+            <AnnouncementBar channelUrl={links.whatsappChannelUrl} />
+            <Header />
+          </StorefrontChromeGate>
           <main>{children}</main>
-          <Footer />
-          <CartDrawer />
-          <WhatsAppChannelPopup channelUrl={links.whatsappChannelUrl} />
-          <CountryCurrencyController />
+          <StorefrontChromeGate>
+            <Footer />
+            <CartDrawer />
+            <WhatsAppChannelPopup channelUrl={links.whatsappChannelUrl} />
+            <CountryCurrencyController />
+          </StorefrontChromeGate>
         </CartProvider>
         <Suspense fallback={null}>
           <GoogleAnalytics />

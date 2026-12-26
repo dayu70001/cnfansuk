@@ -5,6 +5,55 @@ export type Category = {
   tone: string;
 };
 
+export type ProductMediaGroup =
+  | "detail"
+  | "model"
+  | "size_chart"
+  | "product_video"
+  | "manufacturing";
+
+export type ProductMediaRouteType =
+  | "size-chart"
+  | "details"
+  | "on-model"
+  | "videos"
+  | "construction";
+
+export type ProductMediaPresence = {
+  size_chart: boolean;
+  detail: boolean;
+  model: boolean;
+  product_video: boolean;
+  manufacturing: boolean;
+};
+
+export type ProductMediaAsset = {
+  id?: string;
+  mediaGroup: ProductMediaGroup;
+  mediaType: "image" | "video";
+  position: number;
+  url: string;
+  thumbUrl?: string;
+  posterUrl?: string;
+  width?: number | null;
+  height?: number | null;
+  durationSec?: number | null;
+};
+
+export type ProductMediaSectionPayload = {
+  product: {
+    productCode: string;
+    slug: string;
+    title: string;
+    category: string;
+    style: string;
+    isCollectorProduct: boolean;
+  };
+  mediaType: ProductMediaRouteType;
+  mediaGroup: ProductMediaGroup;
+  items: ProductMediaAsset[];
+};
+
 export type Product = {
   id: string;
   /** Stable catalog identity used as the public Product Code. */
@@ -22,8 +71,18 @@ export type Product = {
   sizes: string[];
   shortDescription: string;
   description: string;
+  /** Optional SEO meta description produced during catalogue preparation. */
+  seoDescription?: string;
   /** Optional structured copy exposed by newer catalogue records. */
   productDetails?: string[];
+  /** Optional structured key-value specifications (never includes Available Sizes). */
+  productSpecs?: Record<string, string>;
+  /** Lightweight boolean presence flags for standalone media subpages (zero full media URLs on PDP). */
+  mediaPresence?: ProductMediaPresence;
+  /** Optional grouped PDP multimedia assets (loaded only on dedicated media subpages). */
+  mediaAssets?: ProductMediaAsset[];
+  /** Marks products published from the 10004 collector workflow for the new PDP layout. */
+  isCollectorProduct?: boolean;
   sizeFit?: string[];
   material?: string | null;
   /** Optional publication status preserved from public catalogue API responses. */

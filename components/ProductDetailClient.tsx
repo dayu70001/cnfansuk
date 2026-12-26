@@ -16,6 +16,7 @@ import type { CartItem, Product } from "@/lib/types";
 import { useCart } from "./CartProvider";
 
 const EMPTY_GALLERY_IMAGES: string[] = [];
+const LIGHTBOX_ZOOM_LEVELS = [1, 1.75, 2.5] as const;
 
 type AccordionKey = "details" | "fit" | "material" | "delivery" | "returns";
 type GalleryState = {
@@ -67,6 +68,32 @@ function sizeFitFacts(product: Product): string[] {
   return factLines(product.sizeFit).filter((line) => !isPureSizeLine(line));
 }
 
+function readSavedPdpState(slug: string): { size?: string; quantity?: number; activeIndex?: number; scrollY?: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(`cnfans:pdp-return:${slug}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { size?: string; quantity?: number; activeIndex?: number; scrollY?: number; ts?: number };
+    if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.ts && Date.now() - parsed.ts > 30 * 60 * 1000) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function savePdpState(slug: string, state: { size: string; quantity: number; activeIndex: number; scrollY: number }) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      `cnfans:pdp-return:${slug}`,
+      JSON.stringify({ ...state, ts: Date.now() }),
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
 export function ProductDetailClient({
   product,
   deliverySummary = "Tracked delivery across 29 UK, European and US destinations with VAT and customs duties included.",
@@ -87,6 +114,10 @@ export function ProductDetailClient({
     failedImages: [],
     previewOpen: false,
   }));
+  const [lightboxZoomIndex, setLightboxZoomIndex] = useState(0);
+  const [lightboxBaseFit, setLightboxBaseFit] = useState<{ w: number; h: number } | null>(null);
+  const lightboxStageRef = useRef<HTMLDivElement | null>(null);
+  const lightboxImgRef = useRef<HTMLImageElement | null>(null);
   const galleryStateIsCurrent = galleryState.productId === product.id;
   const activeIndex = galleryStateIsCurrent ? galleryState.activeIndex : 0;
   const failedGalleryImages = galleryStateIsCurrent ? galleryState.failedImages : EMPTY_GALLERY_IMAGES;
@@ -115,6 +146,68 @@ export function ProductDetailClient({
   const details = useMemo(() => productDetailFacts(product), [product]);
   const fitFacts = useMemo(() => sizeFitFacts(product), [product]);
   const material = useMemo(() => materialValue(product), [product]);
+  const isCollectorLayout = Boolean(product.isCollectorProduct);
+  const specEntries = useMemo(() => {
+    if (!product.productSpecs) return [];
+    return Object.entries(product.productSpecs).filter(
+      ([key, val]) => key && val && !/^(?:available\s+sizes?|sizes?|size\s+range|sizing|尺码)$/i.test(key),
+    );
+  }, [product.productSpecs]);
+  const mediaLinks = useMemo(() => {
+    if (!isCollectorLayout) return [];
+    const presence = product.mediaPresence;
+    const slug = encodeURIComponent(product.slug);
+    const items: Array<{ key: string; label: string; href: string }> = [];
+    if (presence?.size_chart) items.push({ key: "size-chart", label: "Size Chart", href: `/product/${slug}/media/size-chart` });
+    if (presence?.detail) items.push({ key: "details", label: "Detailed Photos", href: `/product/${slug}/media/details` });
+    if (presence?.model) items.push({ key: "on-model", label: "On-Model Photos", href: `/product/${slug}/media/on-model` });
+    if (presence?.product_video) items.push({ key: "videos", label: "Product Videos", href: `/product/${slug}/media/videos` });
+    if (presence?.manufacturing) items.push({ key: "construction", label: "Construction Details", href: `/product/${slug}/media/construction` });
+    return items;
+  }, [isCollectorLayout, product.mediaPresence, product.slug]);
+
+  // Restore saved size, quantity, gallery slide and scroll position when returning from a standalone media subpage
+  const restoredSlugRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isCollectorLayout || restoredSlugRef.current === product.slug) return;
+    restoredSlugRef.current = product.slug;
+    const saved = readSavedPdpState(product.slug);
+    if (!saved) return;
+    const frameId = window.requestAnimationFrame(() => {
+      if (saved.size && purchaseSizes.includes(saved.size)) {
+        setSize(saved.size);
+      }
+      if (typeof saved.quantity === "number" && saved.quantity >= 1) {
+        setQuantity(Math.trunc(saved.quantity));
+      }
+      if (typeof saved.activeIndex === "number" && saved.activeIndex >= 0) {
+        setGalleryState((current) => ({
+          productId: product.id,
+          activeIndex: clampGalleryIndex(saved.activeIndex ?? 0, galleryItems.length),
+          failedImages: current.productId === product.id ? current.failedImages : [],
+          previewOpen: false,
+        }));
+      }
+      if (typeof saved.scrollY === "number" && saved.scrollY > 0) {
+        const targetY = saved.scrollY;
+        const root = document.documentElement;
+        const prev = root.style.scrollBehavior;
+        root.style.scrollBehavior = "auto";
+        window.scrollTo({ left: 0, top: targetY, behavior: "instant" });
+        root.style.scrollBehavior = prev;
+      }
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [galleryItems.length, isCollectorLayout, product.id, product.slug, purchaseSizes]);
+
+  function persistStateBeforeMediaNav() {
+    savePdpState(product.slug, {
+      size,
+      quantity,
+      activeIndex: currentIndex,
+      scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+    });
+  }
 
   function updateGalleryState(updater: (current: GalleryState) => GalleryState) {
     setGalleryState((current) => updater(current.productId === product.id ? current : {
@@ -247,9 +340,41 @@ export function ProductDetailClient({
       }
     }
 
+    const handleResize = () => {
+      setLightboxBaseFit(null);
+      setLightboxZoomIndex(0);
+      if (lightboxStageRef.current) {
+        lightboxStageRef.current.scrollLeft = 0;
+        lightboxStageRef.current.scrollTop = 0;
+      }
+    };
     window.addEventListener("keydown", handleGalleryKeyDown);
-    return () => window.removeEventListener("keydown", handleGalleryKeyDown);
+    window.addEventListener("orientationchange", handleResize);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("keydown", handleGalleryKeyDown);
+      window.removeEventListener("orientationchange", handleResize);
+      window.removeEventListener("resize", handleResize);
+    };
   }, [galleryItems.length, isImagePreviewOpen, product.id]);
+
+  const lightboxZoomScale = LIGHTBOX_ZOOM_LEVELS[lightboxZoomIndex] ?? 1;
+  const isLightboxZoomed = lightboxZoomScale > 1;
+
+  useEffect(() => {
+    const stage = lightboxStageRef.current;
+    if (!stage || !isImagePreviewOpen) return;
+    if (lightboxZoomScale <= 1) {
+      stage.scrollLeft = 0;
+      stage.scrollTop = 0;
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      stage.scrollLeft = Math.max(0, (stage.scrollWidth - stage.clientWidth) / 2);
+      stage.scrollTop = Math.max(0, (stage.scrollHeight - stage.clientHeight) / 2);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [currentIndex, isImagePreviewOpen, lightboxZoomScale]);
 
   // Fire ViewContent once per product. Guarding by product id prevents a
   // re-render (currency change, gallery state, etc.) from re-sending the event.
@@ -361,14 +486,32 @@ export function ProductDetailClient({
     setSizeError(false);
   }
 
+  function captureMainLightboxBaseFit() {
+    const img = lightboxImgRef.current;
+    const stage = lightboxStageRef.current;
+    if (lightboxZoomScale === 1 && img && stage) {
+      const stageRect = stage.getBoundingClientRect();
+      const natW = img.naturalWidth || stageRect.width;
+      const natH = img.naturalHeight || stageRect.height;
+      if (stageRect.width > 10 && stageRect.height > 10 && natW > 0 && natH > 0) {
+        const fitScale = Math.min(stageRect.width / natW, stageRect.height / natH);
+        setLightboxBaseFit({ w: natW * fitScale, h: natH * fitScale });
+      }
+    }
+  }
+
   function showPrevious(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
     setActiveIndex((index) => getAdjacentGalleryIndex(index, -1, galleryItems.length));
+    setLightboxBaseFit(null);
+    setLightboxZoomIndex(0);
   }
 
   function showNext(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
     setActiveIndex((index) => getAdjacentGalleryIndex(index, 1, galleryItems.length));
+    setLightboxBaseFit(null);
+    setLightboxZoomIndex(0);
   }
 
   function updateMobileIndex(event: UIEvent<HTMLDivElement>) {
@@ -425,10 +568,12 @@ export function ProductDetailClient({
     mainImageGestureRef.current = null;
     zoomReturnFocusRef.current = event.currentTarget;
     zoomReturnScrollPositionRef.current = { left: window.scrollX, top: window.scrollY };
+    setLightboxZoomIndex(0);
     setIsImagePreviewOpen(true);
   }
 
   function handleLightboxTouchStart(event: TouchEvent<HTMLDivElement>) {
+    if (isLightboxZoomed) return;
     const touch = event.touches[0];
     if (!touch) return;
     lightboxTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -438,7 +583,7 @@ export function ProductDetailClient({
     const start = lightboxTouchStartRef.current;
     const touch = event.changedTouches[0];
     lightboxTouchStartRef.current = null;
-    if (!start || !touch) return;
+    if (!start || !touch || isLightboxZoomed) return;
 
     const deltaX = touch.clientX - start.x;
     const deltaY = touch.clientY - start.y;
@@ -531,46 +676,121 @@ export function ProductDetailClient({
         aria-label={`${product.name} image preview`}
         onCancel={(event) => {
           event.preventDefault();
+          setLightboxZoomIndex(0);
           setIsImagePreviewOpen(false);
         }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) setIsImagePreviewOpen(false);
+          if (event.target === event.currentTarget) {
+            setLightboxZoomIndex(0);
+            setIsImagePreviewOpen(false);
+          }
         }}
       >
-        <div className="pdp-lightbox-content">
-          <button className="pdp-lightbox-close" type="button" autoFocus onClick={() => setIsImagePreviewOpen(false)} aria-label="Close image preview">
-            ×
-          </button>
-          {galleryItems.length > 1 ? (
-            currentIndex > 0 ? (
-              <button className="pdp-lightbox-arrow previous" type="button" onClick={showPrevious} aria-label="Previous image">
-                ‹
+        <div className="pdp-lightbox-shell">
+          <div className="pdp-lightbox-topbar">
+            <div className="pdp-lightbox-zoom-controls" role="group" aria-label="Zoom controls">
+              <button
+                type="button"
+                className="pdp-lightbox-zoom-btn"
+                aria-label="Zoom out"
+                disabled={lightboxZoomIndex <= 0}
+                onClick={() => setLightboxZoomIndex((z) => Math.max(0, z - 1))}
+              >
+                −
               </button>
-            ) : null
-          ) : null}
-          <div
-            className="pdp-lightbox-stage"
-            onTouchStart={handleLightboxTouchStart}
-            onTouchEnd={handleLightboxTouchEnd}
-          >
-            {activeImage ? (
-              <img
-                src={activeImage}
-                alt={`${product.name} enlarged image ${currentIndex + 1}`}
-                draggable={false}
-              />
-            ) : <span>Image unavailable</span>}
+              <button
+                type="button"
+                className="pdp-lightbox-zoom-reset"
+                aria-label="Reset zoom to 100%"
+                onClick={() => setLightboxZoomIndex(0)}
+              >
+                {Math.round(lightboxZoomScale * 100)}%
+              </button>
+              <button
+                type="button"
+                className="pdp-lightbox-zoom-btn"
+                aria-label="Zoom in"
+                disabled={lightboxZoomIndex >= LIGHTBOX_ZOOM_LEVELS.length - 1}
+                onClick={() => {
+                  captureMainLightboxBaseFit();
+                  setLightboxZoomIndex((z) => Math.min(LIGHTBOX_ZOOM_LEVELS.length - 1, z + 1));
+                }}
+              >
+                +
+              </button>
+            </div>
+            <button
+              className="pdp-lightbox-close"
+              type="button"
+              autoFocus
+              onClick={() => {
+                setLightboxZoomIndex(0);
+                setIsImagePreviewOpen(false);
+              }}
+              aria-label="Close image preview"
+            >
+              ×
+            </button>
           </div>
-          {galleryItems.length > 1 ? (
-            currentIndex < galleryItems.length - 1 ? (
-              <button className="pdp-lightbox-arrow next" type="button" onClick={showNext} aria-label="Next image">
-                ›
-              </button>
-            ) : null
-          ) : null}
-          {galleryItems.length > 1 ? (
-            <span className="pdp-lightbox-count" aria-live="polite">{currentIndex + 1} / {galleryItems.length}</span>
-          ) : null}
+
+          <div className="pdp-lightbox-content">
+            {galleryItems.length > 1 ? (
+              currentIndex > 0 ? (
+                <button className="pdp-lightbox-arrow previous" type="button" onClick={showPrevious} aria-label="Previous image">
+                  ‹
+                </button>
+              ) : null
+            ) : null}
+            <div
+              ref={lightboxStageRef}
+              className={isLightboxZoomed ? "pdp-lightbox-stage is-zoomed" : "pdp-lightbox-stage"}
+              onTouchStart={handleLightboxTouchStart}
+              onTouchEnd={handleLightboxTouchEnd}
+            >
+              {activeImage ? (
+                <img
+                  ref={lightboxImgRef}
+                  src={activeImage}
+                  alt={`${product.name} enlarged image ${currentIndex + 1}`}
+                  draggable={false}
+                  style={
+                    isLightboxZoomed
+                      ? lightboxBaseFit
+                        ? {
+                            width: `${Math.round(lightboxBaseFit.w * lightboxZoomScale)}px`,
+                            height: `${Math.round(lightboxBaseFit.h * lightboxZoomScale)}px`,
+                            maxWidth: "none",
+                            maxHeight: "none",
+                          }
+                        : {
+                            height: `${Math.round(lightboxZoomScale * 100)}%`,
+                            width: "auto",
+                            maxWidth: "none",
+                            maxHeight: "none",
+                          }
+                      : undefined
+                  }
+                  onClick={() => {
+                    captureMainLightboxBaseFit();
+                    setLightboxZoomIndex((z) => (z === 0 ? 1 : 0));
+                  }}
+                />
+              ) : <span>Image unavailable</span>}
+            </div>
+            {galleryItems.length > 1 ? (
+              currentIndex < galleryItems.length - 1 ? (
+                <button className="pdp-lightbox-arrow next" type="button" onClick={showNext} aria-label="Next image">
+                  ›
+                </button>
+              ) : null
+            ) : null}
+          </div>
+
+          <div className="pdp-lightbox-footer">
+            {galleryItems.length > 1 ? (
+              <span className="pdp-lightbox-count" aria-live="polite">{currentIndex + 1} / {galleryItems.length}</span>
+            ) : null}
+          </div>
         </div>
       </dialog>
 
@@ -610,59 +830,113 @@ export function ProductDetailClient({
 
         <div className="pdp-purchase-actions">{purchaseActions}</div>
 
-        <div className="pdp-accordion">
-          <AccordionItem
-            title="Product details"
-            open={openSection === "details"}
-            onToggle={() => setOpenSection(openSection === "details" ? null : "details")}
-          >
-            <FactList facts={details} />
-            <p className="pdp-product-code"><strong>Product Code:</strong> {publicProductCode}</p>
-          </AccordionItem>
-          <AccordionItem
-            title="Size & fit"
-            open={openSection === "fit"}
-            onToggle={() => setOpenSection(openSection === "fit" ? null : "fit")}
-          >
-            <FactList facts={fitFacts} />
-            <p>Not sure which size to choose?</p>
-            <Link className="pdp-accordion-link" href="/size-recommender" prefetch={false}>
-              Use our Size Recommender →
-            </Link>
-            <Link className="pdp-accordion-link" href="/cnfans-size-guide" prefetch={false}>
-              View size guide →
-            </Link>
-          </AccordionItem>
-          {material ? (
+        {isCollectorLayout ? (
+          <div className="pdp-accordion pdp-collector-minimal">
             <AccordionItem
-              title="Material"
-              open={openSection === "material"}
-              onToggle={() => setOpenSection(openSection === "material" ? null : "material")}
+              title="Product Details"
+              open={openSection === "details"}
+              onToggle={() => setOpenSection(openSection === "details" ? null : "details")}
             >
-              <p>{material}</p>
+              <FactList facts={details} />
+              {specEntries.length > 0 ? (
+                <dl className="pdp-collector-specs">
+                  {specEntries.map(([key, value]) => (
+                    <div className="pdp-collector-spec-row" key={key}>
+                      <dt>{key}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              <p className="pdp-product-code"><strong>Product Code:</strong> {publicProductCode}</p>
             </AccordionItem>
-          ) : null}
-          <AccordionItem
-            title="Delivery"
-            open={openSection === "delivery"}
-            onToggle={() => setOpenSection(openSection === "delivery" ? null : "delivery")}
-          >
-            <p>{deliverySummary}</p>
-            <Link className="pdp-accordion-link" href="/delivery" prefetch={false}>
-              View delivery information →
-            </Link>
-          </AccordionItem>
-          <AccordionItem
-            title="Returns"
-            open={openSection === "returns"}
-            onToggle={() => setOpenSection(openSection === "returns" ? null : "returns")}
-          >
-            <p>Un-dispatched orders can be cancelled on request. Change-of-mind returns and size exchanges apply within 14 days of delivery for unworn items in original condition — contact us before posting anything back.</p>
-            <Link className="pdp-accordion-link" href="/returns" prefetch={false}>
-              View returns information →
-            </Link>
-          </AccordionItem>
-        </div>
+
+            {mediaLinks.length > 0 ? (
+              <nav className="pdp-media-entries" aria-label="Product media">
+                {mediaLinks.map((entry) => (
+                  <Link
+                    key={entry.key}
+                    href={entry.href}
+                    prefetch={false}
+                    className="pdp-media-entry-btn"
+                    data-media-entry={entry.key}
+                    onClick={persistStateBeforeMediaNav}
+                  >
+                    <span className="pdp-media-entry-label">{entry.label}</span>
+                    <svg
+                      className="pdp-media-entry-arrow"
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m9 6 6 6-6 6" />
+                    </svg>
+                  </Link>
+                ))}
+              </nav>
+            ) : null}
+          </div>
+        ) : (
+          <div className="pdp-accordion">
+            <AccordionItem
+              title="Product details"
+              open={openSection === "details"}
+              onToggle={() => setOpenSection(openSection === "details" ? null : "details")}
+            >
+              <FactList facts={details} />
+              <p className="pdp-product-code"><strong>Product Code:</strong> {publicProductCode}</p>
+            </AccordionItem>
+            <AccordionItem
+              title="Size & fit"
+              open={openSection === "fit"}
+              onToggle={() => setOpenSection(openSection === "fit" ? null : "fit")}
+            >
+              <FactList facts={fitFacts} />
+              <p>Not sure which size to choose?</p>
+              <Link className="pdp-accordion-link" href="/size-recommender" prefetch={false}>
+                Use our Size Recommender →
+              </Link>
+              <Link className="pdp-accordion-link" href="/cnfans-size-guide" prefetch={false}>
+                View size guide →
+              </Link>
+            </AccordionItem>
+            {material ? (
+              <AccordionItem
+                title="Material"
+                open={openSection === "material"}
+                onToggle={() => setOpenSection(openSection === "material" ? null : "material")}
+              >
+                <p>{material}</p>
+              </AccordionItem>
+            ) : null}
+            <AccordionItem
+              title="Delivery"
+              open={openSection === "delivery"}
+              onToggle={() => setOpenSection(openSection === "delivery" ? null : "delivery")}
+            >
+              <p>{deliverySummary}</p>
+              <Link className="pdp-accordion-link" href="/delivery" prefetch={false}>
+                View delivery information →
+              </Link>
+            </AccordionItem>
+            <AccordionItem
+              title="Returns"
+              open={openSection === "returns"}
+              onToggle={() => setOpenSection(openSection === "returns" ? null : "returns")}
+            >
+              <p>Un-dispatched orders can be cancelled on request. Change-of-mind returns and size exchanges apply within 14 days of delivery for unworn items in original condition — contact us before posting anything back.</p>
+              <Link className="pdp-accordion-link" href="/returns" prefetch={false}>
+                View returns information →
+              </Link>
+            </AccordionItem>
+          </div>
+        )}
       </aside>
 
     </section>

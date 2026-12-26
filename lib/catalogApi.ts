@@ -1,4 +1,11 @@
-import type { Product } from "@/lib/types";
+import type {
+  Product,
+  ProductMediaAsset,
+  ProductMediaGroup,
+  ProductMediaPresence,
+  ProductMediaRouteType,
+  ProductMediaSectionPayload,
+} from "@/lib/types";
 import { getCustomerPurchaseSizes, normalizePurchaseSizes } from "@/lib/productSizes";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 import {
@@ -34,6 +41,30 @@ type CatalogOption = {
   position?: number | null;
 };
 
+type CatalogMediaAsset = {
+  id?: string | number | null;
+  media_group?: string | null;
+  mediaGroup?: string | null;
+  media_type?: string | null;
+  mediaType?: string | null;
+  position?: number | null;
+  r2_key?: string | null;
+  r2Key?: string | null;
+  url?: string | null;
+  thumb_r2_key?: string | null;
+  thumbR2Key?: string | null;
+  thumb_url?: string | null;
+  thumbUrl?: string | null;
+  poster_r2_key?: string | null;
+  posterR2Key?: string | null;
+  poster_url?: string | null;
+  posterUrl?: string | null;
+  width?: number | null;
+  height?: number | null;
+  duration_sec?: number | null;
+  durationSec?: number | null;
+};
+
 type CatalogProduct = {
   id?: number | string;
   product_code?: string | null;
@@ -41,6 +72,12 @@ type CatalogProduct = {
   title?: string | null;
   subtitle?: string | null;
   description?: string | null;
+  seo_description?: string | null;
+  seoDescription?: string | null;
+  specs_json?: string | null;
+  specs?: Record<string, string> | null;
+  collector_uid?: string | null;
+  collectorUid?: string | null;
   category?: string | null;
   subcategory?: string | null;
   brand?: string | null;
@@ -59,6 +96,10 @@ type CatalogProduct = {
   sort_order?: number | null;
   images?: CatalogImage[] | null;
   options?: CatalogOption[] | null;
+  mediaPresence?: Partial<ProductMediaPresence> | null;
+  media_presence?: Partial<ProductMediaPresence> | null;
+  media_assets?: CatalogMediaAsset[] | null;
+  mediaAssets?: CatalogMediaAsset[] | null;
 };
 
 type CatalogResponse = {
@@ -79,6 +120,21 @@ type CatalogResponse = {
 
 type ProductResponse = {
   product?: CatalogProduct;
+};
+
+type ProductMediaSectionApiResponse = {
+  product?: {
+    productCode?: string | null;
+    product_code?: string | null;
+    slug?: string | null;
+    title?: string | null;
+    category?: string | null;
+    subcategory?: string | null;
+    isCollectorProduct?: boolean;
+  };
+  mediaType?: string | null;
+  mediaGroup?: string | null;
+  items?: CatalogMediaAsset[] | null;
 };
 
 type SitemapProductsResponse = {
@@ -179,6 +235,42 @@ export async function fetchCatalogProductBySlug(slug: string): Promise<Product |
     [productCacheTag(slug)],
   );
   return response?.product ? mapCatalogProduct(response.product) : null;
+}
+
+export async function fetchProductMediaSection(
+  slug: string,
+  mediaType: ProductMediaRouteType,
+): Promise<ProductMediaSectionPayload | null> {
+  const response = await requestCatalog<ProductMediaSectionApiResponse>(
+    `/product/${encodeURIComponent(slug)}/media/${encodeURIComponent(mediaType)}`,
+    {},
+    600,
+    false,
+    [productCacheTag(slug)],
+  );
+  if (!response?.product || !Array.isArray(response.items) || response.items.length === 0) {
+    return null;
+  }
+  const items = mapMediaAssets(response.items);
+  if (items.length === 0) return null;
+  const mediaGroup = cleanText(response.mediaGroup).toLowerCase() as ProductMediaGroup;
+  if (!ALLOWED_MEDIA_GROUPS.has(mediaGroup)) return null;
+  const category = toSlug(response.product.category) || "uncategorised";
+  const style = toSlug(response.product.subcategory) || category;
+
+  return {
+    product: {
+      productCode: cleanText(response.product.productCode ?? response.product.product_code),
+      slug: cleanText(response.product.slug) || slug,
+      title: cleanText(response.product.title) || slug,
+      category,
+      style,
+      isCollectorProduct: Boolean(response.product.isCollectorProduct),
+    },
+    mediaType,
+    mediaGroup,
+    items,
+  };
 }
 
 export async function fetchCatalogSizeOptionsBySlug(slug: string): Promise<string[] | null> {
@@ -328,6 +420,24 @@ function mapCatalogProduct(product: CatalogProduct): Product {
   const priceUSD = toPrice(product.priceUsd ?? product.price_usd) || priceGBP * 9 / 7;
   const productDetails = toFactList(product.productDetails ?? product.product_details);
   const sizeFit = toFactList(product.sizeFit ?? product.size_fit);
+  const productSpecs = parseProductSpecs(product.specs ?? product.specs_json);
+  const seoDescription = cleanText(product.seoDescription ?? product.seo_description);
+  const mediaAssets = mapMediaAssets(product.mediaAssets ?? product.media_assets);
+  const rawPresence = product.mediaPresence ?? product.media_presence;
+  const mediaPresence: ProductMediaPresence = {
+    size_chart: Boolean(rawPresence?.size_chart) || mediaAssets.some((a) => a.mediaGroup === "size_chart"),
+    detail: Boolean(rawPresence?.detail) || mediaAssets.some((a) => a.mediaGroup === "detail"),
+    model: Boolean(rawPresence?.model) || mediaAssets.some((a) => a.mediaGroup === "model"),
+    product_video: Boolean(rawPresence?.product_video) || mediaAssets.some((a) => a.mediaGroup === "product_video"),
+    manufacturing: Boolean(rawPresence?.manufacturing) || mediaAssets.some((a) => a.mediaGroup === "manufacturing"),
+  };
+  const hasAnyMediaPresence = Object.values(mediaPresence).some(Boolean);
+  const isCollectorProduct = Boolean(
+    cleanText(product.collectorUid ?? product.collector_uid)
+    || hasAnyMediaPresence
+    || mediaAssets.length > 0
+    || Object.keys(productSpecs).length > 0,
+  );
 
   return {
     id: productCode,
@@ -347,13 +457,79 @@ function mapCatalogProduct(product: CatalogProduct): Product {
     sizes: getCustomerPurchaseSizes(category, getSupplierSizes(product.options)),
     shortDescription: cleanText(product.subtitle) || cleanText(product.description) || title,
     description: cleanText(product.description) || cleanText(product.subtitle) || title,
+    ...(seoDescription ? { seoDescription } : {}),
     ...(productDetails.length ? { productDetails } : {}),
+    ...(Object.keys(productSpecs).length ? { productSpecs } : {}),
+    ...(hasAnyMediaPresence ? { mediaPresence } : {}),
+    ...(mediaAssets.length ? { mediaAssets } : {}),
+    ...(isCollectorProduct ? { isCollectorProduct: true } : {}),
     ...(sizeFit.length ? { sizeFit } : {}),
     ...(cleanText(product.material) ? { material: cleanText(product.material) } : {}),
     ...(cleanText(product.status) ? { status: cleanText(product.status).toLowerCase() } : {}),
     featured: Number(product.sort_order || 0) <= 10,
     newIn: true,
   };
+}
+
+const ALLOWED_MEDIA_GROUPS = new Set<ProductMediaGroup>([
+  "detail",
+  "model",
+  "size_chart",
+  "product_video",
+  "manufacturing",
+]);
+
+function parseProductSpecs(raw: unknown): Record<string, string> {
+  let obj: unknown = raw;
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    const key = cleanText(k);
+    const val = cleanText(String(v ?? ""));
+    if (!key || !val) continue;
+    // Never include Available Sizes inside Product Specifications.
+    if (/^(?:available\s+sizes?|sizes?|size\s+range|sizing|尺码)$/i.test(key)) continue;
+    result[key] = val;
+  }
+  return result;
+}
+
+function mapMediaAssets(raw: CatalogMediaAsset[] | null | undefined): ProductMediaAsset[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const mapped: ProductMediaAsset[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item) continue;
+    const group = cleanText(item.mediaGroup ?? item.media_group).toLowerCase() as ProductMediaGroup;
+    if (!ALLOWED_MEDIA_GROUPS.has(group)) continue;
+    const mediaType = cleanText(item.mediaType ?? item.media_type).toLowerCase() === "video" ? "video" : "image";
+    const url = cleanText(item.url) || imageFromKey(item.r2Key ?? item.r2_key);
+    if (!url) continue;
+    const thumbUrl = cleanText(item.thumbUrl ?? item.thumb_url) || imageFromKey(item.thumbR2Key ?? item.thumb_r2_key);
+    const posterUrl = cleanText(item.posterUrl ?? item.poster_url) || imageFromKey(item.posterR2Key ?? item.poster_r2_key);
+    mapped.push({
+      id: item.id !== undefined && item.id !== null ? String(item.id) : `${group}-${i}`,
+      mediaGroup: group,
+      mediaType,
+      position: Number.isFinite(Number(item.position)) ? Number(item.position) : i,
+      url,
+      ...(thumbUrl ? { thumbUrl } : {}),
+      ...(posterUrl ? { posterUrl } : {}),
+      ...(Number.isFinite(Number(item.width)) ? { width: Number(item.width) } : {}),
+      ...(Number.isFinite(Number(item.height)) ? { height: Number(item.height) } : {}),
+      ...(Number.isFinite(Number(item.durationSec ?? item.duration_sec))
+        ? { durationSec: Number(item.durationSec ?? item.duration_sec) }
+        : {}),
+    });
+  }
+  return mapped.sort((a, b) => a.position - b.position);
 }
 
 function toFactList(value: unknown): string[] {
