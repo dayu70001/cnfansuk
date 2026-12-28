@@ -8428,8 +8428,9 @@ main:has(> .checkout-flow) {
   --pdp-muted: #817d76;
   --pdp-line: #dfdbd4;
   display: grid;
-  grid-template-columns: minmax(0, 58%) minmax(0, 42%);
-  gap: 0 56px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 0 clamp(32px, 4vw, 56px);
+  align-items: start;
   padding-top: 48px;
   padding-bottom: 72px;
   color: var(--pdp-ink);
@@ -9043,9 +9044,35 @@ a:focus-visible {
 }
 
 @media (min-width: 861px) {
+  /* Unified PC PDP layout for ALL products (10004 collector + historical):
+     Matches .pdp-seo-breadcrumb container (max 1240px, 20px min side gutters),
+     enforces 1.1:1 gallery-to-info ratio with full-width gallery and right column. */
+  .pdp,
+  .pdp.wrap {
+    width: min(1240px, calc(100% - 40px));
+    max-width: 1240px;
+    margin-inline: auto;
+    padding-top: 20px;
+    padding-bottom: 72px;
+    padding-inline: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: clamp(32px, 4vw, 56px);
+    row-gap: 0;
+    align-items: start;
+  }
+
   .pdp-gallery {
-    width: min(100%, 540px);
-    justify-self: center;
+    width: 100%;
+    max-width: none;
+    justify-self: stretch;
+    align-self: start;
+  }
+
+  .pdp-info {
+    width: 100%;
+    max-width: none;
+    justify-self: stretch;
     align-self: start;
   }
 
@@ -13000,6 +13027,46 @@ body:has(.pdp-media-page) footer {
   cursor: zoom-in;
 }
 
+/* Construction Details only: 2-column grid on PC & mobile, odd last image centered at normal column width */
+.pdp-v15-photo-grid.is-two-col .pdp-v15-photo-tile {
+  flex: 0 0 calc((100% - 10px) / 2);
+  max-width: calc((100% - 10px) / 2);
+}
+
+/* Standalone media lightbox semi-transparent overlay (scoped so main PDP .pdp-lightbox stays untouched) */
+.pdp-lightbox.pdp-media-lightbox {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.pdp-lightbox.pdp-media-lightbox::backdrop {
+  background: transparent;
+}
+
+.pdp-lightbox.pdp-media-lightbox .pdp-lightbox-topbar,
+.pdp-lightbox.pdp-media-lightbox .pdp-lightbox-footer {
+  background: transparent;
+}
+
+.pdp-lightbox.pdp-media-lightbox .pdp-lightbox-stage img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.pdp-lightbox.pdp-media-lightbox .pdp-lightbox-stage.is-zoomed img {
+  max-width: none;
+  max-height: none;
+}
+
+.pdp-lightbox.pdp-media-lightbox .pdp-lightbox-count {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
+}
+
 .pdp-v15-photo-tile img {
   display: block;
   width: 100%;
@@ -13223,6 +13290,11 @@ body:has(.pdp-media-page) footer {
     max-width: calc((100% - 12px) / 3);
   }
 
+  .pdp-v15-photo-grid.is-two-col .pdp-v15-photo-tile {
+    flex: 0 0 calc((100% - 6px) / 2);
+    max-width: calc((100% - 6px) / 2);
+  }
+
   .pdp-v15-video-grid.is-single,
   .pdp-v15-video-grid.is-multi {
     grid-template-columns: minmax(0, 1fr);
@@ -13274,42 +13346,5 @@ body:has(.pdp-media-page) footer {
     min-height: 28px;
     padding-top: 4px;
     padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
-  }
-}
-
-/* ── V1.6.2 PC Responsive Layout (10004 New Collector Products Only — Width + Height Aware) ── */
-
-@media (min-width: 861px) {
-  .pdp:has(.pdp-collector-minimal) {
-    --pdp-collector-gap: clamp(36px, 4.2vw, 68px);
-    /* Size 1:1 gallery simultaneously from available container width AND browser viewport height.
-       Shrinks cleanly on short laptops (e.g. 1280x720, 1536x864, 1920x900) and scales up on tall screens
-       (1920x1080, 2560x1440) without locking to a fixed 690px or creating dead left whitespace. */
-    --pdp-collector-gallery-size: clamp(
-      360px,
-      min(50%, 640px, calc((100dvh - 144px) * 0.80)),
-      640px
-    );
-    width: min(1240px, calc(100% - 40px));
-    max-width: 1240px;
-    padding-top: 18px;
-    padding-left: 0;
-    padding-right: 0;
-    grid-template-columns: var(--pdp-collector-gallery-size) minmax(340px, 1fr);
-    column-gap: var(--pdp-collector-gap);
-    align-items: start;
-  }
-
-  .pdp:has(.pdp-collector-minimal) .pdp-gallery {
-    width: 100%;
-    max-width: none;
-    justify-self: start;
-    align-self: start;
-  }
-
-  .pdp:has(.pdp-collector-minimal) .pdp-info {
-    width: 100%;
-    max-width: 560px;
-    justify-self: start;
   }
 }

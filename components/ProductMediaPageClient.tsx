@@ -233,6 +233,11 @@ export function ProductMediaPageClient({
     const img = lightboxImgRef.current;
     const stage = stageRef.current;
     if (zoomScale === 1 && img && stage) {
+      const imgRect = img.getBoundingClientRect();
+      if (imgRect.width > 10 && imgRect.height > 10) {
+        setBaseFitSize({ w: imgRect.width, h: imgRect.height });
+        return;
+      }
       const stageRect = stage.getBoundingClientRect();
       const natW = img.naturalWidth || stageRect.width;
       const natH = img.naturalHeight || stageRect.height;
@@ -372,6 +377,7 @@ export function ProductMediaPageClient({
                   <img
                     src={chart.url}
                     alt={`${product.title} size chart ${index + 1}`}
+                    loading={index === 0 ? "eager" : "lazy"}
                     decoding="async"
                   />
                 </button>
@@ -405,6 +411,7 @@ export function ProductMediaPageClient({
             {images.length > 0 ? (
               <PhotoGrid
                 items={images}
+                columns={2}
                 productTitle={product.title}
                 sectionTitle={title}
                 onSelect={(index, el) => openPhotoLightbox(images, index, el)}
@@ -424,10 +431,10 @@ export function ProductMediaPageClient({
         ) : null}
       </div>
 
-      {/* Unified viewport-locked lightbox reusing the main storefront .pdp-lightbox geometry */}
+      {/* Standalone media lightbox with semi-transparent overlay (main PDP lightbox untouched) */}
       <dialog
         ref={dialogRef}
-        className="pdp-lightbox"
+        className="pdp-lightbox pdp-media-lightbox"
         aria-label={`${title} full-size image`}
         onCancel={(event) => {
           event.preventDefault();
@@ -494,6 +501,11 @@ export function ProductMediaPageClient({
               <div
                 ref={stageRef}
                 className={isZoomed ? "pdp-lightbox-stage is-zoomed" : "pdp-lightbox-stage"}
+                onClick={(event) => {
+                  if (!isZoomed && event.target === event.currentTarget) {
+                    closePhotoLightbox();
+                  }
+                }}
                 onTouchStart={handleLightboxTouchStart}
                 onTouchEnd={handleLightboxTouchEnd}
               >
@@ -551,18 +563,21 @@ export function ProductMediaPageClient({
 
 function PhotoGrid({
   items,
+  columns = 3,
   productTitle,
   sectionTitle,
   onSelect,
 }: {
   items: ProductMediaAsset[];
+  columns?: 2 | 3;
   productTitle: string;
   sectionTitle: string;
   onSelect: (index: number, triggerEl: HTMLElement) => void;
 }) {
   if (!items.length) return null;
+  const gridClass = columns === 2 ? "pdp-v15-photo-grid is-two-col" : "pdp-v15-photo-grid";
   return (
-    <div className="pdp-v15-photo-grid" data-count={items.length}>
+    <div className={gridClass} data-count={items.length} data-columns={columns}>
       {items.map((photo, index) => (
         <button
           key={photo.id || `${sectionTitle}-${index}`}
