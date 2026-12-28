@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_NAME}`,
   },
   description:
-    "CNFans UK (cnfans.co.uk) is an independent direct clothing store selling outerwear, hoodies, tops, trousers and sets from one item with UK, Europe and US delivery.",
+    "Shop everyday apparel from CNFans UK, including hoodies, jackets, trousers, tops and matching sets. Source-direct clothing with UK and Europe delivery support.",
   applicationName: SITE_NAME,
   openGraph: {
     type: "website",

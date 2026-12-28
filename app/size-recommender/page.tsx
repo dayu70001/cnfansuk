@@ -7,7 +7,7 @@ import { buildGuideMetadata } from "@/lib/seoPage";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const pageDescription =
-  "Free browser-based CNFans UK menswear size calculator: enter height (140–210 cm), weight (40–160 kg), body chest (70–150 cm) and fit preference for an approximate M–XXL starting size with no signup.";
+  "Use height, weight, chest measurement and preferred fit to get an approximate M, L, XL or XXL CNFans clothing size recommendation.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/size-recommender",
@@ -48,10 +48,8 @@ export default function SizeRecommenderPage() {
         <p className="eyebrow">CNFANS UK sizing tool</p>
         <h1>CNFANS Size Recommender</h1>
         <p className="seo-lead">
-          The CNFANS UK Size Recommender is a free, no-signup calculator that uses body chest first (70–150 cm), with
-          height (140–210 cm), weight (40–160 kg) and preferred fit (Slim, Regular or Relaxed), to estimate an
-          approximate M–XXL menswear starting size. All calculations run locally in your browser without saving your
-          measurements; treat the output as a starting reference, not a promise of fit.
+          Add your measurements and preferred fit for an approximate starting point across M–XXL men&rsquo;s clothing. The
+          estimate uses body chest first, with height and weight as secondary references. Treat it as a starting reference, not a promise of fit.
         </p>
       </header>
 

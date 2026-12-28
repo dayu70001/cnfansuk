@@ -32,15 +32,15 @@ const sizeGuideSchemas = [
 const measureGroups = [
   {
     title: "Tops",
-    points: ["Flat Chest Width (pit-to-pit, not full chest circumference)", "Shoulder", "Body Length", "Sleeve Length"],
+    points: ["Chest", "Shoulder", "Length", "Sleeve"],
   },
   {
     title: "Bottoms",
-    points: ["Flat Waist Width (across waistband, not full waist circumference)", "Hip", "Inseam", "Trouser Length"],
+    points: ["Waist", "Hip", "Inseam", "Length"],
   },
   {
     title: "Co-ords & Sets",
-    points: ["Check both top (chest, length, sleeve) and bottom (waist, length) flat measurements separately"],
+    points: ["Check both top and bottom measurements"],
   },
 ];
 
@@ -57,13 +57,13 @@ export default function SizeGuidePage() {
       <JsonLd data={sizeGuideSchemas} />
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
-          <p className="support-kicker">Quick measurement checklist</p>
+          <p className="support-kicker">Support</p>
           <h1>Size Guide</h1>
         </div>
         <p>
-          Use flat garment measurements in centimetres as your main sizing reference before ordering. For category-by-category
-          fit notes, read our <Link href="/cnfans-size-guide" prefetch={false}>full CNFANS UK Size Guide</Link>, or calculate an M–XXL
-          menswear starting size in the <Link href="/size-recommender" prefetch={false}>Size Recommender</Link>.
+          Use product measurements as the main reference before ordering. See our{" "}
+          <Link href="/cnfans-size-guide" prefetch={false}>CNFANS UK Size Guide</Link> or{" "}
+          <Link href="/size-recommender" prefetch={false}>Size Recommender</Link> for more sizing help.
         </p>
       </section>
 

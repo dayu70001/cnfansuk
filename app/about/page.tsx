@@ -9,7 +9,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 export const revalidate = 3600;
 
 const pageDescription =
-  "CNFANS UK (cnfans.co.uk) is an independent clothing retailer separate from CNFans.com, offering retail from one item, wholesale discounts, custom requests and delivery to 29 UK, European and US destinations.";
+  "Meet CNFANS UK, an independent clothing retailer with its own clothing factory, retail from one item, wholesale, custom requests and international delivery.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/about",
@@ -72,10 +72,8 @@ export default async function AboutPage() {
           <h1>Factory-Direct Clothing for the UK &amp; Europe</h1>
         </div>
         <p>
-          CNFANS UK (cnfans.co.uk) is an independent clothing retailer serving customers across the UK, Europe and the US
-          — completely separate from CNFans.com. We operate our own clothing factory alongside family factories and
-          manufacturing partners, offering direct retail from one item, wholesale discounts and custom enquiries with new
-          styles added each week.
+          CNFANS UK is an independent clothing retailer serving customers across the UK, Europe and the US. We operate our
+          own clothing factory alongside manufacturing partners, adding new clothing styles to our catalogue each week.
         </p>
       </section>
 
@@ -107,8 +105,9 @@ export default async function AboutPage() {
         <h2>Production, wholesale and custom sourcing</h2>
         <div className="about-story-copy">
           <p>
-            CNFANS UK supports single-item retail from one piece, quantity-based wholesale pricing and pre-agreed custom
-            clothing requests, with options, pricing and lead time confirmed before ordering.
+            Every order can start from one item for everyday retail. Customers planning larger quantities can enquire about
+            wholesale pricing and quantity-based discounts, or discuss a custom clothing request where options, pricing and
+            timing are confirmed beforehand.
           </p>
           <p>
             If you are looking for a particular silhouette, you can also send a reference image through our support channels
@@ -122,9 +121,10 @@ export default async function AboutPage() {
         <h2>Sizing help and order preparation</h2>
         <div className="about-story-copy">
           <p>
-            Normal order preparation or production takes {BUSINESS_POLICY.preparationEstimate}, and customers can request
-            sizing guidance before checkout using height, weight, preferred fit and flat garment measurements.{" "}
-            {BUSINESS_POLICY.preDispatchReviewStatement} {BUSINESS_POLICY.referenceImageBoundary}
+            Before ordering, customers can discuss sizing using their height, weight, preferred fit and the flat
+            measurements of a garment that already fits well. Normal preparation or production usually takes{" "}
+            {BUSINESS_POLICY.preparationEstimate}. {BUSINESS_POLICY.preDispatchReviewStatement}{" "}
+            {BUSINESS_POLICY.referenceImageBoundary}
           </p>
           <p>
             For step-by-step checkout guidance, see <Link href="/how-to-order" prefetch={false}>How to Order</Link>. For full shipping rates,

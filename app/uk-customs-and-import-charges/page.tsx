@@ -6,12 +6,13 @@ import { buildGuideMetadata } from "@/lib/seoPage";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const pageDescription =
-  "Learn what to expect about customs and import charges on CNFans UK orders delivered in the UK under our current delivery arrangement, where VAT and customs duties are included across all available routes.";
+  "Learn what to expect about customs and import charges on CNFans UK orders delivered in the UK under our current delivery arrangement.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/uk-customs-and-import-charges",
   title: "UK Customs & Import Charges | CNFans UK",
-  description: "Learn what to expect about customs and import charges on CNFans UK orders delivered in the UK under our current delivery arrangement, where VAT and customs duties are included across all available routes.",
+  description:
+    "Learn what to expect about customs and import charges on CNFans UK orders delivered in the UK under our current delivery arrangement.",
 });
 
 const customsSchemas = [
@@ -43,8 +44,8 @@ export default function UkCustomsAndImportChargesPage() {
           <h1>UK Customs &amp; Import Charges</h1>
         </div>
         <p>
-          No — under our current delivery process, customers are not asked to pay additional customs or import charges when their order is delivered.{" "}
-          {BUSINESS_POLICY.vatAndDutiesStatement}
+          For UK orders, CNFANS UK uses a dedicated delivery arrangement. Under our current delivery process, customers are
+          not asked to pay additional customs or import charges when their order is delivered.
         </p>
       </section>
 

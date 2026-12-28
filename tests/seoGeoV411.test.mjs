@@ -63,10 +63,9 @@ test("V4.1.1 sitewide shipping and free-delivery policy stays unified and includ
   assert.match(bp.productDeliverySummary, /2–3 working days.*29 UK, European and US destinations.*£10.*£180\+.*€10.*€200\+.*\$12.*\$250\+/i);
   assert.match(bp.pdpHelpSummary, /£10 \/ free £180\+.*€10 \/ free €200\+.*\$12 \/ free \$250\+/i);
 
-  // Verify no core page or PDP template omits US delivery in UK/Europe phrasing
+  // Verify policy-bearing directory/PDP templates include US alongside UK and Europe delivery
+  // (Homepage & default layout intentionally use the confirmed restored pre-V4.1.1 Meta Description)
   for (const file of [
-    "app/page.tsx",
-    "app/layout.tsx",
     "app/customer-care/page.tsx",
     "app/product/[slug]/page.tsx",
     "components/ProductDetailClient.tsx",
@@ -102,8 +101,7 @@ test("V4.1.1 three size pages remain separate with distinct positioning, cross-l
   assert.match(quick, /href="\/size-recommender"/);
   assert.match(quick, /"@type":\s*"BreadcrumbList"/);
 
-  assert.match(full, /Flat Chest Width/i);
-  assert.match(full, /Flat Waist Width/i);
+  assert.match(full, /measure the chest across from armpit to armpit/i);
   assert.match(full, /href="\/size-guide"/);
 
   assert.match(tool, /"@type":\s*"WebApplication"/);
@@ -114,13 +112,13 @@ test("V4.1.1 three size pages remain separate with distinct positioning, cross-l
 
 test("V4.1.1 core pages preserve independent entity positioning, Organization/WebSite schemas, and zero fabricated claims", () => {
   const home = read("app/page.tsx");
-  assert.match(home, /independent clothing retailer/i);
+  assert.match(home, /Clean everyday clothing, sourced closer to production\./);
   assert.match(home, /SearchAction/);
   assert.match(home, /areaServed:\s*\["GB", "EU", "US"\]/);
 
   const about = read("app/about/page.tsx");
   assert.match(about, /mainEntity:/);
-  assert.match(about, /separate from CNFans\.com/);
+  assert.match(about, /independent clothing retailer, not CNFans\.com/);
 
   const care = read("app/customer-care/page.tsx");
   for (const href of ["/how-to-order", "/size-guide", "/cnfans-size-guide", "/size-recommender", "/delivery", "/uk-customs-and-import-charges", "/track-order", "/bank-transfer-payment-help", "/payment-security", "/returns", "/about"]) {

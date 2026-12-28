@@ -5,12 +5,13 @@ import { buildGuideMetadata } from "@/lib/seoPage";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const pageDescription =
-  "Online website payment is temporarily unavailable on CNFans UK—submitting checkout records your order request without taking payment. Confirm details via WhatsApp from the Payment step.";
+  "Find out what happens after placing a CNFans UK order, how to contact us on WhatsApp and how to ask about an existing order safely.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/bank-transfer-payment-help",
   title: "Order and Payment Help | CNFans UK",
-  description: "Online website payment is temporarily unavailable on CNFans UK—submitting checkout records your order request without taking payment. Confirm details via WhatsApp from the Payment step.",
+  description:
+    "Find out what happens after placing a CNFans UK order, how to contact us on WhatsApp and how to ask about an existing order safely.",
 });
 
 const paymentHelpSchemas = [

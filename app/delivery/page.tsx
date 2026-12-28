@@ -16,7 +16,8 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const shippingSnapshot = getShippingPolicySnapshot();
 
-const pageDescription = `CNFANS UK ships to ${shippingSnapshot.confirmedCountryCount} UK, European and US destinations with VAT & duties included. Standard delivery from ${shippingSnapshot.prices.ukRoyalMail} UK (free ${shippingSnapshot.thresholds.GBP}+), ${shippingSnapshot.prices.euStandard} EU (free ${shippingSnapshot.thresholds.EUR}+) and ${shippingSnapshot.prices.usUsps} US (free ${shippingSnapshot.thresholds.USD}+).`;
+const pageDescription =
+  "Check CNFANS UK delivery services, country-specific shipping rates for the UK, Europe and the US, transit estimates, free-delivery eligibility and included VAT & customs duties.";
 
 export const metadata: Metadata = buildGuideMetadata({
   path: "/delivery",
@@ -250,9 +251,12 @@ export default function DeliveryPage() {
       <section className="support-hero support-hero-compact">
         <div className="support-hero-title">
           <p className="support-kicker">Support</p>
-          <h1>Delivery &amp; Shipping</h1>
+          <h1>Delivery</h1>
         </div>
-        <p>{BUSINESS_POLICY.deliveryHeroSummary}</p>
+        <p>
+          Multi-carrier shipping options across the United Kingdom, Europe and the United States — synced directly with
+          Checkout pricing and free-delivery rules. {BUSINESS_POLICY.vatAndDutiesStatement}
+        </p>
         <nav className="seo-toc" aria-label="Delivery sections">
           <a href="#country-rates">Check your country</a>
           <a href="#shipping-groups">Rates &amp; free delivery</a>

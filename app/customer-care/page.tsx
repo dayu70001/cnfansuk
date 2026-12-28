@@ -128,17 +128,13 @@ export default function CustomerCarePage() {
           <p className="support-kicker">Support</p>
           <h1>Customer Care</h1>
         </div>
-        <p>
-          Use the CNFANS UK Help Centre to find direct answers on ordering, sizing tools, 29-country UK, European and US
-          shipping, payment confirmation, order tracking and returns.
-        </p>
+        <p>Find help before and after placing a CNFANS UK order.</p>
       </section>
 
       <section className="care-overview">
         <p>
-          Choose the topic that matches what you need. If your question is about an existing order, include your CNFANS
-          UK order number when contacting support—and note that CNFANS.co.uk is an independent clothing retailer separate
-          from CNFans.com.
+          Choose the topic that matches what you need. If your question is about an existing order, please include your
+          CNFANS UK order number when contacting support.
         </p>
       </section>
 
