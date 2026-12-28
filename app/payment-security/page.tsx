@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const pageDescription =
-  "Online website payment is temporarily unavailable on CNFans UK: checkout records an order request without taking payment, orders are confirmed via WhatsApp, and sensitive banking details are never requested.";
+  "Current CNFans UK order and payment information, including WhatsApp confirmation and ways to protect your details.";
 
 export const metadata: Metadata = {
   title: { absolute: "Payment & Security | CNFans UK" },
@@ -43,31 +43,30 @@ export default function PaymentSecurityPage() {
       <section className="policy-section">
         <h2>Current payment arrangements</h2>
         <p>
-          Online payment through the website is temporarily unavailable, so submitting a CNFANS UK order records your
-          request without taking payment. Use the WhatsApp button shown on the Payment step to confirm your order and
-          receive the next steps—for step-by-step confirmation help, see{" "}
+          Online payment through the website is temporarily unavailable. Submitting an order records your request but does
+          not take payment. Please use the WhatsApp button shown on the Payment step to confirm your order and receive the next steps. For step-by-step help, see{" "}
           <Link href="/bank-transfer-payment-help" prefetch={false}>Order and Payment Help</Link>.
         </p>
         <p>
-          Never send passwords, bank login information, full card details or one-time verification codes in any message.
+          Do not send passwords, bank login information, full card details or one-time verification codes in a message.
         </p>
       </section>
 
       <section className="policy-section">
-        <h2>Order review &amp; status boundaries</h2>
+        <h2>Order review</h2>
         <p>
-          An order number confirms only that your order request was recorded—it does not mean payment has been taken or
-          that processing has started. We review order details with you on WhatsApp before processing, and you can check
-          recorded order status anytime on <Link href="/track-order" prefetch={false}>Track Your Order</Link>.
+          We review order details with you on WhatsApp before processing. An order number confirms that an order request was
+          recorded; it does not mean that payment was taken or that the order has been confirmed. You can check recorded
+          order status on <Link href="/track-order" prefetch={false}>Track Your Order</Link>.
         </p>
       </section>
 
       <section className="policy-section">
-        <h2>Payment issues &amp; verification</h2>
+        <h2>Payment issues</h2>
         <p>
           For questions about a new or existing order, contact us through the <Link href="/contact" prefetch={false}>Contact page</Link> and
-          include your CNFANS UK order number. If you have already made a payment for an existing order, contact us first
-          and do not send a duplicate payment while we check it.
+          include your order number. If you have already made a payment for an existing order, contact us before making any
+          further payment.
         </p>
       </section>
     </article>

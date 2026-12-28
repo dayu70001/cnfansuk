@@ -111,3 +111,9 @@
 - **批量写入与采集上架**：批量商品上架、修改、分类调整不得在每次单件写入时重读全量商品目录、重复上传相同 R2 对象或重复执行无变化 D1 写入。
 - **全局缓存失效与缓存分层**：公开只读目录/详情页可采用短周期带 Tag 的 Next Data Cache / ISR 与 Worker 版本化边缘缓存，并在后台写接口成功后执行精准 `revalidateTag` / `revalidatePath`；后台管理、购物车、Checkout、订单、客户隐私与支付响应严禁使用公开共享缓存（必须 `private, no-store`）；保留 V4.1.2 定向 `prefetch={false}` 策略。
 - **Sitemap 重建**：严禁每修改/上架一件商品就立即触发全表 D1 Sitemap 重建与 R2 覆写；必须通过持久化变更标记（`sitemap_refresh_state`）、合并刷新与跨实例租约锁避免并发重复重建，同时保留 R2 Last-Known-Good 快照与 50,000 URL 协议校验。
+
+## 11. 永久 SEO 内容防回归保护规范
+
+- **未经用户明确授权，不得修改已经上线的 SEO 内容、首页 H1、Meta Description、商品 URL、分类路径、Canonical、收录规则、结构化数据及 SEO 指南。**
+- 任何功能开发、性能优化、安全修复或界面微调均不得顺带改写首页品牌文案、Meta Description、已上线 SEO 指南正文或变更既有路由/规范链接/索引策略。
+- 首页核心 SEO 文案受自动化回归测试 `tests/seoContentRestoration.test.mjs` 保护；未经用户明确书面授权，不得修改或删除该测试，亦不得降低既有缓存、资源、安全与业务测试标准。
