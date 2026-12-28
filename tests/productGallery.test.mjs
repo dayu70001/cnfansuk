@@ -116,11 +116,11 @@ test("all product detail purchase buttons share one responsive layout and keep e
   assert.match(detailSource, /if \(!size\)\s*\{\s*setSizeError\(true\);\s*return false;/);
 });
 
-test("desktop product gallery is square, capped at 540px, thumbnail-free, and keeps purchase actions in two columns", () => {
+test("desktop product gallery is square, fills its 1.1fr column without a 540px cap, thumbnail-free, and keeps purchase actions in two columns", () => {
   const desktopRules = [...cssSource.matchAll(/@media \(min-width: 861px\) \{([\s\S]*?)\n\}/g)]
     .map((match) => match[1])
     .find((rules) => rules.includes(".pdp-gallery")) || "";
-  assert.match(desktopRules, /\.pdp-gallery\s*\{\s*width:\s*min\(100%,\s*540px\);\s*justify-self:\s*center;\s*align-self:\s*start;/);
+  assert.match(desktopRules, /\.pdp-gallery\s*\{\s*width:\s*100%;\s*max-width:\s*none;\s*justify-self:\s*stretch;\s*align-self:\s*start;/);
   assert.match(cssSource, /\.pdp-main-viewport\s*\{\s*width:\s*100%;\s*aspect-ratio:\s*1 \/ 1;/);
   assert.doesNotMatch(detailSource, /pdp-thumbs|pdp-thumb/);
   assert.doesNotMatch(cssSource, /\.pdp-thumbs|\.pdp-thumb/);
