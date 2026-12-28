@@ -117,3 +117,9 @@
 - **未经用户明确授权，不得修改已经上线的 SEO 内容、首页 H1、Meta Description、商品 URL、分类路径、Canonical、收录规则、结构化数据及 SEO 指南。**
 - 任何功能开发、性能优化、安全修复或界面微调均不得顺带改写首页品牌文案、Meta Description、已上线 SEO 指南正文或变更既有路由/规范链接/索引策略。
 - 首页核心 SEO 文案受自动化回归测试 `tests/seoContentRestoration.test.mjs` 保护；未经用户明确书面授权，不得修改或删除该测试，亦不得降低既有缓存、资源、安全与业务测试标准。
+
+## 12. 永久商品详情与采集翻译防回归保护规范（Collector V2.0.1）
+
+- 10004 采集上架商品的 `Product Details` 必须以独立条目列表（`<ul className="pdp-fact-list pdp-collector-description"><li>...</li></ul>`）逐条渲染，禁止回退为长段散文 `<p>` 块或合并条目；历史非采集商品保持原有 `FactList` 与手风琴结构不变。
+- `Product Specifications` 仅展示供应商明确给出的结构化字段，标准键名为 `Material`、`Construction`、`Colour`、`Fit`、`Weight`，严禁展示 `Gender`、`Available Sizes` / `Sizes` 或将 `Construction` 回退为 `Craftsmanship`。
+- 本规则受 `tests/collectorProductDetails.test.mjs` 与 10004 `tests/translation-rules-regression.test.mjs` 双重自动化回归保护，未经用户明确授权不得弱化或删除。
