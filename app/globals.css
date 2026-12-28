@@ -12866,17 +12866,16 @@ html.country-currency-modal-cooldown [data-page-type][data-visible="true"] {
 
 .pdp-collector-description {
   margin: 0 0 12px;
+  padding-left: 18px;
+  list-style: disc;
   color: var(--pdp-secondary, #55514c);
   font-size: 13.5px;
-  line-height: 1.68;
+  line-height: 1.65;
 }
 
-.pdp-collector-description p {
+.pdp-collector-description li {
   margin: 0;
-}
-
-.pdp-collector-description p + p {
-  margin-top: 10px;
+  padding-left: 2px;
 }
 
 .pdp-collector-specs {

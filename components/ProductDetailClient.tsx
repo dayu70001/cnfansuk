@@ -167,9 +167,24 @@ export function ProductDetailClient({
   const isCollectorLayout = Boolean(product.isCollectorProduct);
   const specEntries = useMemo(() => {
     if (!product.productSpecs) return [];
-    return Object.entries(product.productSpecs).filter(
-      ([key, val]) => key && val && !/^(?:available\s+sizes?|sizes?|size\s+range|sizing|尺码)$/i.test(key),
-    );
+    const seen = new Set<string>();
+    const out: Array<[string, string]> = [];
+    for (const [rawKey, rawVal] of Object.entries(product.productSpecs)) {
+      const trimmedKey = String(rawKey || "").trim();
+      const val = String(rawVal || "").trim();
+      if (!trimmedKey || !val) continue;
+      if (/^(?:available\s+sizes?|sizes?|size\s+range|sizing|尺码|gender|sex)$/i.test(trimmedKey)) continue;
+      const key = /^craftsmanship$/i.test(trimmedKey)
+        ? "Construction"
+        : /^color$/i.test(trimmedKey)
+          ? "Colour"
+          : trimmedKey;
+      const dedupeKey = key.toLowerCase();
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      out.push([key, val]);
+    }
+    return out;
   }, [product.productSpecs]);
   const mediaLinks = useMemo(() => {
     if (!isCollectorLayout) return [];
@@ -856,11 +871,11 @@ export function ProductDetailClient({
               onToggle={() => setOpenSection(openSection === "details" ? null : "details")}
             >
               {collectorParagraphs.length > 0 ? (
-                <div className="pdp-collector-description">
+                <ul className="pdp-fact-list pdp-collector-description">
                   {collectorParagraphs.map((paragraph, idx) => (
-                    <p key={`desc-${idx}`}>{paragraph}</p>
+                    <li key={`desc-${idx}`}>{paragraph}</li>
                   ))}
-                </div>
+                </ul>
               ) : null}
               {specEntries.length > 0 ? (
                 <dl className="pdp-collector-specs">
