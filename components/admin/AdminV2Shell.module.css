@@ -1,0 +1,374 @@
+.layout {
+  min-height: 100dvh;
+  display: flex;
+  background: #f4f6fa;
+  color: #17253b;
+  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+}
+
+/* Isolate Admin V2 from global storefront element rules (e.g. app/globals.css section 64-82px padding, main 70vh min-height) without modifying storefront CSS. */
+.layout section {
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+}
+
+.layout main {
+  min-height: 0;
+}
+
+.layout input[type="checkbox"],
+.layout input[type="radio"] {
+  width: auto;
+  padding: 0;
+  border: initial;
+  border-radius: initial;
+  background: initial;
+}
+
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  width: 216px;
+  background: #132238;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 14px 18px;
+  box-shadow: 2px 0 12px rgba(10, 22, 42, 0.14);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  margin-bottom: 28px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.brandMark {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #2f66d0;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.brandText {
+  min-width: 0;
+}
+
+.brandTitle {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  color: #ffffff;
+}
+
+.brandSub {
+  display: block;
+  font-size: 11px;
+  color: #9eb2cc;
+  margin-top: 2px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #d4dfee;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.navLink:hover {
+  background: #203550;
+  color: #ffffff;
+}
+
+.navLinkActive {
+  background: #26539e;
+  color: #ffffff;
+}
+
+.navLinkActive:hover {
+  background: #26539e;
+  color: #ffffff;
+}
+
+.navIcon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.sidebarFooter {
+  padding-top: 14px;
+  border-top: 1px solid #2b3f5a;
+}
+
+.logoutBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #d4dfee;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.logoutBtn:hover:not(:disabled) {
+  background: #203550;
+  color: #ffffff;
+}
+
+.logoutBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.contentWrap {
+  flex: 1;
+  min-width: 0;
+  padding-left: 216px;
+  display: flex;
+  flex-direction: column;
+}
+
+.contentInner {
+  width: 100%;
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 14px 18px 24px;
+}
+
+.moduleContainer {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.moduleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #ebf0f6;
+}
+
+.moduleTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #17253b;
+}
+
+.moduleSubtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #52637a;
+}
+
+/* Mobile header & drawer */
+.mobileBar {
+  display: none;
+}
+
+.mobileBackdrop {
+  display: none;
+}
+
+/* Login standalone wrapper */
+.loginWrap {
+  min-height: 100dvh;
+  background: #f4f6fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.loginCard {
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 12px;
+  padding: 32px 28px;
+  box-shadow: 0 8px 28px rgba(19, 34, 56, 0.08);
+}
+
+.loginBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.loginTitle {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #17253b;
+}
+
+.loginDesc {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: #52637a;
+}
+
+.loginField {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.loginField span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #40536d;
+  margin-bottom: 6px;
+}
+
+.loginField input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #cbd6e4;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #17253b;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.loginField input:focus {
+  outline: none;
+  border-color: #245ac6;
+  box-shadow: 0 0 0 3px rgba(36, 90, 198, 0.12);
+}
+
+.loginError {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fdf2f4;
+  border: 1px solid #f2cfd4;
+  color: #a32636;
+  font-size: 13px;
+}
+
+.loginSubmit {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: #245ac6;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loginSubmit:hover:not(:disabled) {
+  background: #1d4ca9;
+}
+
+.loginSubmit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 960px) {
+  .mobileBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    height: 52px;
+    padding: 0 14px;
+    background: #132238;
+    color: #ffffff;
+  }
+
+  .mobileMenuBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid #2b3f5a;
+    border-radius: 6px;
+    background: #1c314e;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    width: 236px;
+  }
+
+  .sidebarOpen {
+    transform: translateX(0);
+  }
+
+  .mobileBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 38;
+    background: rgba(19, 34, 56, 0.45);
+  }
+
+  .contentWrap {
+    padding-left: 0;
+  }
+
+  .contentInner {
+    padding: 10px 10px 20px;
+  }
+
+  .moduleContainer {
+    padding: 12px;
+  }
+}

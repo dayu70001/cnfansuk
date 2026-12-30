@@ -18,6 +18,17 @@ import {
 import { cleanupExpiredMediaUploads, handleMediaRequest } from "./mediaLibrary";
 import { handleCustomerCrm, handleMediaRelations } from "./customerCrm";
 import {
+  handleAdminOrderDeleteV2,
+  handleAdminOrderImageBlobV2,
+  handleAdminOrderItemGalleryV2,
+  handleAdminOrderMediaListV2,
+  handleAdminOrderMediaUnlinkV2,
+  handleAdminOrderPatchV2,
+  handleAdminOrdersListV2,
+  readAdminOrderDetailV2,
+  type AdminOrdersV2Helpers,
+} from "./adminOrdersV2";
+import {
   getDeliveryOption,
   getDeliveryOptionPrice,
   getCheckoutCurrency,
@@ -4066,68 +4077,27 @@ async function handleAdminProductUpdate(request: Request, env: WorkerEnv, produc
   return jsonResponse(request, { product: updated ? { ...mapProduct(updated), images: images.get(productCode) ?? [] } : null });
 }
 
-function orderStageSql() {
-  return `CASE
-    WHEN status = 'cancelled' THEN 'cancelled'
-    WHEN payment_confirmed_at IS NOT NULL OR status IN ('payment_confirmed', 'confirmed', 'paid', 'processing', 'shipped', 'completed') THEN 'payment_confirmed'
-    WHEN transfer_submitted_at IS NOT NULL OR status = 'payment_submitted' THEN 'payment_submitted'
-    WHEN payment_page_viewed_at IS NOT NULL OR status = 'awaiting_payment' THEN 'awaiting_payment'
-    ELSE 'created'
-  END`;
-}
-
-function adminOrderPayload(order: OrderRow) {
+function adminOrdersV2Helpers(): AdminOrdersV2Helpers {
   return {
-    ...order,
-    payment_stage: getOrderPaymentStage(order),
-    whatsapp_clicked: Boolean(order.whatsapp_clicked_at),
-    last_mile_carrier: savedOrderLastMileCarrier(order),
+    imageBaseUrl: IMAGE_BASE_URL,
+    storefrontBaseUrl: STOREFRONT_BASE_URL,
+    jsonResponse,
+    d1All,
+    d1First,
+    d1Run,
+    readBoundedJson,
+    savedOrderLastMileCarrier,
+    nextTimestamp: (prev) => nextProductUpdatedAt(prev),
+    getCurrencyPrice: (product, currency) => getCurrencyPrice(product as ProductRow, currency),
   };
 }
 
 async function handleAdminOrders(request: Request, env: WorkerEnv) {
-  const url = new URL(request.url);
-  const filters: string[] = [];
-  const values: D1Value[] = [];
-  const q = cleanText(url.searchParams.get("q"), 100);
-  const status = cleanText(url.searchParams.get("status"), 40);
-  if (q) {
-    filters.push("(order_number LIKE ? OR customer_name LIKE ? OR email LIKE ? OR phone LIKE ?)");
-    const term = `%${q}%`;
-    values.push(term, term, term, term);
-  }
-  if (status === "whatsapp_not_clicked") {
-    filters.push("whatsapp_clicked_at IS NULL");
-  } else if (["created", "awaiting_payment", "payment_submitted", "payment_confirmed", "cancelled"].includes(status)) {
-    filters.push(`${orderStageSql()} = ?`);
-    values.push(status);
-  }
-  const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
-  const limit = normaliseLimit(url.searchParams.get("limit"), 50, MAX_LIST_LIMIT);
-  const { results = [] } = await d1All<OrderRow>(
-    env,
-    { endpoint: "/admin/orders", label: "admin_orders_page", limit, offset: 0 },
-    `SELECT * FROM orders ${where} ORDER BY created_at DESC LIMIT ?`,
-    [...values, limit],
-  );
-  return jsonResponse(request, { orders: results.map(adminOrderPayload) });
+  return handleAdminOrdersListV2(request, env, adminOrdersV2Helpers());
 }
 
 async function readOrder(env: WorkerEnv, orderNumber: string) {
-  const order = await d1First<OrderRow>(
-    env,
-    { endpoint: "/admin/orders/:order_number", label: "admin_order_by_number", limit: 1, offset: 0 },
-    "SELECT * FROM orders WHERE order_number = ? LIMIT 1",
-    [orderNumber],
-  );
-  if (!order) return null;
-  const { results: items = [] } = await d1All<OrderItemRow>(
-    env,
-    { endpoint: "/admin/orders/:order_number", label: "admin_order_items" },
-    "SELECT * FROM order_items WHERE order_id = ? ORDER BY id",
-    [order.id],
-  );
-  return { ...adminOrderPayload(order), items };
+  return readAdminOrderDetailV2(env, orderNumber, adminOrdersV2Helpers());
 }
 
 function publicOrderPayload(order: OrderRow, items: OrderItemRow[]) {
@@ -4296,23 +4266,7 @@ async function handleAdminOrderStatus(request: Request, env: WorkerEnv, orderNum
 }
 
 async function handleAdminOrderDelete(request: Request, env: WorkerEnv, orderNumber: string) {
-  const existing = await d1First<{ id: string }>(
-    env,
-    { endpoint: "/admin/orders/:order_number", label: "admin_order_id_by_number", limit: 1, offset: 0 },
-    "SELECT id FROM orders WHERE order_number = ? LIMIT 1",
-    [orderNumber],
-  );
-  if (!existing) return jsonResponse(request, { error: "未找到订单" }, 404);
-
-  const results = await env.DB.batch([
-    env.DB.prepare("UPDATE crm_order_links SET relationship_status = 'unavailable', updated_at = CURRENT_TIMESTAMP WHERE order_number = ?").bind(orderNumber),
-    env.DB.prepare("UPDATE media_asset_orders SET relationship_status = 'unavailable', updated_at = CURRENT_TIMESTAMP WHERE order_number = ?").bind(orderNumber),
-    env.DB.prepare("DELETE FROM order_items WHERE order_id = ?").bind(existing.id),
-    env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(existing.id),
-  ]);
-  const deleted = results[3]?.meta.changes ?? 0;
-  if (!deleted) return jsonResponse(request, { error: "订单删除失败" }, 500);
-  return jsonResponse(request, { ok: true, orderNumber });
+  return handleAdminOrderDeleteV2(request, env, orderNumber, adminOrdersV2Helpers());
 }
 
 function extractClientIp(request: Request): string {
@@ -4623,6 +4577,34 @@ export default {
         return response;
       }
       if (pathname === "/admin/orders" && request.method === "GET") return handleAdminOrders(request, env);
+      const orderItemGalleryMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/items\/(\d+)\/gallery$/);
+      if (orderItemGalleryMatch && request.method === "GET") {
+        return handleAdminOrderItemGalleryV2(
+          request,
+          env,
+          decodeURIComponent(orderItemGalleryMatch[1]),
+          Number(orderItemGalleryMatch[2]),
+          adminOrdersV2Helpers(),
+        );
+      }
+      const orderImageBlobMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/image-blob$/);
+      if (orderImageBlobMatch && request.method === "GET") {
+        return handleAdminOrderImageBlobV2(request, env, decodeURIComponent(orderImageBlobMatch[1]), adminOrdersV2Helpers());
+      }
+      const orderMediaListMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/media$/);
+      if (orderMediaListMatch && request.method === "GET") {
+        return handleAdminOrderMediaListV2(request, env, decodeURIComponent(orderMediaListMatch[1]), adminOrdersV2Helpers());
+      }
+      const orderMediaItemMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/media\/([^/]+)$/);
+      if (orderMediaItemMatch && request.method === "DELETE") {
+        return handleAdminOrderMediaUnlinkV2(
+          request,
+          env,
+          decodeURIComponent(orderMediaItemMatch[1]),
+          decodeURIComponent(orderMediaItemMatch[2]),
+          adminOrdersV2Helpers(),
+        );
+      }
       const paymentConfirmedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-confirmed$/);
       if (paymentConfirmedMatch && request.method === "PATCH") {
         return handleAdminOrderPaymentConfirmed(request, env, decodeURIComponent(paymentConfirmedMatch[1]));
@@ -4631,6 +4613,7 @@ export default {
       if (orderStatusMatch && request.method === "PATCH") return handleAdminOrderStatus(request, env, decodeURIComponent(orderStatusMatch[1]));
       const orderMatch = pathname.match(/^\/admin\/orders\/([^/]+)$/);
       if (orderMatch && request.method === "GET") return handleAdminOrderDetail(request, env, decodeURIComponent(orderMatch[1]));
+      if (orderMatch && request.method === "PATCH") return handleAdminOrderPatchV2(request, env, decodeURIComponent(orderMatch[1]), adminOrdersV2Helpers());
       if (orderMatch && request.method === "DELETE") return handleAdminOrderDelete(request, env, decodeURIComponent(orderMatch[1]));
       return jsonResponse(request, { error: "Not found" }, 404);
     } catch (error) {

@@ -8,23 +8,32 @@ import { flushGoogleAnalyticsQueue } from '@/lib/googleAnalytics';
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_ID?.trim();
 const GTM_CONTAINER_ID = process.env.NEXT_PUBLIC_GTM_ID?.trim();
 
+function isAdminAnalyticsExcluded(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname === '/admin'
+    || pathname.startsWith('/admin/')
+    || pathname === '/homepage-admin'
+    || pathname.startsWith('/homepage-admin/');
+}
+
 export default function GoogleAnalytics() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [ready, setReady] = useState(false);
+  const adminExcluded = isAdminAnalyticsExcluded(pathname);
 
   useEffect(() => {
-    if (!GA_MEASUREMENT_ID || !ready || typeof window.gtag !== 'function') return;
+    if (adminExcluded || !GA_MEASUREMENT_ID || !ready || typeof window.gtag !== 'function') return;
 
     window.gtag('event', 'page_view', {
       page_title: document.title,
       page_location: window.location.href,
       page_path: window.location.pathname + window.location.search,
     });
-  }, [pathname, searchParams, ready]);
+  }, [adminExcluded, pathname, searchParams, ready]);
 
   useEffect(() => {
-    if (!GA_MEASUREMENT_ID && !GTM_CONTAINER_ID) return;
+    if (adminExcluded || (!GA_MEASUREMENT_ID && !GTM_CONTAINER_ID)) return;
 
     function trackOutboundClick(event: MouseEvent) {
       const target = event.target;
@@ -49,9 +58,9 @@ export default function GoogleAnalytics() {
 
     document.addEventListener('click', trackOutboundClick, { capture: true });
     return () => document.removeEventListener('click', trackOutboundClick, { capture: true });
-  }, []);
+  }, [adminExcluded]);
 
-  if (process.env.NODE_ENV !== 'production' || (!GA_MEASUREMENT_ID && !GTM_CONTAINER_ID)) return null;
+  if (adminExcluded || process.env.NODE_ENV !== 'production' || (!GA_MEASUREMENT_ID && !GTM_CONTAINER_ID)) return null;
 
   return (
     <>

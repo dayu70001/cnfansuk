@@ -10,8 +10,12 @@ export type AuthorizedWorkerOrder = {
   status: string;
   payment_stage?: string;
   subtotal: number;
+  discount?: number | null;
   shipping_fee: number;
+  payment_fee?: number | null;
   final_total: number;
+  paid_amount?: number | null;
+  payment_confirmed_at?: string | null;
   currency: "GBP" | "EUR" | "USD";
   email: string;
   shipping_method_label: string;

@@ -23,9 +23,11 @@ export const mediaManagementCategories: MediaCategory[] = [
 
 export class MediaError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  readonly payload?: Record<string, unknown>;
+  constructor(message: string, status: number, payload?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.payload = payload;
   }
 }
 
@@ -33,8 +35,12 @@ export async function requestMedia<T>(url: string, init?: RequestInit): Promise<
   const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...init });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const failure = result as { error?: string; duplicate?: boolean };
-    throw new MediaError(failure.error || (failure.duplicate ? "该文件已存在，请保留现有素材或选择其他文件。" : `请求失败（HTTP ${response.status}）`), response.status);
+    const failure = result as { error?: string; duplicate?: boolean; [key: string]: unknown };
+    throw new MediaError(
+      failure.error || (failure.duplicate ? "该文件已存在，请保留现有素材或选择其他文件。" : `请求失败（HTTP ${response.status}）`),
+      response.status,
+      failure,
+    );
   }
   return result as T;
 }
@@ -274,7 +280,14 @@ async function prepareFile(draft: UploadDraft, runtime: QueueRuntime): Promise<P
   };
 }
 
-function buildInitBody(draft: UploadDraft, batchId: string, categoryId: string, prep: PreparedFile, displayName?: string) {
+function buildInitBody(
+  draft: UploadDraft,
+  batchId: string,
+  categoryId: string,
+  prep: PreparedFile,
+  displayName?: string,
+  context?: { productCode?: string; productTitle?: string; orderNumber?: string; orderItemId?: number },
+) {
   return {
     batchId,
     clientRequestId: draft.requestId,
@@ -288,6 +301,10 @@ function buildInitBody(draft: UploadDraft, batchId: string, categoryId: string, 
     displayNameBase: (displayName || draft.file.name.replace(/\.[^.]+$/, "") || "素材").slice(0, 150),
     width: prep.width,
     height: prep.height,
+    ...(context?.productCode ? { productCode: context.productCode } : {}),
+    ...(context?.productTitle ? { productTitle: context.productTitle } : {}),
+    ...(context?.orderNumber ? { orderNumber: context.orderNumber } : {}),
+    ...(context?.orderItemId ? { orderItemId: context.orderItemId } : {}),
   };
 }
 
@@ -453,11 +470,16 @@ export type CaseDraftEntry = {
   categoryId: string;
   precise?: boolean;
   displayName?: string;
+  productCode?: string;
+  productTitle?: string;
+  orderNumber?: string;
+  orderItemId?: number;
+  reuseExistingOnDuplicate?: boolean;
 };
 
 type BatchInitApiItem =
   | { ok: true; status: number; assetId: string; uploadSessionId: string; chunkSize: number; chunks: number; ready?: boolean }
-  | { ok: false; status: number; error?: string; duplicate?: boolean };
+  | { ok: false; status: number; error?: string; duplicate?: boolean; existing?: { id?: string; upload_status?: string } };
 
 const BATCH_INIT_WAVE_SIZE = 12;
 
@@ -576,7 +598,7 @@ async function runWavePipelinedUploads(
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  items: needInit.map(({ entry, prep }) => buildInitBody(entry.draft, batchId, entry.categoryId, prep, entry.displayName)),
+                  items: needInit.map(({ entry, prep }) => buildInitBody(entry.draft, batchId, entry.categoryId, prep, entry.displayName, entry)),
                 }),
               },
               runtime.requestSlots,
@@ -610,9 +632,21 @@ async function runWavePipelinedUploads(
               });
             } else {
               item.prep.bitmap?.close();
-              const msg = res?.error || (res?.duplicate ? "该文件已存在，请保留现有素材或选择其他文件。" : "创建上传任务失败，请重试。");
-              outcomes[item.index] = { ok: false, error: msg };
-              callbacks.onFail?.(item.index, msg);
+              const existingId = typeof res?.existing?.id === "string" ? res.existing.id : "";
+              const existingReady = res?.existing?.upload_status === "ready";
+              if (item.entry.reuseExistingOnDuplicate && res?.duplicate && existingId && existingReady) {
+                item.entry.draft.assetId = existingId;
+                item.entry.draft.originalDone = true;
+                item.entry.draft.thumbnailDone = true;
+                item.entry.draft.previewDone = true;
+                item.entry.draft.complete = true;
+                outcomes[item.index] = { ok: true, assetId: existingId };
+                callbacks.onDone?.(item.index, existingId);
+              } else {
+                const msg = res?.error || (res?.duplicate ? "该文件已存在，请保留现有素材或选择其他文件。" : "创建上传任务失败，请重试。");
+                outcomes[item.index] = { ok: false, error: msg };
+                callbacks.onFail?.(item.index, msg);
+              }
             }
           }
         } else {
@@ -625,16 +659,28 @@ async function runWavePipelinedUploads(
                 {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(buildInitBody(item.entry.draft, batchId, item.entry.categoryId, item.prep, item.entry.displayName)),
+                  body: JSON.stringify(buildInitBody(item.entry.draft, batchId, item.entry.categoryId, item.prep, item.entry.displayName, item.entry)),
                 },
                 runtime.requestSlots,
               )));
               enqueue({ index: item.index, prep: item.prep, init });
             } catch (cause) {
               item.prep.bitmap?.close();
-              const msg = cause instanceof Error ? cause.message : "上传失败，请重试。";
-              outcomes[item.index] = { ok: false, error: msg };
-              callbacks.onFail?.(item.index, msg);
+              const payload = cause instanceof MediaError ? cause.payload : undefined;
+              const existing = payload?.existing as { id?: string; upload_status?: string } | undefined;
+              if (item.entry.reuseExistingOnDuplicate && payload?.duplicate === true && typeof existing?.id === "string" && existing.upload_status === "ready") {
+                item.entry.draft.assetId = existing.id;
+                item.entry.draft.originalDone = true;
+                item.entry.draft.thumbnailDone = true;
+                item.entry.draft.previewDone = true;
+                item.entry.draft.complete = true;
+                outcomes[item.index] = { ok: true, assetId: existing.id };
+                callbacks.onDone?.(item.index, existing.id);
+              } else {
+                const msg = cause instanceof Error ? cause.message : "上传失败，请重试。";
+                outcomes[item.index] = { ok: false, error: msg };
+                callbacks.onFail?.(item.index, msg);
+              }
             }
           }
         }

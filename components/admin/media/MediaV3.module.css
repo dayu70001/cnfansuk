@@ -104,3 +104,367 @@
   .slots { gap: 5px; }
   .photoActions .drop, .dialog .photoActions button { width: 24px; height: 24px; }
 }
+
+/* Shared Order Mode (V2.2.3) embedded styles inside centered OrderStructuredMediaModal */
+.embeddedForm {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  color: #17253b;
+}
+
+.embeddedForm fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.embeddedForm h3 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #17253b;
+}
+
+.embeddedForm h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #263a55;
+}
+
+.embeddedForm button {
+  cursor: pointer;
+  border: 1px solid #cbd6e4;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: #263a55;
+  background: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.embeddedForm button:hover:not(:disabled) {
+  background: #f5f8fd;
+  border-color: #9ab2d4;
+}
+
+.embeddedForm button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.embeddedForm .primary {
+  background: #245ac6;
+  border-color: #245ac6;
+  color: #ffffff;
+}
+
+.embeddedForm .primary:hover:not(:disabled) {
+  background: #1d4ca9;
+  border-color: #1d4ca9;
+}
+
+.embeddedForm .secondaryAccent {
+  background: #eef4ff;
+  border-color: #9cb9ec;
+  color: #194ca8;
+}
+
+.embeddedForm .secondaryAccent:hover:not(:disabled) {
+  background: #e1ecff;
+}
+
+.embeddedForm .templateBar {
+  background: #f6f9fd;
+  border: 1px solid #dce4ee;
+  padding: 8px 12px;
+}
+
+.embeddedForm .templateTabs button[aria-pressed="true"] {
+  background: #132238;
+  border-color: #132238;
+  color: #ffffff;
+}
+
+.embeddedForm .regionBlock {
+  background: #fafcff;
+  border: 1px solid #dce4ee;
+  padding: 12px;
+}
+
+.embeddedForm .photoBox {
+  background: #f6f9fd;
+  border: 1px solid #dce4ee;
+  max-height: 158px;
+}
+
+.embeddedForm .drop {
+  border-color: #b7c8e0;
+  background: #f8fbff;
+  color: #354963;
+}
+
+.embeddedForm .photoActions .drop,
+.embeddedForm .photoActions button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #cbd6e4;
+  border-radius: 5px;
+  background: #ffffff;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.photoPreviewBtn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  border-radius: inherit;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.photoPreviewBtn img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.embeddedBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.embeddedFooter {
+  flex: none;
+  padding: 11px 18px;
+  border-top: 1px solid #e3e9f2;
+  background: #f8fafd;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.orderItemBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f4f8ff;
+  border: 1px solid #c9dcf9;
+}
+
+.orderItemBannerMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.orderItemBannerMain strong {
+  display: block;
+  font-size: 13.5px;
+  color: #17253b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orderItemBannerMain small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #52637a;
+}
+
+.orderItemBannerThumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #dce4ee;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.orderItemBannerThumbEmpty {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid #dce4ee;
+  background: #ffffff;
+  color: #6b7d94;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.switchItemBtn {
+  height: 30px;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  flex-shrink: 0;
+}
+
+.measurementCard {
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.measurementCardHeader h3 {
+  margin: 0 0 3px;
+}
+
+.measurementCardHeader small {
+  display: block;
+  font-size: 12px;
+  color: #52637a;
+  line-height: 1.4;
+}
+
+.measurementGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.measurementGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.measurementInputsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.measurementField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: #354963;
+  font-weight: 500;
+}
+
+.measurementInputWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.measurementInputWrap input {
+  width: 100%;
+  height: 34px;
+  border: 1px solid #cbd6e4;
+  border-radius: 6px;
+  padding: 0 9px;
+  font-size: 13px;
+  color: #17253b;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.measurementInputWrap input:focus {
+  outline: none;
+  border-color: #245ac6;
+  box-shadow: 0 0 0 2px rgba(36, 90, 198, 0.12);
+}
+
+.measurementInputWrap span {
+  font-size: 12.5px;
+  color: #52637a;
+  flex-shrink: 0;
+}
+
+.statusLine {
+  margin: 0;
+  font-size: 12.5px;
+  color: #176646;
+  font-weight: 500;
+}
+
+.zoomOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(12, 20, 34, 0.84);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.zoomClose {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  background: rgba(19, 34, 56, 0.88) !important;
+  color: #ffffff !important;
+  font-size: 22px !important;
+  line-height: 1 !important;
+  display: grid;
+  place-items: center;
+  padding: 0 !important;
+}
+
+.zoomImg {
+  max-width: 92vw;
+  max-height: 80dvh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.zoomCaption {
+  margin-top: 12px;
+  color: #ffffff;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .embeddedForm .slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .measurementInputsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

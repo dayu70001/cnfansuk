@@ -48,17 +48,17 @@ export function getOrderPaymentStage(order: OrderPaymentEvents): OrderPaymentSta
 
 export const orderPaymentStageLabels = {
   en: {
-    created: "Order created",
-    awaiting_payment: "Awaiting payment",
-    payment_submitted: "Payment submitted",
-    payment_confirmed: "Payment confirmed",
+    created: "Awaiting Payment",
+    awaiting_payment: "Awaiting Payment",
+    payment_submitted: "Awaiting Payment",
+    payment_confirmed: "Paid",
     cancelled: "Cancelled",
   },
   zh: {
-    created: "未进入付款页",
+    created: "待付款",
     awaiting_payment: "待付款",
-    payment_submitted: "已提交转账",
-    payment_confirmed: "已确认到账",
+    payment_submitted: "待付款",
+    payment_confirmed: "已付款",
     cancelled: "已取消",
   },
 } as const;

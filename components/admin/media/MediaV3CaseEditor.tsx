@@ -3,9 +3,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { namingForQuickPhoto, type PhotoRole, type QuickProduct } from "@/lib/mediaQuickUpload";
 import {
+  ALL_STANDARD_NUMERIC_MEASUREMENTS,
   describeSlot,
   formatCombinedSetSize,
   getProductMediaTemplate,
+  getStandardNumericMeasurement,
+  getTemplateNumericMeasurementSections,
   parseInitialSetSizes,
   remapSlotsForTemplate,
   resolveProductMediaTemplate,
@@ -13,6 +16,7 @@ import {
   type ProductMediaTemplateId,
   type TemplateSlot,
 } from "@/lib/mediaProductTemplates";
+import type { AdminOrderLinkedMedia } from "@/lib/adminOrderTypes";
 import {
   createPreviewThumbnail,
   mediaCaseCategories,
@@ -46,6 +50,19 @@ export type CaseSource = { product: QuickProduct; order?: { number: string; id: 
 type Photo = { id?: string; draft?: UploadDraft; name: string; savedSlot?: string; applied?: boolean };
 type ExtraPhoto = Photo & { key: string; role: PhotoRole };
 type SlotUploadState = { status: BatchItem["status"]; percent: number; error?: string };
+
+export type OrderCaseItemSummary = {
+  id: number;
+  lineIndex: number;
+  title: string;
+  productCode: string;
+  imageUrl: string | null;
+  color: string | null;
+  size: string;
+  quantity: number;
+  catalogExists: boolean;
+  isDelisted?: boolean;
+};
 
 const supplemental: PhotoRole = { key: "supplemental", zh: "补充照片", en: "Additional View" };
 
@@ -128,11 +145,12 @@ function loadCasePhotos(detail: CaseDetail | undefined, templateId: ProductMedia
   return { slots, extras };
 }
 
-const PhotoBox = memo(function PhotoBox({ photo, label, uploadState, locked, replace, rotate, remove, retry }: {
+const PhotoBox = memo(function PhotoBox({ photo, label, uploadState, locked, onPreview, replace, rotate, remove, retry }: {
   photo?: Photo;
   label: string;
   uploadState?: SlotUploadState;
   locked?: boolean;
+  onPreview?: (photo: Photo, label: string) => void;
   replace?: (file: File) => void;
   rotate?: () => void;
   remove: () => void;
@@ -152,8 +170,20 @@ const PhotoBox = memo(function PhotoBox({ photo, label, uploadState, locked, rep
       if (!event.currentTarget.closest("fieldset:disabled")) accept(Array.from(event.dataTransfer.files));
     } : undefined}>
     {!photo ? <FileControl label={`选择${label}照片`} disabled={locked} onFiles={accept}><b aria-hidden="true">＋</b><span>上传照片</span></FileControl> : <>
-      {photo.id && !photo.draft ? <a className={styles.photoLink} href={privateMedia(photo.id, "preview")}
-        target="_blank" rel="noreferrer" aria-label={`预览${label}`}>{image}</a> : image}
+      {onPreview ? (
+        <button
+          type="button"
+          className={styles.photoPreviewBtn}
+          aria-label={`放大查看${label}`}
+          title="点击放大查看"
+          onClick={() => onPreview(photo, label)}
+        >
+          {image}
+        </button>
+      ) : photo.id && !photo.draft ? (
+        <a className={styles.photoLink} href={privateMedia(photo.id, "preview")}
+          target="_blank" rel="noreferrer" aria-label={`预览${label}`}>{image}</a>
+      ) : image}
       {uploadState && <span className={`${styles.slotBadge} ${uploadState.status === "done" ? styles.slotBadgeDone : uploadState.status === "failed" ? styles.slotBadgeFail : ""}`}>
         {uploadState.status === "done" ? "已上传" : uploadState.status === "failed" ? "失败" : uploadState.status === "preview" ? "预览中" : uploadState.status === "original" ? `上传 ${uploadState.percent}%` : "排队中"}
       </span>}
@@ -175,10 +205,13 @@ const PhotoBox = memo(function PhotoBox({ photo, label, uploadState, locked, rep
 
 const SlotCard = memo(function SlotCard({
   role,
+  displayLabel,
   photo,
   measurementValue,
   originalUnit,
   uploadState,
+  hideInlineMeasurement,
+  onPreview,
   onReplace,
   onRotate,
   onRemove,
@@ -186,10 +219,13 @@ const SlotCard = memo(function SlotCard({
   onValueChange,
 }: {
   role: TemplateSlot;
+  displayLabel?: string;
   photo?: Photo;
   measurementValue: string;
   originalUnit?: string;
   uploadState?: SlotUploadState;
+  hideInlineMeasurement?: boolean;
+  onPreview?: (photo: Photo, label: string) => void;
   onReplace: (slotKey: string, file: File) => void;
   onRotate: (slotKey: string) => void;
   onRemove: (slotKey: string) => void;
@@ -197,23 +233,25 @@ const SlotCard = memo(function SlotCard({
   onValueChange: (measurementKey: string, value: string) => void;
 }) {
   const mKey = role.measurementKey;
+  const labelText = displayLabel || role.zh;
   const handleReplace = useCallback((file: File) => onReplace(role.key, file), [onReplace, role.key]);
   const handleRotate = useCallback(() => onRotate(role.key), [onRotate, role.key]);
   const handleRemove = useCallback(() => onRemove(role.key), [onRemove, role.key]);
   const handleRetry = useCallback(() => onRetry(role.key), [onRetry, role.key]);
 
-  return <div className={styles.slot}>
-    <strong>{role.zh}</strong>
+  return <div className={styles.slot} data-slot-key={role.key}>
+    <strong>{labelText}</strong>
     <PhotoBox
       photo={photo}
-      label={role.zh}
+      label={labelText}
       uploadState={uploadState}
+      onPreview={onPreview}
       replace={handleReplace}
       rotate={photo?.draft ? handleRotate : undefined}
       remove={handleRemove}
       retry={uploadState?.status === "failed" ? handleRetry : undefined}
     />
-    {mKey && <label className={styles.cm}>
+    {mKey && !hideInlineMeasurement && <label className={styles.cm}>
       <input
         inputMode="decimal"
         aria-label={`${role.zh} cm`}
@@ -222,15 +260,70 @@ const SlotCard = memo(function SlotCard({
         onChange={(event) => onValueChange(mKey, event.target.value)}
       /> cm
     </label>}
-    {mKey && originalUnit === "inch" && <small>原值为英寸</small>}
+    {mKey && !hideInlineMeasurement && originalUnit === "inch" && <small>原值为英寸</small>}
   </div>;
 });
 
-export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive, onNew, onExisting }: {
-  source: CaseSource; detail?: CaseDetail; onSaved: (item: CaseSummary, categories: string[]) => void;
-  onClose: () => void; onArchive: () => void; onNew?: () => void;
+function orderModeSlotDisplayLabel(slot: TemplateSlot): string {
+  const labels: Record<string, string> = {
+    front: "正面",
+    back: "反面",
+    inside: "内里",
+    "chest-width": "胸宽测量",
+    "body-length": "衣长测量",
+    "sleeve-length": "袖长测量",
+    "waist-width": "腰宽测量",
+    "trouser-length": "裤长测量",
+    "top-front": "正面",
+    "top-back": "反面",
+    "top-inside": "内里",
+    "top-chest-width": "胸宽测量",
+    "top-body-length": "衣长测量",
+    "top-sleeve-length": "袖长测量",
+    "bottom-front": "正面",
+    "bottom-back": "反面",
+    "bottom-waist-width": "腰宽测量",
+    "bottom-trouser-length": "裤长测量",
+  };
+  return labels[slot.key] || slot.zh;
+}
+
+export function MediaV3CaseEditor({
+  source,
+  detail,
+  onSaved,
+  onClose,
+  onArchive,
+  onNew,
+  onExisting,
+  variant = "media",
+  embedded = false,
+  orderItemSummary,
+  legacyOrderPhotos = [],
+  onUnlinkLegacyPhoto,
+  canSwitchProduct = false,
+  onStepBack,
+  onSavedAndSwitch,
+  onBusyChange,
+}: {
+  source: CaseSource;
+  detail?: CaseDetail;
+  onSaved: (item: CaseSummary, categories: string[]) => void;
+  onClose: () => void;
+  onArchive: () => void;
+  onNew?: () => void;
   onExisting?: { item: CaseSummary; open: () => void };
+  variant?: "media" | "order";
+  embedded?: boolean;
+  orderItemSummary?: OrderCaseItemSummary;
+  legacyOrderPhotos?: AdminOrderLinkedMedia[];
+  onUnlinkLegacyPhoto?: (assetId: string) => Promise<void>;
+  canSwitchProduct?: boolean;
+  onStepBack?: () => void;
+  onSavedAndSwitch?: (item: CaseSummary, categories: string[]) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
+  const isOrderMode = variant === "order";
   const autoTemplate = useMemo(
     () => resolveProductMediaTemplate({ category: source.product.category, subcategory: source.product.subcategory }),
     [source.product.category, source.product.subcategory],
@@ -259,9 +352,9 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
   ));
   const [extraValues, setExtraValues] = useState<{ key: string; label: string; kind: string }[]>([]);
   const [pictures, setPictures] = useState(() => loadCasePhotos(detail, initialTemplate));
-  const [size, setSize] = useState(detail?.case.actual_made_size || source.order?.size || "");
-  const [topSize, setTopSize] = useState(initialSetSizes.topSize);
-  const [bottomSize, setBottomSize] = useState(initialSetSizes.bottomSize);
+  const [size, setSize] = useState(detail?.case.actual_made_size || source.order?.size || (isOrderMode ? "未记录" : ""));
+  const [topSize, setTopSize] = useState(initialSetSizes.topSize || (isOrderMode ? (source.order?.size || "未记录") : ""));
+  const [bottomSize, setBottomSize] = useState(initialSetSizes.bottomSize || (isOrderMode ? (source.order?.size || "未记录") : ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
@@ -269,6 +362,40 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
   const [archiving, setArchiving] = useState(false);
   const [canArchive, setCanArchive] = useState(Boolean(detail));
   const [uploadStates, setUploadStates] = useState<Record<string, SlotUploadState>>({});
+  const [zoomPhoto, setZoomPhoto] = useState<{ url: string; label: string; revokeOnClose?: boolean } | null>(null);
+  const [unlinkingLegacyId, setUnlinkingLegacyId] = useState("");
+
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      if (zoomPhoto?.revokeOnClose && zoomPhoto.url) URL.revokeObjectURL(zoomPhoto.url);
+    };
+  }, [zoomPhoto]);
+
+  const handleOpenPhotoZoom = useCallback((photo: Photo, label: string) => {
+    if (photo.draft) {
+      const objectUrl = URL.createObjectURL(photo.draft.file);
+      setZoomPhoto((prev) => {
+        if (prev?.revokeOnClose && prev.url) URL.revokeObjectURL(prev.url);
+        return { url: objectUrl, label, revokeOnClose: true };
+      });
+    } else if (photo.id) {
+      setZoomPhoto((prev) => {
+        if (prev?.revokeOnClose && prev.url) URL.revokeObjectURL(prev.url);
+        return { url: privateMedia(photo.id!, "preview"), label, revokeOnClose: false };
+      });
+    }
+  }, []);
+
+  const closePhotoZoom = useCallback(() => {
+    setZoomPhoto((prev) => {
+      if (prev?.revokeOnClose && prev.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }, []);
 
   // Live refs so user edits made DURING active photo uploads are never lost on save.
   const latestRef = useRef({ templateId, size, topSize, bottomSize, values, extraValues, pictures, baseline });
@@ -461,11 +588,17 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
     void retrySinglePhoto(slotKey, false);
   }, [retrySinglePhoto]);
 
-  const activeSlotKeys = useMemo(() => new Set(template.allSlots.map((s) => s.key)), [template]);
-  const activeMeasureKeys = useMemo(
-    () => new Set(template.measurementSlots.map((s) => s.measurementKey!).filter(Boolean)),
-    [template],
+  const numericMeasurementSections = useMemo(
+    () => (isOrderMode ? getTemplateNumericMeasurementSections(templateId) : []),
+    [isOrderMode, templateId],
   );
+  const activeSlotKeys = useMemo(() => new Set(template.allSlots.map((s) => s.key)), [template]);
+  const activeMeasureKeys = useMemo(() => {
+    if (isOrderMode) {
+      return new Set(numericMeasurementSections.flatMap((sec) => sec.fields.map((f) => f.measurementKey)));
+    }
+    return new Set(template.measurementSlots.map((s) => s.measurementKey!).filter(Boolean));
+  }, [isOrderMode, numericMeasurementSections, template]);
 
   // Photos belonging to another template that were preserved when switching templates.
   const preservedSlotEntries = useMemo(
@@ -476,11 +609,15 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
   // Measurements outside the active template (custom measurements + historical/switched-template measurements).
   const extraFields = useMemo(() => {
     const knownPreservedLabels: Record<string, string> = {
-      "upper:chest-width": "平铺胸宽（原模板保留）",
+      "upper:chest-width": "胸宽（平铺，原模板保留）",
       "upper:body-length": "衣长（原模板保留）",
       "upper:sleeve-length": "袖长（原模板保留）",
-      "trousers:waist-width": "平铺腰宽（原模板保留）",
+      "upper:shoulder-width": "肩宽（原模板保留）",
+      "trousers:waist-width": "腰宽（平铺，原模板保留）",
       "trousers:trouser-length": "裤长（原模板保留）",
+      "trousers:hip-width": "臀宽（平铺，原模板保留）",
+      "trousers:thigh-width": "大腿宽（平铺，原模板保留）",
+      "trousers:hem-width": "裤脚宽（平铺，原模板保留）",
     };
     const seen = new Set<string>();
     const list: Array<{ key: string; label: string; kind: string; editableName: boolean; fromOtherTemplate: boolean }> = [];
@@ -518,16 +655,18 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
   const preservedMeasurements = useMemo(() => extraFields.filter((f) => f.fromOtherTemplate), [extraFields]);
   const customMeasurements = useMemo(() => extraFields.filter((f) => !f.fromOtherTemplate), [extraFields]);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
+  async function performSave(afterSaveMode: "stay-or-close" | "switch-product") {
     if (running.current) return;
     setError(""); setSuccess("");
 
     const snapshot = latestRef.current;
     const activeTpl = getProductMediaTemplate(snapshot.templateId);
-    const effectiveSize = activeTpl.splitSizes
-      ? formatCombinedSetSize(snapshot.topSize, snapshot.bottomSize)
-      : snapshot.size.trim();
+    const fallbackOrderSize = source.order?.size?.trim() || "未记录";
+    const effectiveSize = isOrderMode
+      ? (detail?.case.actual_made_size || fallbackOrderSize)
+      : activeTpl.splitSizes
+        ? formatCombinedSetSize(snapshot.topSize, snapshot.bottomSize)
+        : snapshot.size.trim();
     if (!effectiveSize) {
       setError(activeTpl.splitSizes ? "请至少填写上衣或裤子的实际尺码。" : "请填写实际尺码。");
       return;
@@ -558,8 +697,11 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
     const collectMeasurementDelta = (state: typeof latestRef.current) => {
       const tpl = getProductMediaTemplate(state.templateId);
       const defsMap = new Map<string, { key: string; label: string; kind: string }>();
+      for (const field of ALL_STANDARD_NUMERIC_MEASUREMENTS) {
+        defsMap.set(field.measurementKey, { key: field.measurementKey, label: field.en, kind: field.kind });
+      }
       for (const slot of tpl.measurementSlots) {
-        if (slot.measurementKey && slot.kind) {
+        if (slot.measurementKey && slot.kind && !defsMap.has(slot.measurementKey)) {
           defsMap.set(slot.measurementKey, { key: slot.measurementKey, label: slot.en, kind: slot.kind });
         }
       }
@@ -570,16 +712,11 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       }
       for (const [mKey, val] of Object.entries(state.values)) {
         if (val.trim() && !defsMap.has(mKey) && !state.extraValues.some((e) => e.key === mKey)) {
-          const fallbackLabel = mKey === "upper:chest-width" ? "Flat Chest Width"
-            : mKey === "upper:body-length" ? "Body Length"
-              : mKey === "upper:sleeve-length" ? "Sleeve Length"
-                : mKey === "trousers:waist-width" ? "Flat Waist Width"
-                  : mKey === "trousers:trouser-length" ? "Trouser Length"
-                    : mKey;
+          const std = getStandardNumericMeasurement(mKey);
           defsMap.set(mKey, {
             key: mKey,
-            label: fallbackLabel,
-            kind: mKey.includes("width") ? "flat-width" : mKey.includes("length") ? "length" : "other",
+            label: std?.en || mKey,
+            kind: std?.kind || (mKey.includes("width") ? "flat-width" : mKey.includes("length") ? "length" : "other"),
           });
         }
       }
@@ -596,8 +733,9 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
           continue;
         }
         const value = Number(input);
-        if (!/^\d+(?:\.\d+)?$/.test(input) || value < 0.01 || value > 1000 || !field.label.trim()) {
-          return { error: `${field.label || "补充测量"}请输入 0.01–1000 的厘米数值和有效名称。` };
+        const displayZh = getStandardNumericMeasurement(field.key)?.zh || field.label || "实际测量";
+        if (!/^\d+(?:\.\d+)?$/.test(input) || !Number.isFinite(value) || value < 0.01 || value > 1000 || !field.label.trim()) {
+          return { error: `${displayZh}请输入 0.01–1000 之间的正数（单位 cm），不支持负值或非数字字符。` };
         }
         if (prev?.value_cm != null && Number(prev.value_cm.toFixed(6)) === value) continue;
         changes.push({
@@ -616,7 +754,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
 
     const initialEntries = collectEntries(snapshot);
     if (!created.current && !initialEntries.length && !preCheck.changes.length) {
-      setError("请至少添加一张照片或一个实测数值。");
+      setError("请至少上传一张实拍照片或填写一项实际测量数据（cm）。");
       return;
     }
     if (initialEntries.length > 60) { setError("单个案例最多保存 60 张照片。"); return; }
@@ -636,8 +774,8 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
           orderItemId: source.order?.id,
           actualMadeSize: effectiveSize,
           templateType: snapshot.templateId,
-          topActualSize: activeTpl.splitSizes ? snapshot.topSize.trim() : "",
-          bottomActualSize: activeTpl.splitSizes ? snapshot.bottomSize.trim() : "",
+          topActualSize: activeTpl.splitSizes ? (isOrderMode ? effectiveSize : snapshot.topSize.trim()) : "",
+          bottomActualSize: activeTpl.splitSizes ? (isOrderMode ? effectiveSize : snapshot.bottomSize.trim()) : "",
         });
         created.current = true;
       }
@@ -683,7 +821,11 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       // Re-read the latest form state so any sizes/measurements typed WHILE photos were uploading are saved!
       const latest = latestRef.current;
       const latestTpl = getProductMediaTemplate(latest.templateId);
-      const latestSize = latestTpl.splitSizes ? formatCombinedSetSize(latest.topSize, latest.bottomSize) : latest.size.trim();
+      const latestSize = isOrderMode
+        ? effectiveSize
+        : latestTpl.splitSizes
+          ? formatCombinedSetSize(latest.topSize, latest.bottomSize)
+          : latest.size.trim();
       const finalDelta = collectMeasurementDelta(latest);
       if ("error" in finalDelta) throw new Error(finalDelta.error);
 
@@ -692,10 +834,11 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       if (unapplied.length) {
         setProgress(`批量关联业务关系（${unapplied.length} 张）…`);
         const assetIds = unapplied.map(({ photo }) => photo.id as string);
+        const includeCatalogProduct = !isOrderMode || (orderItemSummary?.catalogExists ?? true);
         const applyBody = {
           assetIds,
           mode: "append",
-          products: [{ productCode: source.product.product_code }],
+          products: includeCatalogProduct ? [{ productCode: source.product.product_code }] : [],
           orders: source.order ? [{
             orderNumber: source.order.number,
             orderItemId: source.order.id,
@@ -718,13 +861,13 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       const stillPendingNewPhotos = finalEntries.some(({ photo }) => Boolean(photo.draft) && !photo.id);
       const linked = uploadedEntries.map(({ slotKey, photo }) => ({ id: photo.id!, slot: photo.savedSlot ?? slotKey }));
 
-      setProgress("保存案例…");
+      setProgress("保存实拍记录…");
       const payload = {
         revision: revision.current,
         actualMadeSize: latestSize || effectiveSize,
         templateType: latest.templateId,
-        topActualSize: latestTpl.splitSizes ? latest.topSize.trim() : "",
-        bottomActualSize: latestTpl.splitSizes ? latest.bottomSize.trim() : "",
+        topActualSize: latestTpl.splitSizes ? (isOrderMode ? effectiveSize : latest.topSize.trim()) : "",
+        bottomActualSize: latestTpl.splitSizes ? (isOrderMode ? effectiveSize : latest.bottomSize.trim()) : "",
         photos: linked,
         measurements: finalDelta.changes,
         removeMeasurements: finalDelta.removed,
@@ -783,15 +926,15 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
       setSuccess(stillPendingNewPhotos
         ? "当前照片与数据已保存；上传期间新添加的照片尚未上传，请再次点击保存。"
         : "已保存，可继续填写实测数值或补充照片。");
-      onSaved({
+      const savedSummary: CaseSummary = {
         id: caseId.current,
         product_code: source.product.product_code,
         product_title_snapshot: source.product.title,
         category: source.product.category,
         subcategory: source.product.subcategory,
         media_template: latest.templateId,
-        top_actual_size: latestTpl.splitSizes ? latest.topSize.trim() : "",
-        bottom_actual_size: latestTpl.splitSizes ? latest.bottomSize.trim() : "",
+        top_actual_size: latestTpl.splitSizes ? (isOrderMode ? effectiveSize : latest.topSize.trim()) : "",
+        bottom_actual_size: latestTpl.splitSizes ? (isOrderMode ? effectiveSize : latest.bottomSize.trim()) : "",
         order_number: source.order?.number || "",
         order_item_id: source.order?.id ?? null,
         actual_made_size: latestSize || effectiveSize,
@@ -801,13 +944,24 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
         has_measurements: Number(nextBaseline.some((row) => row.value_cm != null)),
         product_photo_count: uploadedEntries.filter(({ role }) => !role.kind).length,
         measurement_photo_count: uploadedEntries.filter(({ role }) => Boolean(role.kind)).length,
-      }, [...uploadedEntries.map(({ role }) => role.kind ? "cat-sizing" : "cat-product"), ...(nextBaseline.length ? ["cat-sizing"] : [])]);
+      };
+      const savedCategories = [...uploadedEntries.map(({ role }) => role.kind ? "cat-sizing" : "cat-product"), ...(nextBaseline.length ? ["cat-sizing"] : [])];
+      if (afterSaveMode === "switch-product" && onSavedAndSwitch) {
+        onSavedAndSwitch(savedSummary, savedCategories);
+      } else {
+        onSaved(savedSummary, savedCategories);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败，请重试。");
     } finally {
       flushProgress();
       running.current = false; setBusy(false); setProgress("");
     }
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    await performSave("stay-or-close");
   }
 
   async function archive() {
@@ -821,34 +975,91 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
   }
 
   const failedSlotCount = Object.values(uploadStates).filter((s) => s.status === "failed").length;
+  const caseAssetIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const photo of Object.values(pictures.slots)) {
+      if (photo.id) ids.add(photo.id);
+    }
+    for (const photo of pictures.extras) {
+      if (photo.id) ids.add(photo.id);
+    }
+    return ids;
+  }, [pictures]);
+  const unslottedLegacyPhotos = useMemo(
+    () => legacyOrderPhotos.filter((item) => !caseAssetIds.has(item.asset_id)),
+    [legacyOrderPhotos, caseAssetIds],
+  );
 
-  return <MediaV3Modal title="商品素材" wide busy={busy} dirty={dirty} onClose={onClose} onSubmit={archiving ? undefined : save} actions={<>
-    {archiving ? <button type="button" disabled={busy} className={styles.primary} onClick={() => void archive()}>确认归档</button> :
-      <button className={styles.primary} disabled={busy} type="submit">
-        {busy ? "上传保存中…" : failedSlotCount > 0 ? `重试失败照片并保存（${failedSlotCount}）` : "保存"}
-      </button>}
-  </>}>
-    <div className={styles.recordHeading}>
-      <div>
-        <strong>{source.product.title}</strong>
-        <small>
-          {source.product.product_code}
-          {source.product.category ? ` · ${source.product.category}${source.product.subcategory ? ` / ${source.product.subcategory}` : ""}` : " · 未识别分类"}
-          {source.order && ` · ${source.order.number} · 订单尺码 ${source.order.size || "—"}`}
-        </small>
+  function handleRequestSwitchProduct() {
+    if (busy || !onStepBack) return;
+    if (dirty && !window.confirm("当前商品实拍有未保存修改，确定切换商品？（未保存的草稿将被放弃）")) return;
+    onStepBack();
+  }
+
+  function handleRequestClose() {
+    if (busy) return;
+    if (dirty && !window.confirm("当前商品实拍有未保存修改，确定关闭？（未保存的草稿将被放弃）")) return;
+    onClose();
+  }
+
+  const editorBody = <>
+    {isOrderMode && orderItemSummary ? (
+      <div className={styles.orderItemBanner} data-testid="upload-selected-product-banner">
+        <div className={styles.orderItemBannerMain}>
+          {orderItemSummary.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={orderItemSummary.imageUrl} alt={orderItemSummary.title} className={styles.orderItemBannerThumb} />
+          ) : (
+            <span className={styles.orderItemBannerThumbEmpty}>无图</span>
+          )}
+          <div style={{ minWidth: 0 }}>
+            <strong>#{orderItemSummary.lineIndex} · {orderItemSummary.title}</strong>
+            <small>
+              {orderItemSummary.productCode}
+              {orderItemSummary.color ? ` · 颜色 ${orderItemSummary.color}` : ""}
+              {` · 尺码 ${orderItemSummary.size || "—"} · 数量 ${orderItemSummary.quantity}`}
+              {orderItemSummary.isDelisted ? " · 历史已下架商品" : ""}
+            </small>
+          </div>
+        </div>
+        {canSwitchProduct && onStepBack ? (
+          <button
+            type="button"
+            disabled={busy}
+            className={styles.switchItemBtn}
+            onClick={handleRequestSwitchProduct}
+            data-testid="btn-switch-upload-product"
+          >
+            更换商品
+          </button>
+        ) : null}
       </div>
-      {onNew && <button type="button" disabled={busy || dirty || archiving} onClick={onNew}>新建案例</button>}
-      {onExisting && !canArchive && <button type="button" disabled={busy || dirty} onClick={onExisting.open}>
-        编辑已有记录 · {onExisting.item.actual_made_size || "未填尺码"} · {onExisting.item.order_number || "无订单"}
-      </button>}
-    </div>
+    ) : (
+      <div className={styles.recordHeading}>
+        <div>
+          <strong>{source.product.title}</strong>
+          <small>
+            {source.product.product_code}
+            {source.product.category ? ` · ${source.product.category}${source.product.subcategory ? ` / ${source.product.subcategory}` : ""}` : " · 未识别分类"}
+            {source.order && ` · ${source.order.number} · 订单尺码 ${source.order.size || "—"}`}
+          </small>
+        </div>
+        {onNew && <button type="button" disabled={busy || dirty || archiving} onClick={onNew}>新建案例</button>}
+        {onExisting && !canArchive && <button type="button" disabled={busy || dirty} onClick={onExisting.open}>
+          编辑已有记录 · {onExisting.item.actual_made_size || "未填尺码"} · {onExisting.item.order_number || "无订单"}
+        </button>}
+      </div>
+    )}
 
     {/* Form inputs stay interactive even while photos are uploading (no fieldset disabled lock). */}
     <fieldset>
-      <div className={styles.templateBar} aria-label="素材模板切换">
+      <div className={styles.templateBar} aria-label="素材模板切换" data-testid="upload-template-bar">
         <div>
-          <strong>拍摄与测量模板</strong>
-          <small>自动匹配：{getProductMediaTemplate(autoTemplate).labelZh}（可手动切换，不会删除已填数据）</small>
+          <strong>{isOrderMode ? "商品实拍模板" : "拍摄与测量模板"}</strong>
+          <small>
+            自动识别：{getProductMediaTemplate(autoTemplate).labelZh}
+            {autoTemplate === "generic" ? "（未识别分类，请按实际款式选择模板）" : "（切换模板会保留已上传照片与测量数据）"}
+          </small>
         </div>
         <div className={styles.templateTabs} role="group" aria-label="模板选择">
           {TEMPLATE_LIST.map((tpl) => (
@@ -857,6 +1068,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
               type="button"
               disabled={busy}
               aria-pressed={templateId === tpl.id}
+              data-testid={`template-tab-${tpl.id}`}
               onClick={() => handleSwitchTemplate(tpl.id)}
             >
               {tpl.labelZh}
@@ -865,7 +1077,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
         </div>
       </div>
 
-      {!template.splitSizes ? (
+      {!isOrderMode && (!template.splitSizes ? (
         <label className={styles.size}>
           实际尺码
           <input aria-label="实际尺码" value={size} maxLength={60} onChange={(event) => setSize(event.target.value)} />
@@ -883,26 +1095,34 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
               onChange={(event) => setBottomSize(event.target.value)} />
           </label>
         </div>
-      )}
+      ))}
 
       {template.sections.map((section) => {
         const photoGridClass = section.photoSlots.length === 2 ? styles.slotsTwo : styles.slots;
         const measureGridClass = section.measurementSlots.length === 2 ? styles.slotsTwo : styles.slots;
-        return <div key={section.id} className={template.sections.length > 1 ? styles.regionBlock : undefined}>
+        const sectionHeading = isOrderMode && template.sections.length > 1
+          ? (section.id === "upper" ? "上衣实拍" : "裤子实拍")
+          : section.titleZh;
+        return <div key={section.id} className={template.sections.length > 1 ? styles.regionBlock : undefined} data-testid={`template-section-${section.id}`}>
           {template.sections.length > 1 && <div className={styles.regionHeader}>
-            <h3>{section.titleZh}</h3>
-            <small>{section.id === "upper" ? `上衣尺码：${topSize || "未填写"}` : `裤子尺码：${bottomSize || "未填写"}`}</small>
+            <h3>{sectionHeading}</h3>
+            {!isOrderMode && <small>{section.id === "upper" ? `上衣尺码：${topSize || "未填写"}` : `裤子尺码：${bottomSize || "未填写"}`}</small>}
           </div>}
           <div>
-            <h3>{template.sections.length > 1 ? `${section.titleZh} · ${mediaCaseCategories[0].label}` : mediaCaseCategories[0].label}</h3>
+            <h3>{isOrderMode
+              ? (template.sections.length > 1 ? `${sectionHeading} · 基础位置` : "基础实拍位置")
+              : (template.sections.length > 1 ? `${section.titleZh} · ${mediaCaseCategories[0].label}` : mediaCaseCategories[0].label)}</h3>
             <div className={photoGridClass}>
               {section.photoSlots.map((role) => (
                 <SlotCard
                   key={role.key}
                   role={role}
+                  displayLabel={isOrderMode ? orderModeSlotDisplayLabel(role) : role.zh}
                   photo={pictures.slots[role.key]}
                   measurementValue=""
+                  hideInlineMeasurement={isOrderMode}
                   uploadState={uploadStates[role.key]}
+                  onPreview={handleOpenPhotoZoom}
                   onReplace={handleReplaceSlot}
                   onRotate={handleRotateSlot}
                   onRemove={handleRemoveSlot}
@@ -913,17 +1133,22 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
             </div>
           </div>
           {section.measurementSlots.length > 0 && <div>
-            <h3>{template.sections.length > 1 ? `${section.titleZh} · ${mediaCaseCategories[1].label}` : mediaCaseCategories[1].label}</h3>
-            <p className={styles.measureHint}>平铺胸宽 / 平铺腰宽为单面平铺实测（cm），非整圈胸围或腰围。</p>
+            <h3>{isOrderMode
+              ? (template.sections.length > 1 ? `${sectionHeading} · 测量部位照片` : "测量部位照片")
+              : (template.sections.length > 1 ? `${section.titleZh} · ${mediaCaseCategories[1].label}` : mediaCaseCategories[1].label)}</h3>
+            {!isOrderMode && <p className={styles.measureHint}>平铺胸宽 / 平铺腰宽为单面平铺实测（cm），非整圈胸围或腰围。</p>}
             <div className={measureGridClass}>
               {section.measurementSlots.map((role) => (
                 <SlotCard
                   key={role.key}
                   role={role}
+                  displayLabel={isOrderMode ? orderModeSlotDisplayLabel(role) : role.zh}
                   photo={pictures.slots[role.key]}
                   measurementValue={role.measurementKey ? (values[role.measurementKey] || "") : ""}
                   originalUnit={role.measurementKey ? baseline.find((row) => row.measurement_key === role.measurementKey)?.source_unit : undefined}
+                  hideInlineMeasurement={isOrderMode}
                   uploadState={uploadStates[role.key]}
+                  onPreview={handleOpenPhotoZoom}
                   onReplace={handleReplaceSlot}
                   onRotate={handleRotateSlot}
                   onRemove={handleRemoveSlot}
@@ -936,8 +1161,48 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
         </div>;
       })}
 
+      {/* Dedicated Actual Garment Measurements (cm) section in Order Mode */}
+      {isOrderMode && (
+        <section className={styles.measurementCard} data-testid="actual-measurements-section">
+          <div className={styles.measurementCardHeader}>
+            <h3>实际测量数据（cm）</h3>
+            <small>全部选填，支持整数及小数（如 56、56.5）；平铺宽度记录单面实测，不自动乘 2 或除 2，不修改订单尺码或客户 CRM 身体尺寸。</small>
+          </div>
+          {numericMeasurementSections.length > 0 ? (
+            <div className={styles.measurementGroups}>
+              {numericMeasurementSections.map((group) => (
+                <div key={group.region} className={styles.measurementGroup} data-testid={`measurement-group-${group.region}`}>
+                  {numericMeasurementSections.length > 1 && <h4>{group.titleZh}</h4>}
+                  <div className={styles.measurementInputsGrid}>
+                    {group.fields.map((field) => (
+                      <label key={field.measurementKey} className={styles.measurementField}>
+                        <span>{field.zh}</span>
+                        <div className={styles.measurementInputWrap}>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="选填"
+                            aria-label={`${field.zh} cm`}
+                            data-testid={`measure-input-${field.measurementKey}`}
+                            value={values[field.measurementKey] || ""}
+                            onChange={(event) => handleValueChange(field.measurementKey, event.target.value)}
+                          />
+                          <span>cm</span>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className={styles.measureHint}>当前为通用模板；如需填写上衣、裤子或套装的平铺实测数据，请在上方切换对应模板。</p>
+          )}
+        </section>
+      )}
+
       {(preservedSlotEntries.length > 0 || preservedMeasurements.length > 0) && (
-        <div className={styles.preservedBox} role="region" aria-label="切换模板保留的资料">
+        <div className={styles.preservedBox} role="region" aria-label="切换模板保留的资料" data-testid="preserved-template-data">
           <strong>已保留的其他模板照片与测量（切换模板未删除）</strong>
           {preservedSlotEntries.length > 0 && <div className={styles.grid}>
             {preservedSlotEntries.map(([slotKey, photo]) => {
@@ -947,6 +1212,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
                   photo={photo}
                   label={desc.zh}
                   uploadState={uploadStates[slotKey]}
+                  onPreview={handleOpenPhotoZoom}
                   replace={(file) => handleReplaceSlot(slotKey, file)}
                   rotate={photo.draft ? () => handleRotateSlot(slotKey) : undefined}
                   remove={() => handleRemoveSlot(slotKey)}
@@ -968,7 +1234,48 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
         </div>
       )}
 
-      <details open={templateId === "generic" || pictures.extras.length > 0 || customMeasurements.length > 0}>
+      {isOrderMode && unslottedLegacyPhotos.length > 0 && (
+        <div className={styles.preservedBox} data-testid="legacy-item-photos-box">
+          <strong>历史未指定位置实拍（共 {unslottedLegacyPhotos.length} 张，保留原记录）</strong>
+          <div className={styles.grid}>
+            {unslottedLegacyPhotos.map((photo) => (
+              <div className={styles.tile} key={photo.asset_id}>
+                <button
+                  type="button"
+                  className={styles.photoPreviewBtn}
+                  style={{ height: 96, width: "100%" }}
+                  onClick={() => setZoomPhoto({ url: photo.preview_url || photo.original_url || photo.thumbnail_url || "", label: photo.display_name })}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.thumbnail_url || photo.preview_url || ""} alt={photo.display_name} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                </button>
+                <div className={styles.actions} style={{ marginTop: 6, justifyContent: "space-between" }}>
+                  <small style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{photo.display_name}</small>
+                  {onUnlinkLegacyPhoto && (
+                    <button
+                      type="button"
+                      disabled={busy || unlinkingLegacyId === photo.asset_id}
+                      onClick={async () => {
+                        if (!window.confirm("确定解除此历史实拍与当前商品的关联？（不会删除共享 R2 文件）")) return;
+                        setUnlinkingLegacyId(photo.asset_id);
+                        try {
+                          await onUnlinkLegacyPhoto(photo.asset_id);
+                        } finally {
+                          setUnlinkingLegacyId("");
+                        }
+                      }}
+                    >
+                      {unlinkingLegacyId === photo.asset_id ? "移除中…" : "移除"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!isOrderMode && <details open={templateId === "generic" || pictures.extras.length > 0 || customMeasurements.length > 0}>
         <summary>
           {templateId === "generic" ? "补充照片与自定义测量" : "补充照片与测量"}
           {pictures.extras.length || customMeasurements.length
@@ -982,6 +1289,7 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
               photo={photo}
               label={photo.name}
               uploadState={uploadStates[stateKey]}
+              onPreview={handleOpenPhotoZoom}
               rotate={photo.draft ? () => {
                 void rotateImageFile(photo.draft!.file).then((rotated) => {
                   setPictures((current) => ({
@@ -1011,15 +1319,77 @@ export function MediaV3CaseEditor({ source, detail, onSaved, onClose, onArchive,
         <button type="button" onClick={() => setExtraValues((current) => [...current, { key: `extra:${crypto.randomUUID()}`, label: "", kind: "other" }])}>
           添加自定义测量
         </button>
-      </details>
+      </details>}
     </fieldset>
-    {(error || success || progress) && <p role={error ? "alert" : "status"} className={error ? styles.error : undefined}>{error || progress || success}</p>}
-    {canArchive && <details className={styles.manage}>
+    {(error || success || progress) && <p role={error ? "alert" : "status"} className={error ? styles.error : styles.statusLine} data-testid="upload-case-status">{error || progress || success}</p>}
+    {!isOrderMode && canArchive && <details className={styles.manage}>
       <summary>案例管理</summary><div className={styles.archive}>
         {archiving ? <><p>归档此案例？原照片和其他引用会保留。</p>
           <button type="button" disabled={busy} onClick={() => setArchiving(false)}>不归档</button></> :
           <button type="button" disabled={busy || dirty} onClick={() => setArchiving(true)}>归档案例</button>}
       </div>
     </details>}
+
+    {zoomPhoto && (
+      <div
+        className={styles.zoomOverlay}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`大图预览：${zoomPhoto.label}`}
+        data-testid="upload-slot-zoom-overlay"
+        onClick={closePhotoZoom}
+      >
+        <button type="button" className={styles.zoomClose} aria-label="关闭大图预览" onClick={closePhotoZoom}>×</button>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={zoomPhoto.url} alt={zoomPhoto.label} className={styles.zoomImg} onClick={(e) => e.stopPropagation()} />
+        <div className={styles.zoomCaption}>{zoomPhoto.label}</div>
+      </div>
+    )}
+  </>;
+
+  if (embedded) {
+    return (
+      <form className={styles.embeddedForm} onSubmit={(e) => void save(e)} data-testid="order-structured-case-editor">
+        <div className={styles.embeddedBody}>{editorBody}</div>
+        <div className={styles.embeddedFooter}>
+          <button type="button" disabled={busy} onClick={handleRequestClose} data-testid="btn-upload-cancel">
+            取消
+          </button>
+          {canSwitchProduct && onStepBack ? (
+            <button type="button" disabled={busy} onClick={handleRequestSwitchProduct} data-testid="btn-upload-prev-step">
+              上一步
+            </button>
+          ) : null}
+          <button
+            className={styles.primary}
+            disabled={busy}
+            type="submit"
+            data-testid="btn-upload-save"
+          >
+            {busy ? "上传保存中…" : failedSlotCount > 0 ? `重试失败照片并保存（${failedSlotCount}）` : "保存实拍"}
+          </button>
+          {canSwitchProduct && onSavedAndSwitch ? (
+            <button
+              type="button"
+              disabled={busy}
+              className={styles.secondaryAccent}
+              onClick={() => void performSave("switch-product")}
+              data-testid="btn-upload-save-and-switch"
+            >
+              {busy ? "保存中…" : "保存并更换商品"}
+            </button>
+          ) : null}
+        </div>
+      </form>
+    );
+  }
+
+  return <MediaV3Modal title="商品素材" wide busy={busy} dirty={dirty} onClose={onClose} onSubmit={archiving ? undefined : save} actions={<>
+    {archiving ? <button type="button" disabled={busy} className={styles.primary} onClick={() => void archive()}>确认归档</button> :
+      <button className={styles.primary} disabled={busy} type="submit">
+        {busy ? "上传保存中…" : failedSlotCount > 0 ? `重试失败照片并保存（${failedSlotCount}）` : "保存"}
+      </button>}
+  </>}>
+    {editorBody}
   </MediaV3Modal>;
 }

@@ -289,6 +289,121 @@ export const TEMPLATE_LIST: readonly ProductMediaTemplate[] = [
   PRODUCT_MEDIA_TEMPLATES.generic,
 ];
 
+export type NumericMeasurementField = {
+  measurementKey: string;
+  zh: string;
+  en: string;
+  kind: MeasureKind;
+  region: ProductMediaRegion;
+};
+
+/**
+ * Structured actual-garment measurement fields (all in cm, optional, flat widths never multiplied/divided).
+ * Directly reuses existing UNIFIED_MEASUREMENTS keys (`upper:chest-width`, `upper:body-length`,
+ * `upper:sleeve-length`, `trousers:waist-width`, `trousers:trouser-length`) plus standard flat-garment keys.
+ */
+export const UPPER_NUMERIC_MEASUREMENTS: readonly NumericMeasurementField[] = [
+  {
+    measurementKey: UNIFIED_MEASUREMENTS.flatChestWidth.measurementKey,
+    zh: "胸宽（平铺）",
+    en: UNIFIED_MEASUREMENTS.flatChestWidth.en,
+    kind: "flat-width",
+    region: "upper",
+  },
+  {
+    measurementKey: UNIFIED_MEASUREMENTS.bodyLength.measurementKey,
+    zh: "衣长",
+    en: UNIFIED_MEASUREMENTS.bodyLength.en,
+    kind: "length",
+    region: "upper",
+  },
+  {
+    measurementKey: UNIFIED_MEASUREMENTS.sleeveLength.measurementKey,
+    zh: "袖长",
+    en: UNIFIED_MEASUREMENTS.sleeveLength.en,
+    kind: "length",
+    region: "upper",
+  },
+  {
+    measurementKey: "upper:shoulder-width",
+    zh: "肩宽",
+    en: "Shoulder Width",
+    kind: "flat-width",
+    region: "upper",
+  },
+];
+
+export const LOWER_NUMERIC_MEASUREMENTS: readonly NumericMeasurementField[] = [
+  {
+    measurementKey: UNIFIED_MEASUREMENTS.flatWaistWidth.measurementKey,
+    zh: "腰宽（平铺）",
+    en: UNIFIED_MEASUREMENTS.flatWaistWidth.en,
+    kind: "flat-width",
+    region: "lower",
+  },
+  {
+    measurementKey: UNIFIED_MEASUREMENTS.trouserLength.measurementKey,
+    zh: "裤长",
+    en: UNIFIED_MEASUREMENTS.trouserLength.en,
+    kind: "length",
+    region: "lower",
+  },
+  {
+    measurementKey: "trousers:hip-width",
+    zh: "臀宽（平铺）",
+    en: "Flat Hip Width",
+    kind: "flat-width",
+    region: "lower",
+  },
+  {
+    measurementKey: "trousers:thigh-width",
+    zh: "大腿宽（平铺）",
+    en: "Flat Thigh Width",
+    kind: "flat-width",
+    region: "lower",
+  },
+  {
+    measurementKey: "trousers:hem-width",
+    zh: "裤脚宽（平铺）",
+    en: "Flat Hem Width",
+    kind: "flat-width",
+    region: "lower",
+  },
+];
+
+export const ALL_STANDARD_NUMERIC_MEASUREMENTS: readonly NumericMeasurementField[] = [
+  ...UPPER_NUMERIC_MEASUREMENTS,
+  ...LOWER_NUMERIC_MEASUREMENTS,
+];
+
+export function getTemplateNumericMeasurementSections(templateId: ProductMediaTemplateId): ReadonlyArray<{
+  region: ProductMediaRegion;
+  titleZh: string;
+  fields: readonly NumericMeasurementField[];
+}> {
+  if (templateId === "tops") {
+    return [{ region: "upper", titleZh: "上衣实际测量数据", fields: UPPER_NUMERIC_MEASUREMENTS }];
+  }
+  if (templateId === "bottoms") {
+    return [{ region: "lower", titleZh: "裤子实际测量数据", fields: LOWER_NUMERIC_MEASUREMENTS }];
+  }
+  if (templateId === "sets") {
+    return [
+      { region: "upper", titleZh: "上衣实际测量数据", fields: UPPER_NUMERIC_MEASUREMENTS },
+      { region: "lower", titleZh: "裤子实际测量数据", fields: LOWER_NUMERIC_MEASUREMENTS },
+    ];
+  }
+  return [];
+}
+
+const NUMERIC_MEASUREMENT_BY_KEY: ReadonlyMap<string, NumericMeasurementField> = new Map(
+  ALL_STANDARD_NUMERIC_MEASUREMENTS.map((field) => [field.measurementKey, field]),
+);
+
+export function getStandardNumericMeasurement(measurementKey: string): NumericMeasurementField | undefined {
+  return NUMERIC_MEASUREMENT_BY_KEY.get(measurementKey);
+}
+
 const TOPS_CATEGORIES = new Set(["tops", "outerwear"]);
 const BOTTOMS_CATEGORIES = new Set(["bottoms"]);
 const SETS_CATEGORIES = new Set(["co-ords-sets"]);

@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { fileURLToPath } from "node:url";
+import { loadProjectTypeScript } from "../workers/catalog-api/src/test-support/loadWorker.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -104,6 +105,7 @@ function loadConfirmationRoute({ allowedToken = "order-token" } = {}) {
         getOrderAccessTokenFromCookieHeader: (cookieHeader, orderNumber, purpose) =>
           cookieHeader?.includes(`cnfans-order-access-${purpose}-${orderNumber}=order-token`) ? "order-token" : "",
       };
+      if (id === "@/lib/orderAmounts") return loadProjectTypeScript(path.join(root, "lib/orderAmounts.ts"));
       throw new Error(`Unexpected import: ${id}`);
     },
   });

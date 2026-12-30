@@ -1,18 +1,24 @@
 import { NextResponse } from "next/server";
 import { loadAuthorizedOrder, type AuthorizedWorkerOrder } from "@/lib/authorizedOrder";
 import { getOrderAccessTokenFromCookieHeader } from "@/lib/orderAccessTokenCookie";
+import { computeOrderAmounts } from "@/lib/orderAmounts";
 
 type RouteContext = { params: Promise<{ orderNumber: string }> };
 
 function projectConfirmationOrder(order: AuthorizedWorkerOrder) {
+  const amounts = computeOrderAmounts(order);
   return {
     orderNumber: order.order_number,
     status: order.status,
     paymentStage: order.payment_stage,
-    subtotal: order.subtotal,
-    shippingFee: order.shipping_fee,
-    total: order.final_total,
-    currency: order.currency,
+    subtotal: amounts.subtotal,
+    discount: amounts.discount,
+    shippingFee: amounts.shippingFee,
+    total: amounts.orderTotal,
+    paidAmount: amounts.paidAmount,
+    remainingBalance: amounts.remainingBalance,
+    overpayment: amounts.overpayment,
+    currency: amounts.currency,
     shippingMethod: order.shipping_method_label,
     shippingEstimate: order.shipping_estimate,
     lastMileCarrier: order.last_mile_carrier || null,
