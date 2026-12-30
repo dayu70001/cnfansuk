@@ -4371,9 +4371,14 @@ async function handleAdminSessionRevoke(request: Request, env: WorkerEnv) {
   }
 }
 
-async function handleAdminSessionRevokedCheck(request: Request, env: WorkerEnv, jti: string) {
+type WorkerAdminSessionJtiState = "active" | "revoked" | "unavailable";
+
+async function checkAdminSessionJtiOnD1(
+  env: WorkerEnv,
+  jti: string,
+): Promise<WorkerAdminSessionJtiState> {
   if (!jti || !/^[A-Za-z0-9_-]{8,80}$/.test(jti)) {
-    return jsonResponse(request, { revoked: true }, 200, { "Cache-Control": "private, no-store" });
+    return "revoked";
   }
   const nowSec = Math.floor(Date.now() / 1000);
   try {
@@ -4383,10 +4388,28 @@ async function handleAdminSessionRevokedCheck(request: Request, env: WorkerEnv, 
       "SELECT jti, expires_at FROM admin_revoked_sessions WHERE jti = ? AND expires_at > ? LIMIT 1",
       [jti, nowSec],
     );
-    return jsonResponse(request, { revoked: Boolean(row) }, 200, { "Cache-Control": "private, no-store" });
+    return row ? "revoked" : "active";
   } catch {
+    return "unavailable";
+  }
+}
+
+function withAdminSessionVerifiedHeader(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("X-Admin-Session-Verified", "1");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+async function handleAdminSessionRevokedCheck(request: Request, env: WorkerEnv, jti: string) {
+  const state = await checkAdminSessionJtiOnD1(env, jti);
+  if (state === "unavailable") {
     return jsonResponse(request, { error: "session_revocation_unavailable" }, 503, { "Cache-Control": "private, no-store" });
   }
+  return jsonResponse(request, { revoked: state === "revoked" }, 200, { "Cache-Control": "private, no-store" });
 }
 
 async function cleanupExpiredSecurityState(env: WorkerEnv, nowSec = Math.floor(Date.now() / 1000)) {
@@ -4493,129 +4516,194 @@ export default {
       if (revokedSessionMatch && request.method === "GET") {
         return handleAdminSessionRevokedCheck(request, env, decodeURIComponent(revokedSessionMatch[1]));
       }
-      const adminPaymentViewedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-viewed$/);
-      if (adminPaymentViewedMatch && request.method === "POST") {
-        return handlePaymentPageViewed(request, env, decodeURIComponent(adminPaymentViewedMatch[1]));
-      }
-      const adminPaymentSubmittedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-submitted$/);
-      if (adminPaymentSubmittedMatch && request.method === "POST") {
-        return handlePaymentSubmitted(request, env, decodeURIComponent(adminPaymentSubmittedMatch[1]));
-      }
-      if (pathname === "/admin/customers" || pathname.startsWith("/admin/customers/")) {
-        return handleCustomerCrm(request, env, pathname);
-      }
-      if (pathname === "/admin/media-relations" || pathname.startsWith("/admin/media-relations/")) {
-        return handleMediaRelations(request, env, pathname);
-      }
-      const mediaResponse = await handleMediaRequest(request, env, pathname);
-      if (mediaResponse) return mediaResponse;
-      const adminWhatsappClickedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/whatsapp-clicked$/);
-      if (adminWhatsappClickedMatch && request.method === "POST") {
-        return handleWhatsappClicked(request, env, decodeURIComponent(adminWhatsappClickedMatch[1]));
-      }
-      if (pathname === "/admin/products" && request.method === "GET") return handleAdminProducts(request, env);
-      if (pathname === "/admin/products/duplicates" && request.method === "GET") return handleAdminDuplicateGroups(request, env, ctx);
-      if (pathname === "/admin/products/duplicate-items" && request.method === "GET") return handleAdminDuplicateItems(request, env, ctx);
-      if (pathname === "/admin/classification/queue" && request.method === "GET") return handleClassificationQueue(request, env);
-      if (pathname === "/admin/classification/summary" && request.method === "GET") return handleClassificationSummary(request, env);
-      if (pathname === "/admin/classification/suggestions" && request.method === "GET") return handleClassificationSuggestions(request, env);
-      if (pathname === "/admin/classification/scan-one" && request.method === "POST") return handleClassificationScanOne(request, env);
-      if (pathname === "/admin/classification/scan-one-vision" && request.method === "POST") return handleVisionClassificationScanOne(request, env);
-      if (pathname === "/admin/site-settings" && request.method === "PUT") return handleAdminSiteSettings(request, env);
-      const adminProductByCodeMatch = pathname.match(/^\/admin\/products\/by-code\/([^/]+)$/);
-      if (adminProductByCodeMatch && request.method === "GET") {
-        return handleAdminProductByCodeGet(request, env, decodeURIComponent(adminProductByCodeMatch[1]));
-      }
-      const adminProductMatch = pathname.match(/^\/admin\/products\/([^/]+)$/);
-      if (adminProductMatch && request.method === "PATCH") {
-        const response = await handleAdminProductUpdate(request, env, decodeURIComponent(adminProductMatch[1]));
-        if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
-        return response;
-      }
-      const adminProductCategoryRollbackMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category\/rollback$/);
-      if(adminProductCategoryRollbackMatch&&request.method==="POST"){
-        const response=await handleAdminProductCategoryRollback(request,env,Number(adminProductCategoryRollbackMatch[1]));
-        if(response.ok)scheduleSitemapSnapshotRefresh(env,ctx);
-        return response;
-      }
-      const adminProductCategoryMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category$/);
-      if(adminProductCategoryMatch&&request.method==="PATCH"){
-        const response=await handleAdminProductCategoryUpdate(request,env,Number(adminProductCategoryMatch[1]));
-        if(response.ok){
-          const body = await response.clone().json().catch(() => null) as { unchanged?: boolean; changed?: boolean } | null;
-          if (body?.unchanged !== true && body?.changed !== false) scheduleSitemapSnapshotRefresh(env,ctx);
+
+      const dispatchProtectedAdminRoute = async (): Promise<Response> => {
+        const adminPaymentViewedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-viewed$/);
+        if (adminPaymentViewedMatch && request.method === "POST") {
+          return handlePaymentPageViewed(request, env, decodeURIComponent(adminPaymentViewedMatch[1]));
         }
-        return response;
-      }
-      const adminProductContentRollbackMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)\/content\/rollback$/);
-      if (adminProductContentRollbackMatch && request.method === "POST") {
-        const response = await handleAdminProductContentRollback(request, env, Number(adminProductContentRollbackMatch[1]));
-        if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
-        return response;
-      }
-      const adminProductByIdMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)$/);
-      if (adminProductByIdMatch && request.method === "GET") {
-        return handleAdminProductByIdGet(request, env, Number(adminProductByIdMatch[1]));
-      }
-      if (adminProductByIdMatch && request.method === "PATCH") {
-        const response = await handleAdminProductTitleUpdate(request, env, Number(adminProductByIdMatch[1]));
-        if (response.ok) {
-          const body = await response.clone().json().catch(() => null) as { unchanged?: boolean; changed?: boolean } | null;
-          if (body?.unchanged !== true && body?.changed !== false) scheduleSitemapSnapshotRefresh(env, ctx);
+        const adminPaymentSubmittedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-submitted$/);
+        if (adminPaymentSubmittedMatch && request.method === "POST") {
+          return handlePaymentSubmitted(request, env, decodeURIComponent(adminPaymentSubmittedMatch[1]));
         }
-        return response;
+        if (pathname === "/admin/customers" || pathname.startsWith("/admin/customers/")) {
+          return handleCustomerCrm(request, env, pathname);
+        }
+        if (pathname === "/admin/media-relations" || pathname.startsWith("/admin/media-relations/")) {
+          return handleMediaRelations(request, env, pathname);
+        }
+        const mediaResponse = await handleMediaRequest(request, env, pathname);
+        if (mediaResponse) return mediaResponse;
+        const adminWhatsappClickedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/whatsapp-clicked$/);
+        if (adminWhatsappClickedMatch && request.method === "POST") {
+          return handleWhatsappClicked(request, env, decodeURIComponent(adminWhatsappClickedMatch[1]));
+        }
+        if (pathname === "/admin/products" && request.method === "GET") return handleAdminProducts(request, env);
+        if (pathname === "/admin/products/duplicates" && request.method === "GET") return handleAdminDuplicateGroups(request, env, ctx);
+        if (pathname === "/admin/products/duplicate-items" && request.method === "GET") return handleAdminDuplicateItems(request, env, ctx);
+        if (pathname === "/admin/classification/queue" && request.method === "GET") return handleClassificationQueue(request, env);
+        if (pathname === "/admin/classification/summary" && request.method === "GET") return handleClassificationSummary(request, env);
+        if (pathname === "/admin/classification/suggestions" && request.method === "GET") return handleClassificationSuggestions(request, env);
+        if (pathname === "/admin/classification/scan-one" && request.method === "POST") return handleClassificationScanOne(request, env);
+        if (pathname === "/admin/classification/scan-one-vision" && request.method === "POST") return handleVisionClassificationScanOne(request, env);
+        if (pathname === "/admin/site-settings" && request.method === "PUT") return handleAdminSiteSettings(request, env);
+        const adminProductByCodeMatch = pathname.match(/^\/admin\/products\/by-code\/([^/]+)$/);
+        if (adminProductByCodeMatch && request.method === "GET") {
+          return handleAdminProductByCodeGet(request, env, decodeURIComponent(adminProductByCodeMatch[1]));
+        }
+        const adminProductMatch = pathname.match(/^\/admin\/products\/([^/]+)$/);
+        if (adminProductMatch && request.method === "PATCH") {
+          const response = await handleAdminProductUpdate(request, env, decodeURIComponent(adminProductMatch[1]));
+          if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
+          return response;
+        }
+        const adminProductCategoryRollbackMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category\/rollback$/);
+        if(adminProductCategoryRollbackMatch&&request.method==="POST"){
+          const response=await handleAdminProductCategoryRollback(request,env,Number(adminProductCategoryRollbackMatch[1]));
+          if(response.ok)scheduleSitemapSnapshotRefresh(env,ctx);
+          return response;
+        }
+        const adminProductCategoryMatch=pathname.match(/^\/admin\/products\/by-id\/(\d+)\/category$/);
+        if(adminProductCategoryMatch&&request.method==="PATCH"){
+          const response=await handleAdminProductCategoryUpdate(request,env,Number(adminProductCategoryMatch[1]));
+          if(response.ok){
+            const body = await response.clone().json().catch(() => null) as { unchanged?: boolean; changed?: boolean } | null;
+            if (body?.unchanged !== true && body?.changed !== false) scheduleSitemapSnapshotRefresh(env,ctx);
+          }
+          return response;
+        }
+        const adminProductContentRollbackMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)\/content\/rollback$/);
+        if (adminProductContentRollbackMatch && request.method === "POST") {
+          const response = await handleAdminProductContentRollback(request, env, Number(adminProductContentRollbackMatch[1]));
+          if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
+          return response;
+        }
+        const adminProductByIdMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)$/);
+        if (adminProductByIdMatch && request.method === "GET") {
+          return handleAdminProductByIdGet(request, env, Number(adminProductByIdMatch[1]));
+        }
+        if (adminProductByIdMatch && request.method === "PATCH") {
+          const response = await handleAdminProductTitleUpdate(request, env, Number(adminProductByIdMatch[1]));
+          if (response.ok) {
+            const body = await response.clone().json().catch(() => null) as { unchanged?: boolean; changed?: boolean } | null;
+            if (body?.unchanged !== true && body?.changed !== false) scheduleSitemapSnapshotRefresh(env, ctx);
+          }
+          return response;
+        }
+        if (adminProductByIdMatch && request.method === "DELETE") {
+          const response = await handleAdminProductSoftDelete(request, env, Number(adminProductByIdMatch[1]));
+          if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
+          return response;
+        }
+        const adminProductRestoreMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)\/restore$/);
+        if (adminProductRestoreMatch && request.method === "POST") {
+          const response = await handleAdminProductRestore(request, env, Number(adminProductRestoreMatch[1]));
+          if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
+          return response;
+        }
+        if (pathname === "/admin/orders" && request.method === "GET") return handleAdminOrders(request, env);
+        const orderItemGalleryMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/items\/(\d+)\/gallery$/);
+        if (orderItemGalleryMatch && request.method === "GET") {
+          return handleAdminOrderItemGalleryV2(
+            request,
+            env,
+            decodeURIComponent(orderItemGalleryMatch[1]),
+            Number(orderItemGalleryMatch[2]),
+            adminOrdersV2Helpers(),
+          );
+        }
+        const orderImageBlobMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/image-blob$/);
+        if (orderImageBlobMatch && request.method === "GET") {
+          return handleAdminOrderImageBlobV2(request, env, decodeURIComponent(orderImageBlobMatch[1]), adminOrdersV2Helpers());
+        }
+        const orderMediaListMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/media$/);
+        if (orderMediaListMatch && request.method === "GET") {
+          return handleAdminOrderMediaListV2(request, env, decodeURIComponent(orderMediaListMatch[1]), adminOrdersV2Helpers());
+        }
+        const orderMediaItemMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/media\/([^/]+)$/);
+        if (orderMediaItemMatch && request.method === "DELETE") {
+          return handleAdminOrderMediaUnlinkV2(
+            request,
+            env,
+            decodeURIComponent(orderMediaItemMatch[1]),
+            decodeURIComponent(orderMediaItemMatch[2]),
+            adminOrdersV2Helpers(),
+          );
+        }
+        const paymentConfirmedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-confirmed$/);
+        if (paymentConfirmedMatch && request.method === "PATCH") {
+          return handleAdminOrderPaymentConfirmed(request, env, decodeURIComponent(paymentConfirmedMatch[1]));
+        }
+        const orderStatusMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/status$/);
+        if (orderStatusMatch && request.method === "PATCH") return handleAdminOrderStatus(request, env, decodeURIComponent(orderStatusMatch[1]));
+        const orderMatch = pathname.match(/^\/admin\/orders\/([^/]+)$/);
+        if (orderMatch && request.method === "GET") return handleAdminOrderDetail(request, env, decodeURIComponent(orderMatch[1]));
+        if (orderMatch && request.method === "PATCH") return handleAdminOrderPatchV2(request, env, decodeURIComponent(orderMatch[1]), adminOrdersV2Helpers());
+        if (orderMatch && request.method === "DELETE") return handleAdminOrderDelete(request, env, decodeURIComponent(orderMatch[1]));
+        return jsonResponse(request, { error: "Not found" }, 404);
+      };
+
+      const sessionJtiHeader = request.headers.get("X-Admin-Session-Jti")?.trim() || "";
+      if (pathname.startsWith("/admin/") && sessionJtiHeader) {
+        const isSafeRead = request.method === "GET" || request.method === "HEAD";
+        if (isSafeRead) {
+          // Run revocation verification in parallel with read-only query (zero extra D1 serial wave)
+          // and strictly fail closed before returning any data or business error.
+          const [jtiState, routeOutcome] = await Promise.all([
+            checkAdminSessionJtiOnD1(env, sessionJtiHeader),
+            dispatchProtectedAdminRoute().then(
+              (response) => ({ ok: true as const, response }),
+              (error: unknown) => ({ ok: false as const, error }),
+            ),
+          ]);
+          if (jtiState !== "active") {
+            if (routeOutcome.ok) {
+              await routeOutcome.response.body?.cancel().catch(() => undefined);
+            }
+            if (jtiState === "unavailable") {
+              return jsonResponse(
+                request,
+                { error: "session_revocation_unavailable", code: "AUTH_SERVICE_UNAVAILABLE" },
+                503,
+                { "Cache-Control": "private, no-store, max-age=0", "X-Admin-Session-Status": "unavailable" },
+              );
+            }
+            return jsonResponse(
+              request,
+              { error: "未登录", code: "ADMIN_SESSION_REVOKED" },
+              401,
+              { "Cache-Control": "private, no-store, max-age=0", "X-Admin-Session-Status": "revoked" },
+            );
+          }
+          if (!routeOutcome.ok) {
+            throw routeOutcome.error;
+          }
+          return withAdminSessionVerifiedHeader(routeOutcome.response);
+        }
+
+        // For write/mutating methods, strictly verify session revocation BEFORE touching D1/R2.
+        const jtiState = await checkAdminSessionJtiOnD1(env, sessionJtiHeader);
+        if (jtiState === "unavailable") {
+          return jsonResponse(
+            request,
+            { error: "session_revocation_unavailable", code: "AUTH_SERVICE_UNAVAILABLE" },
+            503,
+            { "Cache-Control": "private, no-store, max-age=0", "X-Admin-Session-Status": "unavailable" },
+          );
+        }
+        if (jtiState !== "active") {
+          return jsonResponse(
+            request,
+            { error: "未登录", code: "ADMIN_SESSION_REVOKED" },
+            401,
+            { "Cache-Control": "private, no-store, max-age=0", "X-Admin-Session-Status": "revoked" },
+          );
+        }
+        const businessResponse = await dispatchProtectedAdminRoute();
+        return withAdminSessionVerifiedHeader(businessResponse);
       }
-      if (adminProductByIdMatch && request.method === "DELETE") {
-        const response = await handleAdminProductSoftDelete(request, env, Number(adminProductByIdMatch[1]));
-        if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
-        return response;
-      }
-      const adminProductRestoreMatch = pathname.match(/^\/admin\/products\/by-id\/(\d+)\/restore$/);
-      if (adminProductRestoreMatch && request.method === "POST") {
-        const response = await handleAdminProductRestore(request, env, Number(adminProductRestoreMatch[1]));
-        if (response.ok) scheduleSitemapSnapshotRefresh(env, ctx);
-        return response;
-      }
-      if (pathname === "/admin/orders" && request.method === "GET") return handleAdminOrders(request, env);
-      const orderItemGalleryMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/items\/(\d+)\/gallery$/);
-      if (orderItemGalleryMatch && request.method === "GET") {
-        return handleAdminOrderItemGalleryV2(
-          request,
-          env,
-          decodeURIComponent(orderItemGalleryMatch[1]),
-          Number(orderItemGalleryMatch[2]),
-          adminOrdersV2Helpers(),
-        );
-      }
-      const orderImageBlobMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/image-blob$/);
-      if (orderImageBlobMatch && request.method === "GET") {
-        return handleAdminOrderImageBlobV2(request, env, decodeURIComponent(orderImageBlobMatch[1]), adminOrdersV2Helpers());
-      }
-      const orderMediaListMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/media$/);
-      if (orderMediaListMatch && request.method === "GET") {
-        return handleAdminOrderMediaListV2(request, env, decodeURIComponent(orderMediaListMatch[1]), adminOrdersV2Helpers());
-      }
-      const orderMediaItemMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/media\/([^/]+)$/);
-      if (orderMediaItemMatch && request.method === "DELETE") {
-        return handleAdminOrderMediaUnlinkV2(
-          request,
-          env,
-          decodeURIComponent(orderMediaItemMatch[1]),
-          decodeURIComponent(orderMediaItemMatch[2]),
-          adminOrdersV2Helpers(),
-        );
-      }
-      const paymentConfirmedMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/payment-confirmed$/);
-      if (paymentConfirmedMatch && request.method === "PATCH") {
-        return handleAdminOrderPaymentConfirmed(request, env, decodeURIComponent(paymentConfirmedMatch[1]));
-      }
-      const orderStatusMatch = pathname.match(/^\/admin\/orders\/([^/]+)\/status$/);
-      if (orderStatusMatch && request.method === "PATCH") return handleAdminOrderStatus(request, env, decodeURIComponent(orderStatusMatch[1]));
-      const orderMatch = pathname.match(/^\/admin\/orders\/([^/]+)$/);
-      if (orderMatch && request.method === "GET") return handleAdminOrderDetail(request, env, decodeURIComponent(orderMatch[1]));
-      if (orderMatch && request.method === "PATCH") return handleAdminOrderPatchV2(request, env, decodeURIComponent(orderMatch[1]), adminOrdersV2Helpers());
-      if (orderMatch && request.method === "DELETE") return handleAdminOrderDelete(request, env, decodeURIComponent(orderMatch[1]));
-      return jsonResponse(request, { error: "Not found" }, 404);
+
+      return await dispatchProtectedAdminRoute();
     } catch (error) {
       console.error(JSON.stringify({ message: "request failed", path: pathname, error: error instanceof Error ? error.message : String(error) }));
       return jsonResponse(request, { error: "Internal server error" }, 500);

@@ -88,38 +88,106 @@ async function listCustomers(request: Request, env: CrmEnv) {
   if (CUSTOMER_TYPES.has(type)) { conditions.push("c.customer_type = ?"); values.push(type); }
   if (tag) { conditions.push("EXISTS (SELECT 1 FROM crm_customer_tags t WHERE t.customer_id = c.id AND t.tag = ? COLLATE NOCASE)"); values.push(tag); }
   const where = conditions.join(" AND ");
-  const [count, rows, total] = await Promise.all([
+  const skipStats = url.searchParams.get("skipStats") === "1";
+  const [count, baseRows, total] = await Promise.all([
     first<{ total: number }>(env, `SELECT COUNT(*) AS total FROM crm_customers c WHERE ${where}`, values),
-    all(env, `SELECT c.*,
-      (SELECT p.height_cm FROM crm_wearers w JOIN crm_wearer_size_profiles p ON p.wearer_id=w.id AND p.is_current=1 WHERE w.customer_id=c.id ORDER BY w.is_default DESC, w.created_at ASC LIMIT 1) AS height_cm,
-      (SELECT p.weight_kg FROM crm_wearers w JOIN crm_wearer_size_profiles p ON p.wearer_id=w.id AND p.is_current=1 WHERE w.customer_id=c.id ORDER BY w.is_default DESC, w.created_at ASC LIMIT 1) AS weight_kg,
-      (SELECT p.upper_reference_size FROM crm_wearers w JOIN crm_wearer_size_profiles p ON p.wearer_id=w.id AND p.is_current=1 WHERE w.customer_id=c.id ORDER BY w.is_default DESC, w.created_at ASC LIMIT 1) AS upper_reference_size,
-      (SELECT p.trouser_reference_size FROM crm_wearers w JOIN crm_wearer_size_profiles p ON p.wearer_id=w.id AND p.is_current=1 WHERE w.customer_id=c.id ORDER BY w.is_default DESC, w.created_at ASC LIMIT 1) AS trouser_reference_size,
-      ((SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
-       (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)) AS linked_order_count,
-      ((SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
-       (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)) AS paid_order_count,
-      CASE
-        WHEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})) IS NULL
-          THEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1)
-        WHEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1) IS NULL
-          THEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))
-        ELSE MAX((SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})),
-                 (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1))
-      END AS recent_order_at,
-      (SELECT GROUP_CONCAT(t.tag, ' · ') FROM crm_customer_tags t WHERE t.customer_id = c.id) AS tags
-      FROM crm_customers c WHERE ${where} ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`, [...values, limit, (page - 1) * limit]),
-    first<{ total: number; potential: number; new_buyers: number; repeat_buyers: number; archived: number }>(env,
-      `SELECT COUNT(*) AS total,
-       SUM(CASE WHEN paid_orders = 0 THEN 1 ELSE 0 END) AS no_recorded_trades,
-       SUM(CASE WHEN paid_orders = 1 THEN 1 ELSE 0 END) AS new_buyers,
-       SUM(CASE WHEN paid_orders > 1 THEN 1 ELSE 0 END) AS repeat_buyers,
-       SUM(CASE WHEN is_archived = 1 THEN 1 ELSE 0 END) AS archived
-       FROM (SELECT c.id,c.is_archived,
-         (SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=c.id AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
-         (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=c.id AND mt.confirmed_actual_trade=1) AS paid_orders
-         FROM crm_customers c)`),
+    all(env, `SELECT c.* FROM crm_customers c WHERE ${where} ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`, [...values, limit, (page - 1) * limit]),
+    skipStats
+      ? Promise.resolve(null)
+      : first<{ total: number; no_recorded_trades: number; new_buyers: number; repeat_buyers: number; archived: number }>(env,
+        `SELECT COUNT(*) AS total,
+         SUM(CASE WHEN COALESCE(ol.cnt, 0) + COALESCE(mt.cnt, 0) = 0 THEN 1 ELSE 0 END) AS no_recorded_trades,
+         SUM(CASE WHEN COALESCE(ol.cnt, 0) + COALESCE(mt.cnt, 0) = 1 THEN 1 ELSE 0 END) AS new_buyers,
+         SUM(CASE WHEN COALESCE(ol.cnt, 0) + COALESCE(mt.cnt, 0) > 1 THEN 1 ELSE 0 END) AS repeat_buyers,
+         SUM(CASE WHEN c.is_archived = 1 THEN 1 ELSE 0 END) AS archived
+         FROM crm_customers c
+         LEFT JOIN (
+           SELECT l.customer_id, COUNT(*) AS cnt
+           FROM crm_order_links l
+           JOIN orders o ON o.order_number = l.order_number
+           WHERE l.relationship_status = 'active' AND o.status IN (${PAID_STATUSES})
+           GROUP BY l.customer_id
+         ) ol ON ol.customer_id = c.id
+         LEFT JOIN (
+           SELECT customer_id, COUNT(*) AS cnt
+           FROM crm_manual_transactions
+           WHERE confirmed_actual_trade = 1
+           GROUP BY customer_id
+         ) mt ON mt.customer_id = c.id`),
   ]);
+
+  // Batch enrich ONLY the current page's customers (eliminates 15 correlated subqueries per row)
+  const pageIds = baseRows.map((row) => String(row.id));
+  const profileByCustomer = new Map<string, { height_cm: unknown; weight_kg: unknown; upper_reference_size: unknown; trouser_reference_size: unknown }>();
+  const orderStatsByCustomer = new Map<string, { cnt: number; max_at: string | null }>();
+  const manualStatsByCustomer = new Map<string, { cnt: number; max_at: string | null }>();
+  const tagsByCustomer = new Map<string, string>();
+
+  if (pageIds.length > 0) {
+    const ph = pageIds.map(() => "?").join(",");
+    const [wearerRows, orderStatRows, manualStatRows, tagRows] = await Promise.all([
+      all(env, `SELECT w.customer_id, p.height_cm, p.weight_kg, p.upper_reference_size, p.trouser_reference_size
+        FROM crm_wearers w
+        JOIN crm_wearer_size_profiles p ON p.wearer_id = w.id AND p.is_current = 1
+        WHERE w.customer_id IN (${ph})
+        ORDER BY w.is_default DESC, w.created_at ASC`, pageIds),
+      all(env, `SELECT l.customer_id, COUNT(*) AS cnt, MAX(o.created_at) AS max_at
+        FROM crm_order_links l
+        JOIN orders o ON o.order_number = l.order_number
+        WHERE l.customer_id IN (${ph}) AND l.relationship_status = 'active' AND o.status IN (${PAID_STATUSES})
+        GROUP BY l.customer_id`, pageIds),
+      all(env, `SELECT customer_id, COUNT(*) AS cnt, MAX(occurred_at) AS max_at
+        FROM crm_manual_transactions
+        WHERE customer_id IN (${ph}) AND confirmed_actual_trade = 1
+        GROUP BY customer_id`, pageIds),
+      all(env, `SELECT customer_id, GROUP_CONCAT(tag, ' · ') AS tags
+        FROM crm_customer_tags
+        WHERE customer_id IN (${ph})
+        GROUP BY customer_id`, pageIds),
+    ]);
+    for (const row of wearerRows) {
+      const cid = String(row.customer_id);
+      if (!profileByCustomer.has(cid)) {
+        profileByCustomer.set(cid, {
+          height_cm: row.height_cm ?? null,
+          weight_kg: row.weight_kg ?? null,
+          upper_reference_size: row.upper_reference_size ?? null,
+          trouser_reference_size: row.trouser_reference_size ?? null,
+        });
+      }
+    }
+    for (const row of orderStatRows) {
+      orderStatsByCustomer.set(String(row.customer_id), { cnt: Number(row.cnt || 0), max_at: (row.max_at as string | null) ?? null });
+    }
+    for (const row of manualStatRows) {
+      manualStatsByCustomer.set(String(row.customer_id), { cnt: Number(row.cnt || 0), max_at: (row.max_at as string | null) ?? null });
+    }
+    for (const row of tagRows) {
+      tagsByCustomer.set(String(row.customer_id), String(row.tags || ""));
+    }
+  }
+
+  const rows = baseRows.map((row) => {
+    const cid = String(row.id);
+    const prof = profileByCustomer.get(cid);
+    const oStat = orderStatsByCustomer.get(cid);
+    const mStat = manualStatsByCustomer.get(cid);
+    const tradeCount = (oStat?.cnt || 0) + (mStat?.cnt || 0);
+    const oMax = oStat?.max_at || null;
+    const mMax = mStat?.max_at || null;
+    const recentOrderAt = oMax && mMax ? (oMax > mMax ? oMax : mMax) : (oMax || mMax);
+    return {
+      ...row,
+      height_cm: prof?.height_cm ?? null,
+      weight_kg: prof?.weight_kg ?? null,
+      upper_reference_size: prof?.upper_reference_size ?? null,
+      trouser_reference_size: prof?.trouser_reference_size ?? null,
+      linked_order_count: tradeCount,
+      paid_order_count: tradeCount,
+      recent_order_at: recentOrderAt,
+      tags: tagsByCustomer.get(cid) ?? null,
+    };
+  });
   return json(request, { customers: rows, pagination: { page, limit, total: count?.total || 0, pages: Math.ceil((count?.total || 0) / limit) }, stats: total });
 }
 
@@ -261,7 +329,7 @@ async function customerDetail(request: Request, env: CrmEnv, customerId: string)
   if (!ID.test(customerId)) return fail(request, "客户编号无效。", 400);
   const customer = await first<Row>(env, "SELECT * FROM crm_customers WHERE id = ?", [customerId]);
   if (!customer) return fail(request, "未找到客户。", 404);
-  const [addresses, wearers, sizeHistory, sizeRecords, communications, orders, tags, media, manualTransactions, stats] = await Promise.all([
+  const [addresses, wearers, sizeHistory, sizeRecords, communications, orders, tags, media, manualTransactions, paidOrderAgg, manualTradeAgg] = await Promise.all([
     all(env, "SELECT * FROM crm_customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, updated_at DESC", [customerId]),
     all(env, `SELECT w.*, p.id AS profile_id, p.version_number, p.height_cm, p.weight_kg, p.body_chest_cm, p.body_waist_cm, p.body_hip_cm,
       p.usual_size, p.fit_preference, p.upper_pit_to_pit_cm, p.upper_length_cm, p.upper_shoulder_cm, p.upper_sleeve_cm, p.upper_hem_cm,
@@ -286,21 +354,25 @@ async function customerDetail(request: Request, env: CrmEnv, customerId: string)
     all(env, `SELECT a.id, a.display_name, a.media_type, a.category_id, a.visibility, a.upload_status, a.is_archived, a.updated_at
       FROM media_asset_customers r JOIN media_assets a ON a.id = r.asset_id WHERE r.customer_id = ? ORDER BY a.updated_at DESC LIMIT 100`, [customerId]),
     all(env, "SELECT * FROM crm_manual_transactions WHERE customer_id=? ORDER BY occurred_at DESC,created_at DESC LIMIT 100", [customerId]),
-    first(env, `SELECT
-      ((SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
-       (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)) AS order_count,
-      ((SELECT COUNT(*) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))+
-       (SELECT COUNT(*) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)) AS paid_order_count,
-      CASE
-        WHEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})) IS NULL
-          THEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1)
-        WHEN (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1) IS NULL
-          THEN (SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES}))
-        ELSE MAX((SELECT MAX(o.created_at) FROM crm_order_links l JOIN orders o ON o.order_number=l.order_number WHERE l.customer_id=? AND l.relationship_status='active' AND o.status IN (${PAID_STATUSES})),
-                 (SELECT MAX(mt.occurred_at) FROM crm_manual_transactions mt WHERE mt.customer_id=? AND mt.confirmed_actual_trade=1))
-      END AS recent_order_at`,
-      [customerId,customerId,customerId,customerId,customerId,customerId,customerId,customerId,customerId,customerId]),
+    first<{ cnt: number; max_at: string | null }>(env,
+      `SELECT COUNT(*) AS cnt, MAX(o.created_at) AS max_at
+       FROM crm_order_links l JOIN orders o ON o.order_number = l.order_number
+       WHERE l.customer_id = ? AND l.relationship_status = 'active' AND o.status IN (${PAID_STATUSES})`,
+      [customerId]),
+    first<{ cnt: number; max_at: string | null }>(env,
+      `SELECT COUNT(*) AS cnt, MAX(mt.occurred_at) AS max_at
+       FROM crm_manual_transactions mt
+       WHERE mt.customer_id = ? AND mt.confirmed_actual_trade = 1`,
+      [customerId]),
   ]);
+  const totalTrades = Number(paidOrderAgg?.cnt || 0) + Number(manualTradeAgg?.cnt || 0);
+  const oMax = paidOrderAgg?.max_at || null;
+  const mMax = manualTradeAgg?.max_at || null;
+  const stats = {
+    order_count: totalTrades,
+    paid_order_count: totalTrades,
+    recent_order_at: oMax && mMax ? (oMax > mMax ? oMax : mMax) : (oMax || mMax),
+  };
   const ordersWithSnapshots = orders.map((row) => {
     let snapshot: { items?: Array<{ title?: string; size?: string; quantity?: number }> } = {};
     try { snapshot = typeof row.items_snapshot === "string" ? JSON.parse(row.items_snapshot) : {}; } catch { snapshot = {}; }
@@ -575,14 +647,16 @@ async function sizeRecordRoute(request: Request, env: CrmEnv, customerId: string
 async function lookupOrder(request: Request, env: CrmEnv, orderNumber: string) {
   const order = await first<Row>(env, "SELECT * FROM orders WHERE order_number=?", [orderNumber]);
   if (!order) return fail(request, "未找到该订单。", 404);
-  const items = await all(env, "SELECT id, product_code, title, slug, product_url, image_url, size, color, quantity, unit_price, line_total, currency FROM order_items WHERE order_id=? ORDER BY id LIMIT 50", [order.id]);
   const email = text(order.email, 160).toLowerCase();
   const whatsapp = normalizePhone(text(order.whatsapp, 80));
   const phone = normalizePhone(text(order.phone, 80));
-  const possibleMatches = await all(env, `SELECT id, customer_code, name, nickname, whatsapp_raw, email, country_name FROM crm_customers
+  const [items, possibleMatches, linked] = await Promise.all([
+    all(env, "SELECT id, product_code, title, slug, product_url, image_url, size, color, quantity, unit_price, line_total, currency FROM order_items WHERE order_id=? ORDER BY id LIMIT 50", [order.id]),
+    all(env, `SELECT id, customer_code, name, nickname, whatsapp_raw, email, country_name FROM crm_customers
     WHERE is_archived=0 AND ((? <> '' AND LOWER(email)=?) OR (? <> '' AND whatsapp_normalized=?) OR (? <> '' AND REPLACE(REPLACE(REPLACE(phone,' ',''),'-',''),'+','')=?)) LIMIT 10`,
-    [email, email, whatsapp, whatsapp, phone, phone.replace(/^\+/, "")]);
-  const linked = await first(env, "SELECT l.customer_id, c.customer_code, c.name FROM crm_order_links l JOIN crm_customers c ON c.id=l.customer_id WHERE l.order_number=?", [orderNumber]);
+      [email, email, whatsapp, whatsapp, phone, phone.replace(/^\+/, "")]),
+    first(env, "SELECT l.customer_id, c.customer_code, c.name FROM crm_order_links l JOIN crm_customers c ON c.id=l.customer_id WHERE l.order_number=?", [orderNumber]),
+  ]);
   return json(request, { order: { ...order, items }, possibleMatches, linkedCustomer: linked });
 }
 

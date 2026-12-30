@@ -523,6 +523,7 @@ export async function readAdminOrderDetailV2(
   orderNumber: string,
   h: AdminOrdersV2Helpers,
 ) {
+  // Wave 1: verify order existence and load core order snapshot.
   const order = await h.d1First<OrderRowV2>(
     env,
     { endpoint: "/admin/orders/:order_number", label: "admin_order_by_number", limit: 1, offset: 0 },
@@ -531,216 +532,215 @@ export async function readAdminOrderDetailV2(
   );
   if (!order) return null;
 
-  const { results: items = [] } = await h.d1All<OrderItemRowV2>(
-    env,
-    { endpoint: "/admin/orders/:order_number", label: "admin_order_items" },
-    "SELECT * FROM order_items WHERE order_id = ? ORDER BY id",
-    [order.id],
-  );
+  type OrderItemWithProductRow = OrderItemRowV2 & {
+    _prod_status?: string | null;
+    _prod_category?: string | null;
+    _prod_subcategory?: string | null;
+  };
 
-  // Batch lightweight product existence + taxonomy + gallery count without loading gallery images.
-  const productCodes = Array.from(new Set(items.map((item) => item.product_code).filter(Boolean)));
-  const productInfoByCode = new Map<string, { status: string; category: string | null; subcategory: string | null }>();
-  const galleryCountByCode = new Map<string, number>();
-
-  if (productCodes.length > 0) {
-    const placeholders = productCodes.map(() => "?").join(", ");
-    try {
-      const { results: prodRows = [] } = await h.d1All<{
-        product_code: string;
-        status: string;
-        category: string | null;
-        subcategory: string | null;
-      }>(
-        env,
-        { endpoint: "/admin/orders/:order_number", label: "admin_order_items_product_status", limit: productCodes.length },
-        `SELECT product_code, status, category, subcategory FROM products WHERE product_code IN (${placeholders})`,
-        productCodes,
-      );
-      for (const row of prodRows) {
-        productInfoByCode.set(row.product_code, {
-          status: row.status,
-          category: row.category ?? null,
-          subcategory: row.subcategory ?? null,
-        });
-      }
-    } catch {
-      // Minimal test DB may omit products table or subcategory column.
+  // Wave 2: execute all order-scoped detail queries in parallel (eliminates 7+ serial D1 round-trips
+  // and drops unused product_images / product_media_assets gallery_count aggregation queries).
+  const [itemsResult, linkedMedia, changeEvents, fitCasesResult, fitCaseAssetsResult] = await Promise.all([
+    // 2a. Order items joined with lightweight product status + taxonomy (UNIQUE on products.product_code).
+    (async (): Promise<{
+      items: OrderItemRowV2[];
+      productInfoByCode: Map<string, { status: string; category: string | null; subcategory: string | null }>;
+    }> => {
+      const productInfoByCode = new Map<string, { status: string; category: string | null; subcategory: string | null }>();
       try {
-        const { results: fallbackRows = [] } = await h.d1All<{ product_code: string; status: string }>(
+        const { results: joinedRows = [] } = await h.d1All<OrderItemWithProductRow>(
           env,
-          { endpoint: "/admin/orders/:order_number", label: "admin_order_items_product_status_fallback", limit: productCodes.length },
-          `SELECT product_code, status FROM products WHERE product_code IN (${placeholders})`,
-          productCodes,
+          { endpoint: "/admin/orders/:order_number", label: "admin_order_items_with_products" },
+          `SELECT oi.*, p.status AS _prod_status, p.category AS _prod_category, p.subcategory AS _prod_subcategory
+           FROM order_items oi
+           LEFT JOIN products p ON p.product_code = oi.product_code
+           WHERE oi.order_id = ?
+           ORDER BY oi.id`,
+          [order.id],
         );
-        for (const row of fallbackRows) {
-          productInfoByCode.set(row.product_code, { status: row.status, category: null, subcategory: null });
+        const items: OrderItemRowV2[] = [];
+        for (const row of joinedRows) {
+          if (row._prod_status != null) {
+            productInfoByCode.set(row.product_code, {
+              status: row._prod_status,
+              category: row._prod_category ?? null,
+              subcategory: row._prod_subcategory ?? null,
+            });
+          }
+          const { _prod_status: _s, _prod_category: _c, _prod_subcategory: _sc, ...cleanItem } = row;
+          void _s;
+          void _c;
+          void _sc;
+          items.push(cleanItem);
         }
+        return { items, productInfoByCode };
       } catch {
-        // Minimal test DB may omit products table.
+        // Minimal test DB may omit products table or subcategory column.
+        const { results: items = [] } = await h.d1All<OrderItemRowV2>(
+          env,
+          { endpoint: "/admin/orders/:order_number", label: "admin_order_items" },
+          "SELECT * FROM order_items WHERE order_id = ? ORDER BY id",
+          [order.id],
+        );
+        const productCodes = Array.from(new Set(items.map((item) => item.product_code).filter(Boolean)));
+        if (productCodes.length > 0) {
+          const placeholders = productCodes.map(() => "?").join(", ");
+          try {
+            const { results: fallbackRows = [] } = await h.d1All<{ product_code: string; status: string }>(
+              env,
+              { endpoint: "/admin/orders/:order_number", label: "admin_order_items_product_status_fallback", limit: productCodes.length },
+              `SELECT product_code, status FROM products WHERE product_code IN (${placeholders})`,
+              productCodes,
+            );
+            for (const row of fallbackRows) {
+              productInfoByCode.set(row.product_code, { status: row.status, category: null, subcategory: null });
+            }
+          } catch {
+            // Minimal test DB may omit products table.
+          }
+        }
+        return { items, productInfoByCode };
       }
-    }
+    })(),
 
-    try {
-      const { results: imgCounts = [] } = await h.d1All<{ product_code: string; cnt: number }>(
-        env,
-        { endpoint: "/admin/orders/:order_number", label: "admin_order_items_gallery_count", limit: productCodes.length },
-        `SELECT product_code, COUNT(*) AS cnt FROM product_images WHERE product_code IN (${placeholders}) GROUP BY product_code`,
-        productCodes,
-      );
-      for (const row of imgCounts) {
-        galleryCountByCode.set(row.product_code, (galleryCountByCode.get(row.product_code) ?? 0) + Number(row.cnt || 0));
+    // 2b. Explicitly associated order media (metadata only; images/videos load lazily in UI).
+    queryOrderLinkedMediaV2(env, orderNumber, h, "/admin/orders/:order_number"),
+
+    // 2c. Order change audit log.
+    (async () => {
+      try {
+        const { results: eventRows = [] } = await h.d1All<{
+          event_id: string;
+          order_number: string;
+          action: string;
+          actor: string;
+          changed_fields_json: string;
+          before_json: string;
+          after_json: string;
+          before_total: number | null;
+          after_total: number | null;
+          currency: CurrencyCode;
+          note: string;
+          created_at: string;
+        }>(
+          env,
+          { endpoint: "/admin/orders/:order_number", label: "admin_order_change_events", limit: 30 },
+          `SELECT event_id, order_number, action, actor, changed_fields_json, before_json, after_json,
+                  before_total, after_total, currency, note, created_at
+           FROM order_change_events
+           WHERE order_number = ?
+           ORDER BY created_at DESC, rowid DESC
+           LIMIT 30`,
+          [orderNumber],
+        );
+        return eventRows.map((row) => {
+          let changedFields: string[] = [];
+          let beforeObj: Record<string, unknown> = {};
+          let afterObj: Record<string, unknown> = {};
+          try { changedFields = JSON.parse(row.changed_fields_json) as string[]; } catch { changedFields = []; }
+          try { beforeObj = JSON.parse(row.before_json) as Record<string, unknown>; } catch { beforeObj = {}; }
+          try { afterObj = JSON.parse(row.after_json) as Record<string, unknown>; } catch { afterObj = {}; }
+          return {
+            event_id: row.event_id,
+            order_number: row.order_number,
+            action: row.action,
+            actor: row.actor,
+            changed_fields: Array.isArray(changedFields) ? changedFields : [],
+            before: beforeObj,
+            after: afterObj,
+            before_total: row.before_total ?? null,
+            after_total: row.after_total ?? null,
+            currency: row.currency,
+            note: row.note || "",
+            created_at: row.created_at,
+          };
+        });
+      } catch {
+        // Minimal test DB before migration 0031.
+        return [];
       }
-    } catch {
-      // Optional table in minimal mock DBs.
-    }
+    })(),
 
-    try {
-      const { results: mediaCounts = [] } = await h.d1All<{ product_code: string; cnt: number }>(
-        env,
-        { endpoint: "/admin/orders/:order_number", label: "admin_order_items_media_count", limit: productCodes.length },
-        `SELECT product_code, COUNT(*) AS cnt FROM product_media_assets WHERE product_code IN (${placeholders}) AND media_type = 'image' GROUP BY product_code`,
-        productCodes,
-      );
-      for (const row of mediaCounts) {
-        galleryCountByCode.set(row.product_code, (galleryCountByCode.get(row.product_code) ?? 0) + Number(row.cnt || 0));
+    // 2d. Structured real-photo fit cases + measurement counts.
+    (async () => {
+      try {
+        const { results: caseRows = [] } = await h.d1All<{
+          id: string;
+          order_item_id: number | null;
+          media_template: string | null;
+          measurement_count: number;
+        }>(
+          env,
+          { endpoint: "/admin/orders/:order_number", label: "admin_order_fit_cases", limit: 100 },
+          `SELECT c.id, c.order_item_id, c.media_template,
+             (SELECT COUNT(*) FROM media_fit_measurements m WHERE m.case_id = c.id AND m.value_cm IS NOT NULL) AS measurement_count
+           FROM media_fit_cases c
+           WHERE c.order_number = ?
+             AND c.media_archived_at IS NULL
+             AND c.order_item_id IS NOT NULL
+           ORDER BY c.updated_at DESC, c.id DESC
+           LIMIT 100`,
+          [orderNumber],
+        );
+        return caseRows;
+      } catch {
+        // Minimal test DB may omit media_fit_cases tables.
+        return [];
       }
-    } catch {
-      // Optional table in minimal mock DBs.
-    }
-  }
+    })(),
 
-  // Only existing explicitly associated order media (metadata only; images/videos load lazily in UI)
-  const linkedMedia = await queryOrderLinkedMediaV2(env, orderNumber, h, "/admin/orders/:order_number");
+    // 2e. Ready image asset IDs linked to fit cases of this order (joined by order_number in Wave 2).
+    (async () => {
+      try {
+        const { results: caseAssets = [] } = await h.d1All<{ case_id: string; asset_id: string }>(
+          env,
+          { endpoint: "/admin/orders/:order_number", label: "admin_order_fit_case_assets", limit: 400 },
+          `SELECT l.case_id, l.asset_id
+           FROM media_fit_cases c
+           CROSS JOIN media_fit_case_assets l ON l.case_id = c.id
+           CROSS JOIN media_assets a ON a.id = l.asset_id
+           WHERE c.order_number = ?
+             AND c.media_archived_at IS NULL
+             AND c.order_item_id IS NOT NULL
+             AND a.media_type = 'image'
+             AND a.upload_status = 'ready'
+             AND a.deleted_at IS NULL`,
+          [orderNumber],
+        );
+        return caseAssets;
+      } catch {
+        // Minimal test DB may omit media_fit_cases / media_fit_case_assets tables.
+        return [];
+      }
+    })(),
+  ]);
 
-  let changeEvents: Array<{
-    event_id: string;
-    order_number: string;
-    action: string;
-    actor: string;
-    changed_fields: string[];
-    before: Record<string, unknown>;
-    after: Record<string, unknown>;
-    before_total: number | null;
-    after_total: number | null;
-    currency: CurrencyCode;
-    note: string;
-    created_at: string;
-  }> = [];
-  try {
-    const { results: eventRows = [] } = await h.d1All<{
-      event_id: string;
-      order_number: string;
-      action: string;
-      actor: string;
-      changed_fields_json: string;
-      before_json: string;
-      after_json: string;
-      before_total: number | null;
-      after_total: number | null;
-      currency: CurrencyCode;
-      note: string;
-      created_at: string;
-    }>(
-      env,
-      { endpoint: "/admin/orders/:order_number", label: "admin_order_change_events", limit: 30 },
-      `SELECT event_id, order_number, action, actor, changed_fields_json, before_json, after_json,
-              before_total, after_total, currency, note, created_at
-       FROM order_change_events
-       WHERE order_number = ?
-       ORDER BY created_at DESC, rowid DESC
-       LIMIT 30`,
-      [orderNumber],
-    );
-    changeEvents = eventRows.map((row) => {
-      let changedFields: string[] = [];
-      let beforeObj: Record<string, unknown> = {};
-      let afterObj: Record<string, unknown> = {};
-      try { changedFields = JSON.parse(row.changed_fields_json) as string[]; } catch { changedFields = []; }
-      try { beforeObj = JSON.parse(row.before_json) as Record<string, unknown>; } catch { beforeObj = {}; }
-      try { afterObj = JSON.parse(row.after_json) as Record<string, unknown>; } catch { afterObj = {}; }
-      return {
-        event_id: row.event_id,
-        order_number: row.order_number,
-        action: row.action,
-        actor: row.actor,
-        changed_fields: Array.isArray(changedFields) ? changedFields : [],
-        before: beforeObj,
-        after: afterObj,
-        before_total: row.before_total ?? null,
-        after_total: row.after_total ?? null,
-        currency: row.currency,
-        note: row.note || "",
-        created_at: row.created_at,
-      };
-    });
-  } catch {
-    // Minimal test DB before migration 0031.
-  }
+  const { items, productInfoByCode } = itemsResult;
 
-  // Lightweight structured real-photo progress per order_item_id (metadata counts only; zero image bytes loaded)
+  // Map structured real-photo progress per order_item_id (metadata counts only; zero image bytes loaded)
   const fitCaseByItemId = new Map<number, {
     case_id: string;
     media_template: string | null;
     case_photo_ids: Set<string>;
     measurement_count: number;
   }>();
-  try {
-    const { results: caseRows = [] } = await h.d1All<{
-      id: string;
-      order_item_id: number | null;
-      media_template: string | null;
-      measurement_count: number;
-    }>(
-      env,
-      { endpoint: "/admin/orders/:order_number", label: "admin_order_fit_cases", limit: 100 },
-      `SELECT c.id, c.order_item_id, c.media_template,
-         (SELECT COUNT(*) FROM media_fit_measurements m WHERE m.case_id = c.id AND m.value_cm IS NOT NULL) AS measurement_count
-       FROM media_fit_cases c
-       WHERE c.order_number = ?
-         AND c.media_archived_at IS NULL
-         AND c.order_item_id IS NOT NULL
-       ORDER BY c.updated_at DESC, c.id DESC
-       LIMIT 100`,
-      [orderNumber],
-    );
-    const caseIds: string[] = [];
-    const caseIdToItemId = new Map<string, number>();
-    for (const row of caseRows) {
-      const itemId = Number(row.order_item_id || 0);
-      if (itemId <= 0 || fitCaseByItemId.has(itemId)) continue;
-      fitCaseByItemId.set(itemId, {
-        case_id: row.id,
-        media_template: row.media_template || null,
-        case_photo_ids: new Set(),
-        measurement_count: Number(row.measurement_count || 0),
-      });
-      caseIds.push(row.id);
-      caseIdToItemId.set(row.id, itemId);
+  const caseIdToItemId = new Map<string, number>();
+  for (const row of fitCasesResult) {
+    const itemId = Number(row.order_item_id || 0);
+    if (itemId <= 0 || fitCaseByItemId.has(itemId)) continue;
+    fitCaseByItemId.set(itemId, {
+      case_id: row.id,
+      media_template: row.media_template || null,
+      case_photo_ids: new Set(),
+      measurement_count: Number(row.measurement_count || 0),
+    });
+    caseIdToItemId.set(row.id, itemId);
+  }
+  for (const row of fitCaseAssetsResult) {
+    const itemId = caseIdToItemId.get(row.case_id);
+    if (itemId !== undefined) {
+      fitCaseByItemId.get(itemId)?.case_photo_ids.add(row.asset_id);
     }
-    if (caseIds.length > 0) {
-      const placeholders = caseIds.map(() => "?").join(", ");
-      const { results: caseAssets = [] } = await h.d1All<{ case_id: string; asset_id: string }>(
-        env,
-        { endpoint: "/admin/orders/:order_number", label: "admin_order_fit_case_assets", limit: 400 },
-        `SELECT l.case_id, l.asset_id
-         FROM media_fit_case_assets l
-         JOIN media_assets a ON a.id = l.asset_id
-         WHERE l.case_id IN (${placeholders})
-           AND a.media_type = 'image'
-           AND a.upload_status = 'ready'
-           AND a.deleted_at IS NULL`,
-        caseIds,
-      );
-      for (const row of caseAssets) {
-        const itemId = caseIdToItemId.get(row.case_id);
-        if (itemId !== undefined) {
-          fitCaseByItemId.get(itemId)?.case_photo_ids.add(row.asset_id);
-        }
-      }
-    }
-  } catch {
-    // Minimal test DB may omit media_fit_cases tables.
   }
 
   const linkedPhotoIdsByItemId = new Map<number, Set<string>>();
@@ -767,7 +767,6 @@ export async function readAdminOrderDetailV2(
   }> = {};
   for (const item of items) {
     const prodInfo = productInfoByCode.get(item.product_code) ?? null;
-    const rawCount = galleryCountByCode.get(item.product_code) ?? 0;
     const fitCase = fitCaseByItemId.get(item.id) ?? null;
     const combinedPhotoIds = new Set<string>();
     for (const id of linkedPhotoIdsByItemId.get(item.id) ?? []) combinedPhotoIds.add(id);
@@ -777,7 +776,7 @@ export async function readAdminOrderDetailV2(
     itemMeta[String(item.id)] = {
       current_product_exists: prodInfo !== null,
       current_product_status: prodInfo?.status ?? null,
-      gallery_count: Math.max(rawCount, item.image_url ? 1 : 0),
+      gallery_count: item.image_url ? 1 : 0,
       category: prodInfo?.category ?? null,
       subcategory: prodInfo?.subcategory ?? null,
       fit_case_id: fitCase?.case_id ?? null,

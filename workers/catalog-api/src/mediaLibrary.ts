@@ -394,12 +394,14 @@ async function listAssets(request: Request, env: MediaEnv) {
     values.push(...Array(9).fill(pattern));
   }
   const where = clauses.join(" AND ");
-  const count = await env.DB.prepare(`SELECT COUNT(*) AS total FROM media_assets a WHERE ${where}`).bind(...values).first<{ total: number }>();
-  const rows = await env.DB.prepare(`
-    SELECT a.*, c.name AS category_name FROM media_assets a
-    LEFT JOIN media_categories c ON c.id = a.category_id
-    WHERE ${where} ORDER BY a.${sort} ${direction}, a.id ASC LIMIT ? OFFSET ?
-  `).bind(...values, limit, offset).all<MediaAssetRow>();
+  const [count, rows] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS total FROM media_assets a WHERE ${where}`).bind(...values).first<{ total: number }>(),
+    env.DB.prepare(`
+      SELECT a.*, c.name AS category_name FROM media_assets a
+      LEFT JOIN media_categories c ON c.id = a.category_id
+      WHERE ${where} ORDER BY a.${sort} ${direction}, a.id ASC LIMIT ? OFFSET ?
+    `).bind(...values, limit, offset).all<MediaAssetRow>(),
+  ]);
   const assets = rows.results || [];
   const ids = assets.map((asset) => asset.id);
   let tags: TagRow[] = [];
