@@ -1,13 +1,28 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { OrderCustomerManagerModal } from "@/components/admin/OrderCustomerManagerModal";
-import { OrderEditModal } from "@/components/admin/OrderEditModal";
-import { OrderImageLightbox, type LightboxSlide } from "@/components/admin/OrderImageLightbox";
-import { OrderStructuredMediaModal } from "@/components/admin/OrderStructuredMediaModal";
+import type { LightboxSlide } from "@/components/admin/OrderImageLightbox";
 import { copyActualImageToClipboard, triggerManualImageDownload } from "@/lib/adminImageClipboard";
+
+const OrderCustomerManagerModal = dynamic(
+  () => import("@/components/admin/OrderCustomerManagerModal").then((mod) => mod.OrderCustomerManagerModal),
+  { ssr: false },
+);
+const OrderEditModal = dynamic(
+  () => import("@/components/admin/OrderEditModal").then((mod) => mod.OrderEditModal),
+  { ssr: false },
+);
+const OrderImageLightbox = dynamic(
+  () => import("@/components/admin/OrderImageLightbox").then((mod) => mod.OrderImageLightbox),
+  { ssr: false },
+);
+const OrderStructuredMediaModal = dynamic(
+  () => import("@/components/admin/OrderStructuredMediaModal").then((mod) => mod.OrderStructuredMediaModal),
+  { ssr: false },
+);
 import {
   canEditAdminOrderCore,
   formatAdminDateTime,
@@ -185,16 +200,19 @@ export function AdminOrderDetailV2({ orderNumber }: { orderNumber: string }) {
   }, [orderNumber]);
 
   useEffect(() => {
-    let active = true;
-    fetch(`/api/admin/orders/${encodeURIComponent(orderNumber)}`, { cache: "no-store" })
+    const controller = new AbortController();
+    fetch(`/api/admin/orders/${encodeURIComponent(orderNumber)}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then(async (res) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (res.status === 401) {
           router.replace("/admin/login");
           return;
         }
         const data = (await res.json().catch(() => null)) as { order?: AdminOrderDetail; error?: string } | null;
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (!res.ok || !data?.order) {
           setError(data?.error || "未找到该订单。");
           setOrder(null);
@@ -205,29 +223,30 @@ export function AdminOrderDetailV2({ orderNumber }: { orderNumber: string }) {
         setError("");
         setLoading(false);
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((cause) => {
+        if (controller.signal.aborted || (cause instanceof Error && cause.name === "AbortError")) return;
         setError("读取订单详情失败，请稍后重试。");
         setLoading(false);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [orderNumber, reloadTick, router]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     fetch(`/api/admin/customers/orders/lookup?orderNumber=${encodeURIComponent(orderNumber)}`, {
       cache: "no-store",
       credentials: "same-origin",
+      signal: controller.signal,
     })
       .then(async (res) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         const data = (await res.json().catch(() => null)) as {
           linkedCustomer?: CrmCustomerBrief | null;
           possibleMatches?: CrmCustomerBrief[];
         } | null;
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (res.ok && data) {
           setLinkedCustomer(normalizeCrmCustomer(data.linkedCustomer));
           setPossibleMatches(
@@ -238,11 +257,12 @@ export function AdminOrderDetailV2({ orderNumber }: { orderNumber: string }) {
         }
         setCrmLoading(false);
       })
-      .catch(() => {
-        if (active) setCrmLoading(false);
+      .catch((cause) => {
+        if (controller.signal.aborted || (cause instanceof Error && cause.name === "AbortError")) return;
+        setCrmLoading(false);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [orderNumber]);
 
