@@ -106,92 +106,139 @@ export function ProductDuplicateManager() {
   const [comparisonNotes, setComparisonNotes] = useState<Set<number>>(() => new Set());
   const lightboxCloseRef = useRef<HTMLButtonElement>(null);
   const lightboxProductCode = lightbox?.product.product_code;
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const groupsAbortRef = useRef<AbortController | null>(null);
+  const expandedAbortRef = useRef<AbortController | null>(null);
+  const statsAbortRef = useRef<AbortController | null>(null);
 
   const groupQuery = useMemo(() => query.trim(), [query]);
 
   async function refreshStats() {
-    const response = await fetch("/api/admin/products/duplicates?status=active&page=1&limit=1", { cache: "no-store" });
-    const result = await readJson<GroupPage>(response);
-    if (!response.ok) {
-      setNotice(result.error || "读取商品统计失败。");
+    statsAbortRef.current?.abort();
+    const controller = new AbortController();
+    statsAbortRef.current = controller;
+    try {
+      const response = await fetch("/api/admin/products/duplicates?status=active&page=1&limit=1", { cache: "no-store", signal: controller.signal });
+      const result = await readJson<GroupPage>(response);
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setNotice(result.error || "读取商品统计失败。");
+        setNoticeError(true);
+        return;
+      }
+      setGroupStats({
+        totalProducts: result.totalProducts,
+        duplicateGroupCount: result.duplicateGroupCount,
+        exactDuplicateGroupCount: result.exactDuplicateGroupCount,
+        normalizedVariantGroupCount: result.normalizedVariantGroupCount,
+        affectedProductCount: result.affectedProductCount,
+      });
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
+      setNotice("读取商品统计失败，请稍后重试。");
       setNoticeError(true);
-      return;
     }
-    setGroupStats({
-      totalProducts: result.totalProducts,
-      duplicateGroupCount: result.duplicateGroupCount,
-      exactDuplicateGroupCount: result.exactDuplicateGroupCount,
-      normalizedVariantGroupCount: result.normalizedVariantGroupCount,
-      affectedProductCount: result.affectedProductCount,
-    });
   }
 
   async function refreshGroups(page = groupPage, q = groupQuery) {
+    groupsAbortRef.current?.abort();
+    const controller = new AbortController();
+    groupsAbortRef.current = controller;
     setLoadingGroups(true);
-    const params = new URLSearchParams({ status: "active", page: String(page), limit: String(GROUP_PAGE_SIZE) });
-    if (q) params.set("q", q);
-    const response = await fetch(`/api/admin/products/duplicates?${params}`, { cache: "no-store" });
-    const result = await readJson<GroupPage>(response);
-    if (!response.ok) {
-      setNotice(result.error || "读取重复标题组失败。");
-      setNoticeError(true);
-      setGroups([]);
-      setMatchedGroupCount(0);
+    try {
+      const params = new URLSearchParams({ status: "active", page: String(page), limit: String(GROUP_PAGE_SIZE) });
+      if (q) params.set("q", q);
+      const response = await fetch(`/api/admin/products/duplicates?${params}`, { cache: "no-store", signal: controller.signal });
+      const result = await readJson<GroupPage>(response);
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setNotice(result.error || "读取重复标题组失败。");
+        setNoticeError(true);
+        setGroups([]);
+        setMatchedGroupCount(0);
+        setLoadingGroups(false);
+        return;
+      }
+      setGroups(result.groups || []);
+      setMatchedGroupCount(result.filteredGroupCount || 0);
+      setGroupStats((current) => ({
+        totalProducts: result.totalProducts ?? current.totalProducts,
+        duplicateGroupCount: result.duplicateGroupCount ?? current.duplicateGroupCount,
+        exactDuplicateGroupCount: result.exactDuplicateGroupCount ?? current.exactDuplicateGroupCount,
+        normalizedVariantGroupCount: result.normalizedVariantGroupCount ?? current.normalizedVariantGroupCount,
+        affectedProductCount: result.affectedProductCount ?? current.affectedProductCount,
+      }));
+      setGroupPages(result.totalPages || 0);
+      if (page !== result.page) setGroupPage(result.page || 1);
       setLoadingGroups(false);
-      return;
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
+      setNotice("读取重复标题组失败，请稍后重试。");
+      setNoticeError(true);
+      setLoadingGroups(false);
     }
-    setGroups(result.groups || []);
-    setMatchedGroupCount(result.filteredGroupCount || 0);
-    setGroupStats((current) => ({
-      totalProducts: result.totalProducts ?? current.totalProducts,
-      duplicateGroupCount: result.duplicateGroupCount ?? current.duplicateGroupCount,
-      exactDuplicateGroupCount: result.exactDuplicateGroupCount ?? current.exactDuplicateGroupCount,
-      normalizedVariantGroupCount: result.normalizedVariantGroupCount ?? current.normalizedVariantGroupCount,
-      affectedProductCount: result.affectedProductCount ?? current.affectedProductCount,
-    }));
-    setGroupPages(result.totalPages || 0);
-    if (page !== result.page) setGroupPage(result.page || 1);
-    setLoadingGroups(false);
   }
 
   async function refreshSearch(page = searchPage, q = groupQuery) {
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     setLoadingSearch(true);
-    const params = new URLSearchParams({ status: "active", page: String(page), limit: String(PAGE_SIZE) });
-    if (q) params.set("q", q);
-    const response = await fetch(`/api/admin/products?${params}`, { cache: "no-store" });
-    const result = await readJson<ProductPage>(response);
-    if (!response.ok) {
-      setNotice(result.error || "搜索商品失败。");
-      setNoticeError(true);
-      setSearchProducts([]);
+    try {
+      const params = new URLSearchParams({ status: "active", page: String(page), limit: String(PAGE_SIZE) });
+      if (q) params.set("q", q);
+      const response = await fetch(`/api/admin/products?${params}`, { cache: "no-store", signal: controller.signal });
+      const result = await readJson<ProductPage>(response);
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setNotice(result.error || "搜索商品失败。");
+        setNoticeError(true);
+        setSearchProducts([]);
+        setLoadingSearch(false);
+        return;
+      }
+      setSearchProducts(result.products || []);
+      setSearchTotal(result.total || 0);
+      setSearchPages(result.totalPages || 0);
+      if (page !== result.page) setSearchPage(result.page || 1);
       setLoadingSearch(false);
-      return;
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
+      setNotice("搜索商品失败，请稍后重试。");
+      setNoticeError(true);
+      setLoadingSearch(false);
     }
-    setSearchProducts(result.products || []);
-    setSearchTotal(result.total || 0);
-    setSearchPages(result.totalPages || 0);
-    if (page !== result.page) setSearchPage(result.page || 1);
-    setLoadingSearch(false);
   }
 
   async function refreshExpanded(key = expandedKey, page = expandedPage) {
     if (!key) return;
+    expandedAbortRef.current?.abort();
+    const controller = new AbortController();
+    expandedAbortRef.current = controller;
     setLoadingExpanded(true);
-    const params = new URLSearchParams({ key, status: "active", page: String(page), limit: String(GROUP_PAGE_SIZE) });
-    const response = await fetch(`/api/admin/products/duplicate-items?${params}`, { cache: "no-store" });
-    const result = await readJson<GroupProductsPage>(response);
-    if (!response.ok) {
-      setNotice(result.error || "读取重复组商品失败。");
-      setNoticeError(true);
-      setExpandedProducts([]);
+    try {
+      const params = new URLSearchParams({ key, status: "active", page: String(page), limit: String(GROUP_PAGE_SIZE) });
+      const response = await fetch(`/api/admin/products/duplicate-items?${params}`, { cache: "no-store", signal: controller.signal });
+      const result = await readJson<GroupProductsPage>(response);
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setNotice(result.error || "读取重复组商品失败。");
+        setNoticeError(true);
+        setExpandedProducts([]);
+        setLoadingExpanded(false);
+        return;
+      }
+      setExpandedProducts(result.products || []);
+      setExpandedTotal(result.total || 0);
+      setExpandedPages(result.totalPages || 0);
+      if (page !== result.page) setExpandedPage(result.page || 1);
       setLoadingExpanded(false);
-      return;
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
+      setNotice("读取重复组商品失败，请稍后重试。");
+      setNoticeError(true);
+      setLoadingExpanded(false);
     }
-    setExpandedProducts(result.products || []);
-    setExpandedTotal(result.total || 0);
-    setExpandedPages(result.totalPages || 0);
-    if (page !== result.page) setExpandedPage(result.page || 1);
-    setLoadingExpanded(false);
   }
 
   useEffect(() => {
@@ -382,7 +429,17 @@ export function ProductDuplicateManager() {
     await refreshStats();
   }
 
+  useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+      groupsAbortRef.current?.abort();
+      expandedAbortRef.current?.abort();
+      statsAbortRef.current?.abort();
+    };
+  }, []);
+
   function changeMode(value: "all" | "duplicates") {
+    if (value === mode) return;
     setMode(value);
     setGroupPage(1);
     setSearchPage(1);

@@ -1,13 +1,23 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { QuickOrderItem, QuickProduct } from "@/lib/mediaQuickUpload";
 import { mediaApi, mediaCategories, mediaManagementCategories, privateMedia, relationsApi, requestMedia, uploadBatch, uploadMedia, writeMedia, type BatchItem, type MediaCategory, type UploadDraft } from "@/lib/mediaV3Upload";
 import { summarizeProgress } from "@/lib/mediaUploadQueue";
-import { FileControl, MediaV3CaseEditor, type CaseDetail, type CaseSource, type CaseSummary } from "./MediaV3CaseEditor";
+import type { CaseDetail, CaseSource, CaseSummary } from "./MediaV3CaseEditor";
 import { MediaV3Modal } from "./MediaV3Modal";
 import type { QuickSource } from "./QuickProductUpload";
 import styles from "./MediaV3.module.css";
+
+const MediaV3CaseEditor = dynamic(
+  () => import("./MediaV3CaseEditor").then((mod) => mod.MediaV3CaseEditor),
+  { ssr: false },
+);
+const FileControl = dynamic(
+  () => import("./MediaV3CaseEditor").then((mod) => mod.FileControl),
+  { ssr: false },
+);
 
 const PAGE_SIZE = 24;
 type Asset = { id:string; display_name:string; media_type:"image"|"video"; category_id:string | null;
@@ -321,11 +331,11 @@ export function MediaV3({ initialQuickSource }: { initialQuickSource?: QuickSour
   }, [search]);
 
   function selectCategory(next:MediaCategory | null) {
-    setArchived(false);setCategory(next);setFolders([]);selectFolder(null);
+    setArchived(false);setCategory(next);setFolders([]);selectFolder(null, Boolean(next));
   }
-  function selectFolder(next:Folder | null) {
+  function selectFolder(next:Folder | null, willLoad = true) {
     setFolder(next);setQuery("");setPage(0);setCases([]);setAssets([]);setSelected([]);
-    setMore(false);setPending(true);setListError("");setError("");setNotice("");
+    setMore(false);setPending(willLoad);setListError("");setError("");setNotice("");
   }
   function saved(label:string, dismiss = true) {
     if (dismiss) close();

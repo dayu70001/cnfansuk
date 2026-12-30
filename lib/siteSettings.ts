@@ -361,6 +361,7 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
     const response = await fetch(`${baseUrl}/site-settings`, {
       next: { revalidate: 3600, tags: [SITE_SETTINGS_CACHE_TAG] },
       headers: { Accept: "application/json" },
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(2500) } : {}),
     });
     if (!response.ok) return readSiteSettings();
     const payload = await response.json() as { settings?: unknown };

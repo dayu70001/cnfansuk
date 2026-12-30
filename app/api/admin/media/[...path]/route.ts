@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
-import { getAdminSessionStatus, getAdminWorkerToken } from "@/lib/adminAuth";
+import {
+  fetchAdminWorkerWithSession,
+  getAdminWorkerToken,
+  verifyAdminSessionCookieLocally,
+} from "@/lib/adminAuth";
 import { getCatalogApiBase } from "@/lib/catalogApiBase";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -18,11 +22,9 @@ function isChunkPath(path: string[]) {
 }
 
 async function proxy(request: Request, context: RouteContext) {
-  const authStatus = await getAdminSessionStatus();
-  if (!authStatus.authenticated) {
-    return authStatus.reason === "service_unavailable"
-      ? jsonError("后台会话验证服务暂时不可用，请稍后重试。", 503)
-      : jsonError("未登录或管理员会话已失效。", 401);
+  const localAuth = await verifyAdminSessionCookieLocally();
+  if (!localAuth.ok) {
+    return jsonError("未登录或管理员会话已失效。", 401);
   }
   const token = getAdminWorkerToken();
   if (!token) return jsonError("媒体服务尚未配置管理员凭据。", 503);
@@ -70,25 +72,45 @@ async function proxy(request: Request, context: RouteContext) {
   } catch {
     return jsonError("素材库 Preview 尚未完成 Staging 隔离配置，已阻止连接生产目录。", 503);
   }
-  const target = new URL(`${base}/admin/media/${path.map(encodeURIComponent).join("/")}`);
+  const encodedPath = `/admin/media/${path.map(encodeURIComponent).join("/")}`;
+  const target = new URL(`${base}${encodedPath}`);
   if (!target.pathname.startsWith("/admin/media/")) return jsonError("媒体接口路径无效。", 400);
-  target.search = new URL(request.url).search;
-  const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
+  const incomingSearch = new URL(request.url).search;
+  const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) headers.set("Content-Type", isBinaryUpload ? "application/octet-stream" : contentType);
   if (isPrivatePreview && !isVariant && request.headers.has("Range")) headers.set("Range", request.headers.get("Range") || "");
 
   let upstream: Response;
-  try {
-    upstream = await fetch(target, { method: request.method, headers, body, cache: "no-store" });
-    if (isVariant && !isVariantUpload && upstream.status === 404) {
-      // Legacy assets remain read-only until an approved production backfill.
-      const original = new URL(target);
-      original.pathname = original.pathname.replace(/\/[^/]+$/, "/original");
-      upstream = await fetch(original, { method: request.method, headers, cache: "no-store" });
+  const combined = await fetchAdminWorkerWithSession(`${encodedPath}${incomingSearch}`, {
+    method: request.method,
+    headers,
+    body,
+  });
+  if (!combined.authStatus.authenticated) {
+    return combined.authStatus.reason === "service_unavailable"
+      ? jsonError("后台会话验证服务暂时不可用，请稍后重试。", 503)
+      : jsonError("未登录或管理员会话已失效。", 401);
+  }
+  if (!combined.response) {
+    return jsonError("媒体服务暂时无法连接，请检查本地隔离 Worker。", 502);
+  }
+  upstream = combined.response;
+  if (isVariant && !isVariantUpload && upstream.status === 404) {
+    // Legacy assets remain read-only until an approved production backfill.
+    const originalPath = encodedPath.replace(/\/[^/]+$/, "/original");
+    const fallbackCombined = await fetchAdminWorkerWithSession(`${originalPath}${incomingSearch}`, {
+      method: request.method,
+      headers,
+    });
+    if (!fallbackCombined.authStatus.authenticated) {
+      return fallbackCombined.authStatus.reason === "service_unavailable"
+        ? jsonError("后台会话验证服务暂时不可用，请稍后重试。", 503)
+        : jsonError("未登录或管理员会话已失效。", 401);
+    }
+    if (fallbackCombined.response) {
+      upstream = fallbackCombined.response;
       if (upstream.ok) return legacyVariant(upstream, path[3], request.method);
     }
-  } catch {
-    return jsonError("媒体服务暂时无法连接，请检查本地隔离 Worker。", 502);
   }
 
   if (isPrivatePreview) {

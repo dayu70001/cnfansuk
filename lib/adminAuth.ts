@@ -7,6 +7,9 @@ import { getCatalogApiBase, isSafeMediaLibraryPreviewConfig } from "@/lib/catalo
 
 export const ADMIN_SESSION_COOKIE = "cnfans_admin_session";
 export const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 hours
+export const ADMIN_SESSION_JTI_HEADER = "X-Admin-Session-Jti";
+export const ADMIN_SESSION_VERIFIED_HEADER = "X-Admin-Session-Verified";
+export const ADMIN_SESSION_STATUS_HEADER = "X-Admin-Session-Status";
 
 const ADMIN_SESSION_VERSION = "v2";
 const ADMIN_SESSION_DOMAIN = "cnfans-admin-session-v2";
@@ -14,6 +17,9 @@ const ADMIN_SESSION_DOMAIN = "cnfans-admin-session-v2";
 // Local process revocation cache (supplements distributed D1 revocation so
 // same-instance logout takes effect immediately even if network is slow).
 const localRevokedJtis = new Map<string, number>();
+// In-flight single-flight deduplication for concurrent identical jti checks
+// (zero cross-request stale caching; entry is removed immediately on settle).
+const inFlightRevocationChecks = new Map<string, Promise<AdminSessionRevocationState>>();
 // Local fallback rate-limit buckets if Worker rate-limit endpoint is unavailable.
 const localLoginRateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -128,32 +134,44 @@ export type AdminSessionRevocationResult = {
 };
 
 async function checkSessionRevocationOnWorker(jti: string): Promise<AdminSessionRevocationState> {
-  const workerToken = getAdminWorkerToken();
-  if (!workerToken) return "unavailable";
-  let baseUrl = "";
-  try {
-    baseUrl = getCatalogApiBase();
-  } catch {
-    return "unavailable";
-  }
-  if (!baseUrl) return "unavailable";
-  try {
-    const response = await fetch(`${baseUrl}/admin/sessions/revoked/${encodeURIComponent(jti)}`, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${workerToken}`,
-      },
-      cache: "no-store",
-      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
-    });
-    if (!response.ok) return "unavailable";
-    const data = await response.json().catch(() => null) as { revoked?: unknown } | null;
-    if (!data || typeof data.revoked !== "boolean") return "unavailable";
-    return data.revoked ? "revoked" : "active";
-  } catch {
-    return "unavailable";
-  }
+  const existing = inFlightRevocationChecks.get(jti);
+  if (existing) return existing;
+
+  const checkPromise = (async (): Promise<AdminSessionRevocationState> => {
+    const workerToken = getAdminWorkerToken();
+    if (!workerToken) return "unavailable";
+    let baseUrl = "";
+    try {
+      baseUrl = getCatalogApiBase();
+    } catch {
+      return "unavailable";
+    }
+    if (!baseUrl) return "unavailable";
+    try {
+      const response = await fetch(`${baseUrl}/admin/sessions/revoked/${encodeURIComponent(jti)}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${workerToken}`,
+        },
+        cache: "no-store",
+        ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(3000) } : {}),
+      });
+      if (!response.ok) return "unavailable";
+      const data = await response.json().catch(() => null) as { revoked?: unknown } | null;
+      if (!data || typeof data.revoked !== "boolean") return "unavailable";
+      return data.revoked ? "revoked" : "active";
+    } catch {
+      return "unavailable";
+    }
+  })().finally(() => {
+    if (inFlightRevocationChecks.get(jti) === checkPromise) {
+      inFlightRevocationChecks.delete(jti);
+    }
+  });
+
+  inFlightRevocationChecks.set(jti, checkPromise);
+  return checkPromise;
 }
 
 export async function revokeAdminSessionToken(token: string): Promise<AdminSessionRevocationResult> {
@@ -162,6 +180,7 @@ export async function revokeAdminSessionToken(token: string): Promise<AdminSessi
   if (!parsed) return { localRevoked: false, remoteRevoked: true };
   pruneLocalMaps();
   localRevokedJtis.set(parsed.jti, parsed.expiresAt);
+  inFlightRevocationChecks.delete(parsed.jti);
 
   const workerToken = getAdminWorkerToken();
   if (!workerToken) return { localRevoked: true, remoteRevoked: false };
@@ -257,23 +276,136 @@ export function getAdminCookieOptions(maxAge: number) {
   };
 }
 
-export async function getAdminSessionStatus(): Promise<AdminSessionStatus> {
+export type LocalAdminSessionCheck =
+  | { ok: true; parsed: ParsedAdminSession }
+  | { ok: false; reason: "unauthenticated" | "revoked" };
+
+export async function verifyAdminSessionCookieLocally(): Promise<LocalAdminSessionCheck> {
   const secret = getAdminLoginSecret();
-  if (!secret) return { authenticated: false, reason: "unauthenticated" };
+  if (!secret) return { ok: false, reason: "unauthenticated" };
   const session = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value || "";
   const parsed = verifyAdminSessionToken(session, secret);
-  if (!parsed) return { authenticated: false, reason: "unauthenticated" };
-  if (isLocallyRevokedSession(parsed.jti)) return { authenticated: false, reason: "revoked" };
+  if (!parsed) return { ok: false, reason: "unauthenticated" };
+  if (isLocallyRevokedSession(parsed.jti)) return { ok: false, reason: "revoked" };
+  return { ok: true, parsed };
+}
 
-  const remoteState = await checkSessionRevocationOnWorker(parsed.jti);
+export type AdminWorkerFetchResult = {
+  authStatus: AdminSessionStatus;
+  response: Response | null;
+  upstreamError?: boolean;
+};
+
+/**
+ * Execute a single combined server-to-Worker admin request carrying the
+ * locally HMAC-verified session `jti` so the Worker enforces distributed D1
+ * revocation in the same invocation (zero separate auth round-trip).
+ *
+ * Security invariants:
+ * - Only Next.js server sets `Authorization: Bearer <ADMIN_TOKEN>` and `X-Admin-Session-Jti`.
+ * - Caller-supplied `X-Admin-Session-Jti` headers are always overwritten with the
+ *   cookie-verified jti (never trusted from browser input).
+ * - Strict fail-closed: if the Worker does not confirm `X-Admin-Session-Verified: 1`
+ *   (e.g., rolling deploy against older Worker), falls back to an explicit remote
+ *   revocation check before returning any business response.
+ */
+export async function fetchAdminWorkerWithSession(
+  pathAndQuery: string,
+  init: RequestInit = {},
+): Promise<AdminWorkerFetchResult> {
+  const local = await verifyAdminSessionCookieLocally();
+  if (!local.ok) {
+    return { authStatus: { authenticated: false, reason: local.reason }, response: null };
+  }
+
+  const workerToken = getAdminWorkerToken();
+  if (!workerToken) {
+    return { authStatus: { authenticated: false, reason: "service_unavailable" }, response: null };
+  }
+
+  let baseUrl = "";
+  try {
+    baseUrl = getCatalogApiBase();
+  } catch {
+    return { authStatus: { authenticated: false, reason: "service_unavailable" }, response: null };
+  }
+  if (!baseUrl) {
+    return { authStatus: { authenticated: false, reason: "service_unavailable" }, response: null };
+  }
+
+  const normalizedPath = pathAndQuery.startsWith("/") ? pathAndQuery : `/${pathAndQuery}`;
+  const target = new URL(`${baseUrl}${normalizedPath}`);
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${workerToken}`);
+  headers.set(ADMIN_SESSION_JTI_HEADER, local.parsed.jti);
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
+
+  let response: Response;
+  try {
+    response = await fetch(target, {
+      ...init,
+      headers,
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      authStatus: { authenticated: true, reason: "ok" },
+      response: null,
+      upstreamError: true,
+    };
+  }
+
+  const sessionStatusHeader = response.headers.get(ADMIN_SESSION_STATUS_HEADER);
+  if (response.status === 401 && sessionStatusHeader === "revoked") {
+    pruneLocalMaps();
+    localRevokedJtis.set(local.parsed.jti, local.parsed.expiresAt);
+    await response.body?.cancel().catch(() => undefined);
+    return { authStatus: { authenticated: false, reason: "revoked" }, response: null };
+  }
+  if (response.status === 503 && sessionStatusHeader === "unavailable") {
+    await response.body?.cancel().catch(() => undefined);
+    return { authStatus: { authenticated: false, reason: "service_unavailable" }, response: null };
+  }
+
+  // Worker confirmed distributed D1 revocation check within the same invocation.
+  if (response.headers.get(ADMIN_SESSION_VERIFIED_HEADER) === "1") {
+    return { authStatus: { authenticated: true, reason: "ok" }, response };
+  }
+
+  // Rolling-deploy fallback: Worker did not echo X-Admin-Session-Verified: 1.
+  // Verify revocation explicitly before exposing any upstream payload.
+  const fallbackState = await checkSessionRevocationOnWorker(local.parsed.jti);
+  if (fallbackState === "revoked") {
+    pruneLocalMaps();
+    localRevokedJtis.set(local.parsed.jti, local.parsed.expiresAt);
+    await response.body?.cancel().catch(() => undefined);
+    return { authStatus: { authenticated: false, reason: "revoked" }, response: null };
+  }
+  if (fallbackState === "unavailable") {
+    await response.body?.cancel().catch(() => undefined);
+    return { authStatus: { authenticated: false, reason: "service_unavailable" }, response: null };
+  }
+  return { authStatus: { authenticated: true, reason: "ok" }, response };
+}
+
+async function computeAdminSessionStatus(): Promise<AdminSessionStatus> {
+  const local = await verifyAdminSessionCookieLocally();
+  if (!local.ok) return { authenticated: false, reason: local.reason };
+
+  const remoteState = await checkSessionRevocationOnWorker(local.parsed.jti);
   if (remoteState === "revoked") {
-    localRevokedJtis.set(parsed.jti, parsed.expiresAt);
+    pruneLocalMaps();
+    localRevokedJtis.set(local.parsed.jti, local.parsed.expiresAt);
     return { authenticated: false, reason: "revoked" };
   }
   if (remoteState === "unavailable") {
     return { authenticated: false, reason: "service_unavailable" };
   }
   return { authenticated: true, reason: "ok" };
+}
+
+export async function getAdminSessionStatus(): Promise<AdminSessionStatus> {
+  return computeAdminSessionStatus();
 }
 
 export async function isAdminAuthenticated() {

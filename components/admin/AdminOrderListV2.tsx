@@ -53,7 +53,26 @@ function parseStatusParam(raw: string | null): AdminOrderStatusFilter {
   return "";
 }
 
-export function AdminOrderListV2() {
+export type AdminOrderListInitialData = {
+  orders: AdminOrderListRow[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  counts: AdminOrderCounts;
+};
+
+type AdminOrderListV2Props = {
+  initialData?: AdminOrderListInitialData | null;
+  initialQueryKey?: string;
+  initialError?: string;
+};
+
+export function AdminOrderListV2({
+  initialData = null,
+  initialQueryKey = "",
+  initialError = "",
+}: AdminOrderListV2Props = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -61,22 +80,46 @@ export function AdminOrderListV2() {
   const initialQuery = searchParams.get("q") || "";
   const initialPageRaw = Number.parseInt(searchParams.get("page") || "1", 10);
   const initialPage = Number.isFinite(initialPageRaw) && initialPageRaw > 0 ? initialPageRaw : 1;
+  const currentInitialKey = `${initialStatus}|${initialQuery.trim()}|${initialPage}`;
+  const hasMatchingInitialData = Boolean(initialData && (!initialQueryKey || initialQueryKey === currentInitialKey));
 
   const [status, setStatus] = useState<AdminOrderStatusFilter>(initialStatus);
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
-  const [page, setPage] = useState(initialPage);
+  const [page, setPage] = useState(hasMatchingInitialData && initialData ? initialData.page : initialPage);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const [orders, setOrders] = useState<AdminOrderListRow[]>([]);
-  const [counts, setCounts] = useState<AdminOrderCounts>(EMPTY_COUNTS);
-  const [total, setTotal] = useState(0);
-  const [pages, setPages] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [orders, setOrders] = useState<AdminOrderListRow[]>(hasMatchingInitialData && initialData ? initialData.orders : []);
+  const [counts, setCounts] = useState<AdminOrderCounts>(hasMatchingInitialData && initialData ? initialData.counts : EMPTY_COUNTS);
+  const [total, setTotal] = useState(hasMatchingInitialData && initialData ? initialData.total : 0);
+  const [pages, setPages] = useState(hasMatchingInitialData && initialData ? Math.max(1, initialData.pages) : 1);
+  const [loading, setLoading] = useState(!hasMatchingInitialData && !initialError);
+  const [error, setError] = useState(initialError);
 
   const restoredScrollRef = useRef(false);
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const consumedSsrKeyRef = useRef<string>(
+    hasMatchingInitialData && initialData
+      ? `${initialStatus}|${initialQuery.trim()}|${initialData.page}`
+      : (initialError ? currentInitialKey : ""),
+  );
+
+  const restoreSavedScroll = useCallback(() => {
+    if (restoredScrollRef.current || typeof window === "undefined") return;
+    restoredScrollRef.current = true;
+    try {
+      const raw = window.sessionStorage.getItem(RETURN_STATE_STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as { scrollY?: number; ts?: number };
+        if (typeof saved.scrollY === "number" && saved.scrollY > 0 && Date.now() - (saved.ts || 0) < 30 * 60_000) {
+          window.requestAnimationFrame(() => window.scrollTo(0, saved.scrollY || 0));
+        }
+        window.sessionStorage.removeItem(RETURN_STATE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const syncUrlParams = useCallback((next: {
     status: AdminOrderStatusFilter;
@@ -94,11 +137,18 @@ export function AdminOrderListV2() {
   }, []);
 
   useEffect(() => {
+    const trimmedQuery = appliedQuery.trim();
+    const queryKey = `${status}|${trimmedQuery}|${page}`;
+    if (refreshTick === 0 && consumedSsrKeyRef.current && consumedSsrKeyRef.current === queryKey) {
+      consumedSsrKeyRef.current = "";
+      restoreSavedScroll();
+      return;
+    }
+
     fetchAbortRef.current?.abort();
     const controller = new AbortController();
     fetchAbortRef.current = controller;
 
-    const trimmedQuery = appliedQuery.trim();
     const params = new URLSearchParams({
       page: String(page),
       limit: String(PAGE_LIMIT),
@@ -142,22 +192,7 @@ export function AdminOrderListV2() {
         setPages(Math.max(1, data.pages ?? 1));
         setError("");
         setLoading(false);
-
-        if (!restoredScrollRef.current && typeof window !== "undefined") {
-          restoredScrollRef.current = true;
-          try {
-            const raw = window.sessionStorage.getItem(RETURN_STATE_STORAGE_KEY);
-            if (raw) {
-              const saved = JSON.parse(raw) as { scrollY?: number; ts?: number };
-              if (typeof saved.scrollY === "number" && saved.scrollY > 0 && Date.now() - (saved.ts || 0) < 30 * 60_000) {
-                window.requestAnimationFrame(() => window.scrollTo(0, saved.scrollY || 0));
-              }
-              window.sessionStorage.removeItem(RETURN_STATE_STORAGE_KEY);
-            }
-          } catch {
-            // Ignore storage errors
-          }
-        }
+        restoreSavedScroll();
       })
       .catch((cause) => {
         if (controller.signal.aborted || (cause instanceof Error && cause.name === "AbortError")) return;
@@ -168,7 +203,7 @@ export function AdminOrderListV2() {
     return () => {
       controller.abort();
     };
-  }, [router, status, appliedQuery, page, refreshTick, syncUrlParams]);
+  }, [router, status, appliedQuery, page, refreshTick, syncUrlParams, restoreSavedScroll]);
 
   function buildListQueryString(): string {
     const params = new URLSearchParams();
