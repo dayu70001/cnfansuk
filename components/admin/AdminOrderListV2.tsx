@@ -15,7 +15,7 @@ import {
 import styles from "./AdminOrdersV2.module.css";
 
 const RETURN_STATE_STORAGE_KEY = "cnfans_admin_orders_return_state_v2";
-const PAGE_LIMIT = 50;
+const PAGE_LIMIT = 10;
 
 const STATUS_TABS: Array<{
   key: AdminOrderStatusFilter;
@@ -76,6 +76,7 @@ export function AdminOrderListV2() {
   const [error, setError] = useState("");
 
   const restoredScrollRef = useRef(false);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   const syncUrlParams = useCallback((next: {
     status: AdminOrderStatusFilter;
@@ -93,17 +94,24 @@ export function AdminOrderListV2() {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
+    const trimmedQuery = appliedQuery.trim();
     const params = new URLSearchParams({
       page: String(page),
       limit: String(PAGE_LIMIT),
     });
     if (status) params.set("status", status);
-    if (appliedQuery.trim()) params.set("q", appliedQuery.trim());
+    if (trimmedQuery) params.set("q", trimmedQuery);
 
-    fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store" })
+    fetch(`/api/admin/orders?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then(async (res) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (res.status === 401) {
           router.replace("/admin/login");
           return;
@@ -116,16 +124,22 @@ export function AdminOrderListV2() {
           pages?: number;
           error?: string;
         } | null;
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (!res.ok || !data || !Array.isArray(data.orders)) {
           setError(data?.error || "读取订单列表失败。");
           setLoading(false);
           return;
         }
+        if (data.orders.length === 0 && page > 1) {
+          const nextSafePage = Math.max(1, Math.min(page - 1, data.pages ?? 1));
+          syncUrlParams({ status, q: trimmedQuery, page: nextSafePage });
+          setPage(nextSafePage);
+          return;
+        }
         setOrders(data.orders);
         setCounts(data.counts ?? EMPTY_COUNTS);
         setTotal(data.total ?? 0);
-        setPages(data.pages ?? 1);
+        setPages(Math.max(1, data.pages ?? 1));
         setError("");
         setLoading(false);
 
@@ -145,16 +159,16 @@ export function AdminOrderListV2() {
           }
         }
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((cause) => {
+        if (controller.signal.aborted || (cause instanceof Error && cause.name === "AbortError")) return;
         setError("无法连接订单接口，请稍后重试。");
         setLoading(false);
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [router, status, appliedQuery, page, refreshTick]);
+  }, [router, status, appliedQuery, page, refreshTick, syncUrlParams]);
 
   function buildListQueryString(): string {
     const params = new URLSearchParams();
@@ -187,6 +201,7 @@ export function AdminOrderListV2() {
   }
 
   function handleTabChange(nextStatus: AdminOrderStatusFilter) {
+    if (nextStatus === status && page === 1) return;
     setLoading(true);
     setStatus(nextStatus);
     setPage(1);
@@ -196,6 +211,7 @@ export function AdminOrderListV2() {
   function handleSearch(event: FormEvent) {
     event.preventDefault();
     const trimmed = searchInput.trim();
+    if (trimmed === appliedQuery && page === 1) return;
     setLoading(true);
     setAppliedQuery(trimmed);
     setPage(1);
@@ -203,17 +219,21 @@ export function AdminOrderListV2() {
   }
 
   function handleReset() {
-    setLoading(true);
+    if (!searchInput && !appliedQuery && page === 1) return;
     setSearchInput("");
+    if (!appliedQuery && page === 1) return;
+    setLoading(true);
     setAppliedQuery("");
     setPage(1);
     syncUrlParams({ status, q: "", page: 1 });
   }
 
   function handlePageChange(nextPage: number) {
+    const safePage = Math.max(1, Math.min(pages, nextPage));
+    if (safePage === page) return;
     setLoading(true);
-    setPage(nextPage);
-    syncUrlParams({ status, q: appliedQuery, page: nextPage });
+    setPage(safePage);
+    syncUrlParams({ status, q: appliedQuery, page: safePage });
   }
 
   return (
