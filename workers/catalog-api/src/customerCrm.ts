@@ -1006,8 +1006,15 @@ async function handleMediaV3Cases(request: Request, env: CrmEnv, caseId?: string
   }
   if (!archived && measurements && Array.isArray(removeKeys)) {
     for (const asset of previousAssets) {
-      if (!selected.has(String(asset.id))) statements.push(env.DB.prepare(
-        `DELETE FROM media_fit_case_assets WHERE case_id=? AND asset_id=? AND ${guard}`).bind(caseId, String(asset.id), caseId, operation));
+      if (!selected.has(String(asset.id))) {
+        statements.push(env.DB.prepare(
+          `DELETE FROM media_fit_case_assets WHERE case_id=? AND asset_id=? AND ${guard}`).bind(caseId, String(asset.id), caseId, operation));
+        if (fitCase.order_number && Number(fitCase.order_item_id || 0) > 0) {
+          statements.push(env.DB.prepare(
+            `DELETE FROM media_asset_orders WHERE asset_id=? AND order_number=? AND order_item_id=? AND ${guard}`
+          ).bind(String(asset.id), String(fitCase.order_number), Number(fitCase.order_item_id), caseId, operation));
+        }
+      }
     }
     for (const [assetId, slot] of selected) statements.push(env.DB.prepare(
       `INSERT INTO media_fit_case_assets(case_id,asset_id,media_slot) SELECT ?,?,? WHERE ${guard}
@@ -1343,7 +1350,16 @@ export async function handleMediaRelations(request: Request, env: CrmEnv, pathna
   if (rest[0] === "fit-cases" && !rest[1] && request.method === "POST") {
     const input = await body(request);
     const productCode = text(input?.productCode, 120);
-    const product = await first<Row>(env, "SELECT product_code, title FROM products WHERE product_code=?", [productCode]);
+    const orderNumber = text(input?.orderNumber, 40);
+    const orderItemId = Number(input?.orderItemId || 0);
+    if (Boolean(orderNumber) !== Boolean(orderItemId) || !Number.isSafeInteger(orderItemId) || orderItemId < 0) {
+      return fail(request, "关联订单时请选择具体商品明细。", 400);
+    }
+    const orderItem = orderNumber ? await first(env, `SELECT i.size,i.product_code,i.title FROM order_items i
+      JOIN orders o ON o.id=i.order_id WHERE o.order_number=? AND i.id=?`, [orderNumber, orderItemId]) : null;
+    if (orderNumber && (!orderItem || orderItem.product_code !== productCode)) return fail(request, "订单明细与实测商品不一致。", 409);
+    const catalogProduct = await first<Row>(env, "SELECT product_code, title FROM products WHERE product_code=?", [productCode]);
+    const product = catalogProduct || (orderItem ? { product_code: String(orderItem.product_code), title: String(orderItem.title || productCode) } : null);
     if (!input || !product) return fail(request, "请选择现有商品。", 404);
     const requestId = text(input.requestId, 80);
     if (requestId && !ID.test(requestId)) return fail(request, "实测案例请求无效。", 400);
@@ -1359,14 +1375,6 @@ export async function handleMediaRelations(request: Request, env: CrmEnv, pathna
     const assetIds = fitAssetIds(input.assetIds);
     const actualMadeSize = text(input.actualMadeSize, 60);
     if (!measurements || !assetIds || !actualMadeSize) return fail(request, "请填写实际制作尺码并核对实测字段。", 400);
-    const orderNumber = text(input.orderNumber, 40);
-    const orderItemId = Number(input.orderItemId || 0);
-    if (Boolean(orderNumber) !== Boolean(orderItemId) || !Number.isSafeInteger(orderItemId) || orderItemId < 0) {
-      return fail(request, "关联订单时请选择具体商品明细。", 400);
-    }
-    const orderItem = orderNumber ? await first(env, `SELECT i.size,i.product_code FROM order_items i
-      JOIN orders o ON o.id=i.order_id WHERE o.order_number=? AND i.id=?`, [orderNumber, orderItemId]) : null;
-    if (orderNumber && (!orderItem || orderItem.product_code !== productCode)) return fail(request, "订单明细与实测商品不一致。", 409);
     if (requestId) {
       const existing = await first(env, "SELECT * FROM media_fit_cases WHERE id=?", [caseId]);
       if (existing) {

@@ -1,16 +1,13 @@
-import { AdminOrderPanel } from "@/components/AdminOrderPanel";
+import { Suspense } from "react";
+import { AdminOrderListV2 } from "@/components/admin/AdminOrderListV2";
 import { requireAdmin } from "@/lib/adminAuth";
 
 export default async function AdminOrdersPage() {
   await requireAdmin();
 
   return (
-    <section className="page-shell">
-      <div className="page-heading">
-        <p className="eyebrow">管理后台</p>
-        <h1>订单管理</h1>
-      </div>
-      <AdminOrderPanel />
-    </section>
+    <Suspense fallback={<div style={{ padding: 24, color: "#52637a" }}>正在加载订单管理…</div>}>
+      <AdminOrderListV2 />
+    </Suspense>
   );
 }

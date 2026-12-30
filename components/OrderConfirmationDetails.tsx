@@ -14,8 +14,12 @@ type ConfirmationOrder = {
   status: string;
   paymentStage?: string | null;
   subtotal: number;
+  discount?: number;
   shippingFee: number;
   total: number;
+  paidAmount?: number | null;
+  remainingBalance?: number;
+  overpayment?: number;
   currency: CurrencyCode;
   shippingMethod: string;
   shippingEstimate: string;
@@ -132,8 +136,19 @@ export function OrderConfirmationDetails({
           </div>
         ))}
         <div className="confirmation-total-row"><span>Subtotal</span><strong>{formatMoney(order.subtotal, order.currency)}</strong></div>
+        {Number(order.discount || 0) > 0 ? (
+          <div className="confirmation-total-row"><span>Discount</span><strong>-{formatMoney(Number(order.discount), order.currency)}</strong></div>
+        ) : null}
         <div className="confirmation-total-row"><span>Delivery</span><strong>{order.shippingFee === 0 ? "Free" : formatMoney(order.shippingFee, order.currency)}</strong></div>
         <div className="confirmation-total-row confirmation-grand-total"><span>Total</span><strong>{formatMoney(order.total, order.currency)}</strong></div>
+        {typeof order.paidAmount === "number" && order.paidAmount > 0 ? (
+          <>
+            <div className="confirmation-total-row"><span>Amount paid</span><strong>{formatMoney(order.paidAmount, order.currency)}</strong></div>
+            {typeof order.remainingBalance === "number" && order.remainingBalance > 0 && order.status !== "cancelled" ? (
+              <div className="confirmation-total-row"><span>Balance to pay</span><strong>{formatMoney(order.remainingBalance, order.currency)}</strong></div>
+            ) : null}
+          </>
+        ) : null}
       </section>
       <section className="confirmation-card" aria-label="Delivery address">
         <p className="eyebrow">Delivery address</p>
