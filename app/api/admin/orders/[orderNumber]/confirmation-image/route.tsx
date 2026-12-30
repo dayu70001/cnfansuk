@@ -2,8 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { getAdminSessionStatus, getAdminWorkerToken } from "@/lib/adminAuth";
-import { getCatalogApiBase } from "@/lib/catalogApiBase";
+import { fetchAdminWorkerWithSession } from "@/lib/adminAuth";
 import {
   ALLOWED_SHARP_FORMATS,
   fetchValidatedImageBytes,
@@ -87,10 +86,6 @@ function loadBundledConfirmationFonts(): LoadedFont[] {
   return cachedFonts;
 }
 
-function workerBaseUrl() {
-  return getCatalogApiBase();
-}
-
 async function imageSnapshot(url: string | null, timeoutMs: number) {
   if (!url) return null;
   try {
@@ -155,17 +150,19 @@ async function fetchUniqueItemImages(items: ConfirmationItemDisplay[]): Promise<
   return items.map((item) => (item.imageUrl ? (resolved.get(item.imageUrl) ?? null) : null));
 }
 
-async function loadOrder(orderNumber: string): Promise<ConfirmationOrderInput | null> {
-  const baseUrl = workerBaseUrl();
-  const secret = getAdminWorkerToken();
-  if (!baseUrl || !secret) return null;
-  const response = await fetch(`${baseUrl}/admin/orders/${encodeURIComponent(orderNumber)}`, {
-    headers: { Accept: "application/json", Authorization: `Bearer ${secret}` },
-    cache: "no-store",
+async function loadOrderWithSession(orderNumber: string) {
+  const result = await fetchAdminWorkerWithSession(`/admin/orders/${encodeURIComponent(orderNumber)}`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
   });
-  if (!response.ok) return null;
-  const payload = await response.json().catch(() => null) as { order?: ConfirmationOrderInput } | null;
-  return payload?.order || null;
+  if (!result.authStatus.authenticated) {
+    return { authStatus: result.authStatus, order: null as ConfirmationOrderInput | null };
+  }
+  if (!result.response || !result.response.ok) {
+    return { authStatus: result.authStatus, order: null as ConfirmationOrderInput | null };
+  }
+  const payload = await result.response.json().catch(() => null) as { order?: ConfirmationOrderInput } | null;
+  return { authStatus: result.authStatus, order: payload?.order || null };
 }
 
 /**
@@ -837,15 +834,14 @@ async function renderSingleCompleteLongPng(
 
 export async function GET(_request: Request, context: RouteContext) {
   const startedAt = Date.now();
-  const authStatus = await getAdminSessionStatus();
+  const { orderNumber } = await context.params;
+  const { authStatus, order } = await loadOrderWithSession(orderNumber);
   if (!authStatus.authenticated) {
     return new Response(
       authStatus.reason === "service_unavailable" ? "Auth service unavailable" : "Unauthorized",
       { status: authStatus.reason === "service_unavailable" ? 503 : 401, headers: PRIVATE_NO_STORE },
     );
   }
-  const { orderNumber } = await context.params;
-  const order = await loadOrder(orderNumber);
   if (!order) {
     return new Response(JSON.stringify({ error: "未找到该订单。" }), {
       status: 404,

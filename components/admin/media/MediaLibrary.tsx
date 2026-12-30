@@ -1314,7 +1314,7 @@ export function MediaLibrary({ initialQuickSource }: { initialQuickSource?: Quic
         </div>
         <div className={styles.headingActions}>
           <button className={styles.primaryButton} type="button" onClick={() => setQuickSource({})} disabled={busy || hasUploadWork}>商品素材快速上传</button>
-          <Link className={styles.secondaryButton} href="/admin">返回管理后台</Link>
+          <Link className={styles.secondaryButton} href="/admin" prefetch={false}>返回管理后台</Link>
           <button className={styles.secondaryButton} type="button" onClick={refresh} disabled={busy || hasUploadWork}>刷新数据</button>
         </div>
       </header>

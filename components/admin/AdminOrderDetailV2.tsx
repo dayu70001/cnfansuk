@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { LightboxSlide } from "@/components/admin/OrderImageLightbox";
 import { copyActualImageToClipboard, triggerManualImageDownload } from "@/lib/adminImageClipboard";
 
@@ -93,17 +93,27 @@ async function copyPlainText(value: string): Promise<boolean> {
   }
 }
 
-export function AdminOrderDetailV2({ orderNumber }: { orderNumber: string }) {
+export function AdminOrderDetailV2({
+  orderNumber,
+  initialOrder = null,
+  initialError = "",
+}: {
+  orderNumber: string;
+  initialOrder?: AdminOrderDetail | null;
+  initialError?: string;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const backHref = safeReturnOrdersHref(searchParams.get("returnTo"));
 
-  const [order, setOrder] = useState<AdminOrderDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const hasInitialOrder = Boolean(initialOrder && initialOrder.order_number === orderNumber);
+  const [order, setOrder] = useState<AdminOrderDetail | null>(hasInitialOrder ? initialOrder : null);
+  const [loading, setLoading] = useState(!hasInitialOrder && !initialError);
   const [reloadTick, setReloadTick] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(hasInitialOrder ? "" : initialError);
   const [notice, setNotice] = useState("");
+  const consumedSsrOrderRef = useRef<string>(hasInitialOrder || initialError ? orderNumber : "");
 
   // CRM association state (inline in current order workspace!)
   const [crmLoading, setCrmLoading] = useState(true);
@@ -200,6 +210,10 @@ export function AdminOrderDetailV2({ orderNumber }: { orderNumber: string }) {
   }, [orderNumber]);
 
   useEffect(() => {
+    if (reloadTick === 0 && consumedSsrOrderRef.current && consumedSsrOrderRef.current === orderNumber) {
+      consumedSsrOrderRef.current = "";
+      return;
+    }
     const controller = new AbortController();
     fetch(`/api/admin/orders/${encodeURIComponent(orderNumber)}`, {
       cache: "no-store",

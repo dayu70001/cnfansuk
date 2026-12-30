@@ -1,9 +1,18 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CART_STORAGE_KEY, createCartLineId, ensureCartLineIds, getCartItemLookupSlug, getCartItemSizeLookupKey, mergeCartItemSizeOptions, removeSubmittedCartItems, sameCartItem, sameCartLine, updateCartItemSize, type SubmittedCartItem } from "@/lib/cart";
 import { readStorage, writeStorage } from "@/lib/storage";
 import type { CartItem } from "@/lib/types";
+
+function isAdminIsolatedRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname === "/admin"
+    || pathname.startsWith("/admin/")
+    || pathname === "/homepage-admin"
+    || pathname.startsWith("/homepage-admin/");
+}
 
 type CartContextValue = {
   items: CartItem[];
@@ -23,6 +32,8 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isAdminRoute = isAdminIsolatedRoute(pathname);
   const [items, setItems] = useState<CartItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [cartRestored, setCartRestored] = useState(false);
@@ -30,6 +41,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const sizeLookupRequests = useRef(new Set<string>());
 
   useEffect(() => {
+    if (isAdminRoute) return;
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
@@ -45,19 +57,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdminRoute]);
 
   useEffect(() => {
-    if (!cartRestored) return;
+    if (isAdminRoute || !cartRestored) return;
     writeStorage(CART_STORAGE_KEY, JSON.stringify(items.map((item) => {
       const persistedItem = { ...item };
       delete persistedItem.sizeOptionsFailed;
       return persistedItem;
     })));
-  }, [cartRestored, items]);
+  }, [isAdminRoute, cartRestored, items]);
 
   useEffect(() => {
-    if (!cartRestored) return;
+    if (isAdminRoute || !cartRestored) return;
     const lookups = new Map<string, string>();
     const unresolved = items.filter((item) => !Array.isArray(item.availableSizes) || item.availableSizes.length === 0);
 
