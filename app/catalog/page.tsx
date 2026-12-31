@@ -21,7 +21,9 @@ const CATALOG_BASE_DESCRIPTION =
 type CatalogSearchParams = {
   category?: string;
   subcategory?: string;
+  style?: string;
   brand?: string;
+  price?: string;
   q?: string;
   sort?: string;
   page?: string;
@@ -38,7 +40,9 @@ export async function generateMetadata({
   const hasNonPaginationParams = Boolean(
     cleanParam(query.category) ||
     cleanParam(query.subcategory) ||
+    cleanParam(query.style) ||
     cleanParam(query.brand) ||
+    cleanParam(query.price) ||
     cleanParam(query.q) ||
     (sort && sort !== "newest"),
   );
@@ -148,6 +152,8 @@ export default async function CatalogPage({
   const hasClearableFilters = Boolean(
     filters.category ||
     filters.subcategory ||
+    cleanParam(query.style) ||
+    cleanParam(query.price) ||
     filters.brand ||
     filters.q ||
     (filters.sort && filters.sort !== "newest"),
@@ -230,37 +236,39 @@ export default async function CatalogPage({
   return (
     <section className="category-page catalog-page">
       <JsonLd data={catalogSchemas} />
-      <div className="category-hero">
-        <div>
-          <nav className="category-breadcrumb" aria-label="Breadcrumb">
-            <Link href="/" prefetch={false}>Home</Link>
-            <span>/</span>
-            <span>Clothing Catalogue</span>
-          </nav>
-          <h1>Clothing Catalogue</h1>
-          <p>Browse CNFans UK clothing by category, brand and style across outerwear, tops, bottoms and sets.</p>
+      <nav className="category-breadcrumb" aria-label="Breadcrumb">
+        <Link href="/" prefetch={false}>Home</Link>
+        <span>/</span>
+        <span>Clothing Catalogue</span>
+      </nav>
+      <div className="category-header-row">
+        <div className="category-hero">
+          <div>
+            <h1>Clothing Catalogue</h1>
+            <p>Browse CNFans UK clothing by category, brand and style across outerwear, tops, bottoms and sets.</p>
+          </div>
         </div>
-      </div>
 
-      <div className="category-desktop-filter-toolbar">
-        <CatalogSearchForm
-          action="/catalog"
-          hiddenFields={[
-            filters.category ? { name: "category", value: filters.category } : null,
-            filters.subcategory ? { name: "subcategory", value: filters.subcategory } : null,
-            filters.brand ? { name: "brand", value: filters.brand } : null,
-            filters.sort && filters.sort !== "newest" ? { name: "sort", value: filters.sort } : null,
-          ].filter((field): field is { name: string; value: string } => Boolean(field))}
-          defaultQuery={filters.q}
-          placeholder="Search catalog..."
-          className="category-desktop-search"
-        />
+        <div className="category-desktop-filter-toolbar">
+          <CatalogSearchForm
+            action="/catalog"
+            hiddenFields={[
+              filters.category ? { name: "category", value: filters.category } : null,
+              filters.subcategory ? { name: "subcategory", value: filters.subcategory } : null,
+              filters.brand ? { name: "brand", value: filters.brand } : null,
+              filters.sort && filters.sort !== "newest" ? { name: "sort", value: filters.sort } : null,
+            ].filter((field): field is { name: string; value: string } => Boolean(field))}
+            defaultQuery={filters.q}
+            placeholder="Search catalog..."
+            className="category-desktop-search"
+          />
 
-        <CategoryFilterDrawer
-          groups={catalogFilterGroups}
-          clearAllHref="/catalog"
-          hideDesktopClearAll
-        />
+          <CategoryFilterDrawer
+            groups={catalogFilterGroups}
+            clearAllHref="/catalog"
+            hideDesktopClearAll
+          />
+        </div>
       </div>
 
       <div className="catalog-meta-bar">
@@ -322,7 +330,7 @@ function getBrandOptions(items: string[]) {
     .map((item) => item.trim())
     .filter((item) => item && item !== "CNFans UK")
     .map((item) => ({ value: item, label: item }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true, sensitivity: "base" }));
 }
 
 function buildCatalogHref(params: NormalizedFilters) {

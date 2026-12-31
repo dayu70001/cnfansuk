@@ -44,7 +44,8 @@ export default function PaymentSecurityPage() {
         <h2>Current payment arrangements</h2>
         <p>
           Online payment through the website is temporarily unavailable. Submitting an order records your request but does
-          not take payment. Please use the WhatsApp button shown on the Payment step to confirm your order and receive the next steps. For step-by-step help, see{" "}
+          not take payment. We currently accept PayPal and bank transfers, arranged after you use the WhatsApp button shown
+          on the Payment step to confirm your order and payment details with our team. For step-by-step help, see{" "}
           <Link href="/bank-transfer-payment-help" prefetch={false}>Order and Payment Help</Link>.
         </p>
         <p>

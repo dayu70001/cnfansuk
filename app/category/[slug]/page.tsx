@@ -272,38 +272,40 @@ export default async function CategoryPage({
     <>
       <JsonLd data={[collectionSchema, breadcrumbSchema]} />
       <section className="category-page">
-      <div className="category-hero">
-        <div>
-          <nav className="category-breadcrumb" aria-label="Breadcrumb">
-            <Link href="/" prefetch={false}>Home</Link>
-            <span>/</span>
-            <span>{category.name}</span>
-          </nav>
-          <h1>{category.name}</h1>
-          <p>{seoBlock.heroIntro}</p>
+      <nav className="category-breadcrumb" aria-label="Breadcrumb">
+        <Link href="/" prefetch={false}>Home</Link>
+        <span>/</span>
+        <span>{category.name}</span>
+      </nav>
+      <div className="category-header-row">
+        <div className="category-hero">
+          <div>
+            <h1>{category.name}</h1>
+            <p>{seoBlock.heroIntro}</p>
+          </div>
         </div>
-      </div>
 
-      <div className="category-desktop-filter-toolbar">
-        <CatalogSearchForm
-          action={`/category/${slug}`}
-          hiddenFields={[
-            categoryFilter ? { name: "category", value: categoryFilter } : null,
-            brand ? { name: "brand", value: brand } : null,
-            subcategory ? { name: "subcategory", value: subcategory } : null,
-            price ? { name: "price", value: price } : null,
-            sort && sort !== "newest" ? { name: "sort", value: sort } : null,
-          ].filter((field): field is { name: string; value: string } => Boolean(field))}
-          defaultQuery={q}
-          placeholder={`Search ${category.name.toLowerCase()}...`}
-          clearHref={q ? buildCategoryHref(slug, { ...currentFilters, q: "", page: "1" }) : undefined}
-          className="category-desktop-search"
-        />
+        <div className="category-desktop-filter-toolbar">
+          <CatalogSearchForm
+            action={`/category/${slug}`}
+            hiddenFields={[
+              categoryFilter ? { name: "category", value: categoryFilter } : null,
+              brand ? { name: "brand", value: brand } : null,
+              subcategory ? { name: "subcategory", value: subcategory } : null,
+              price ? { name: "price", value: price } : null,
+              sort && sort !== "newest" ? { name: "sort", value: sort } : null,
+            ].filter((field): field is { name: string; value: string } => Boolean(field))}
+            defaultQuery={q}
+            placeholder={`Search ${category.name.toLowerCase()}...`}
+            clearHref={q ? buildCategoryHref(slug, { ...currentFilters, q: "", page: "1" }) : undefined}
+            className="category-desktop-search"
+          />
 
-        <CategoryFilterDrawer
-          groups={desktopFilterGroups}
-          clearAllHref={buildCategoryHref(slug, { ...currentFilters, category: "", subcategory: "", brand: "", price: "", page: "1" })}
-        />
+          <CategoryFilterDrawer
+            groups={desktopFilterGroups}
+            clearAllHref={buildCategoryHref(slug, { ...currentFilters, category: "", subcategory: "", brand: "", price: "", sort: "newest", page: "1" })}
+          />
+        </div>
       </div>
 
       {paginatedProducts.length > 0 ? (
@@ -333,51 +335,68 @@ export default async function CategoryPage({
           {crawlableSubcategories.length > 0 ? (
             <nav className="category-bottom-explore" aria-label={`Browse ${category.name} subcategories`}>
               <span className="category-bottom-explore-label">
-                {isNewIn ? "Browse by category" : `Explore ${category.name.toLowerCase()}`}
+                {isNewIn ? "Browse by Category" : `Explore ${category.name}`}
               </span>
-              <div className="category-bottom-explore-links">
-                {crawlableSubcategories.map((item) => (
-                  <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
-                    {item.label}
-                  </Link>
-                ))}
+              <div className="category-bottom-explore-scroll">
+                <div className="category-bottom-explore-links">
+                  {crawlableSubcategories.map((item) => (
+                    <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
+                      <span>{item.label}</span>
+                      <svg className="category-explore-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m6 4 4 4-4 4" />
+                      </svg>
+                    </Link>
+                  ))}
+                </div>
               </div>
             </nav>
           ) : null}
-          <div className="category-guide-head">
-            <h2>{seoBlock.guideHeading}</h2>
-            <p>{seoBlock.guideSummary}</p>
-          </div>
-          <ul className="category-guide-points">
-            {seoBlock.tips.map((tip) => (
-              <li key={tip.title}>
-                <strong>{tip.title}</strong>
-                {tip.text}
-              </li>
-            ))}
-          </ul>
-          {dedupedGuideLinks.length > 0 ? (
-            <div className="category-guide-links">
-              <span className="category-guide-links-label">Related guides</span>
-              {dedupedGuideLinks.map((item) => (
-                <Link className="category-guide-link" href={item.href} key={item.href} prefetch={false}>
-                  {item.label} →
-                </Link>
-              ))}
+          <details className="category-guide-details">
+            <summary className="category-guide-summary">
+              <h2 className="category-guide-heading">{seoBlock.guideHeading}</h2>
+              <span className="category-guide-toggle" aria-hidden="true" />
+            </summary>
+            <div className="category-guide-panel">
+              <div className="category-guide-head">
+                <p>{seoBlock.guideSummary}</p>
+              </div>
+              <ul className="category-guide-points">
+                {seoBlock.tips.map((tip) => (
+                  <li key={tip.title}>
+                    <strong>{tip.title}</strong>
+                    {tip.text}
+                  </li>
+                ))}
+              </ul>
+              {dedupedGuideLinks.length > 0 ? (
+                <div className="category-guide-links">
+                  <span className="category-guide-links-label">Related guides</span>
+                  {dedupedGuideLinks.map((item) => (
+                    <Link className="category-guide-link" href={item.href} key={item.href} prefetch={false}>
+                      {item.label} →
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          </details>
         </aside>
       ) : crawlableSubcategories.length > 0 ? (
         <nav className="category-bottom-explore category-bottom-explore-compact" aria-label={`Browse ${category.name} subcategories`}>
           <span className="category-bottom-explore-label">
-            {isNewIn ? "Browse by category" : `Explore ${category.name.toLowerCase()}`}
+            {isNewIn ? "Browse by Category" : `Explore ${category.name}`}
           </span>
-          <div className="category-bottom-explore-links">
-            {crawlableSubcategories.map((item) => (
-              <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
-                {item.label}
-              </Link>
-            ))}
+          <div className="category-bottom-explore-scroll">
+            <div className="category-bottom-explore-links">
+              {crawlableSubcategories.map((item) => (
+                <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
+                  <span>{item.label}</span>
+                  <svg className="category-explore-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m6 4 4 4-4 4" />
+                  </svg>
+                </Link>
+              ))}
+            </div>
           </div>
         </nav>
       ) : null}
@@ -478,14 +497,12 @@ function buildDesktopFilterGroups(args: DesktopFilterGroupArgs): CategoryFilterD
     },
     {
       id: "price",
-      label: selectedPriceLabels.length === 0
-        ? "Price"
-        : selectedPriceLabels.length === 1
-          ? `Price: ${selectedPriceLabels[0]}`
-          : `Price: ${selectedPriceLabels.length} selected`,
+      label: buildPriceTriggerLabel(selectedPriceLabels, currentFilters.sort),
       title: "Price",
       multiple: true,
-      clearHref: price ? buildCategoryHref(slug, { ...currentFilters, price: "", page: "1" }) : undefined,
+      clearHref: price || (currentFilters.sort === "price-low-high" || currentFilters.sort === "price-high-low")
+        ? buildCategoryHref(slug, { ...currentFilters, price: "", sort: "newest", page: "1" })
+        : undefined,
       options: [
         {
           label: "All Prices",
@@ -500,8 +517,22 @@ function buildDesktopFilterGroups(args: DesktopFilterGroupArgs): CategoryFilterD
           selected: selectedPrices.includes(option.value),
         })),
       ],
+      sortOptions: [
+        { label: "Default (Newest)", value: "newest", selected: !currentFilters.sort || currentFilters.sort === "newest" },
+        { label: "Price: Low to High", value: "price-low-high", selected: currentFilters.sort === "price-low-high" },
+        { label: "Price: High to Low", value: "price-high-low", selected: currentFilters.sort === "price-high-low" },
+      ],
     },
   ];
+}
+
+function buildPriceTriggerLabel(selectedPriceLabels: string[], sort: string): string {
+  const sortSuffix = sort === "price-low-high" ? "Low to High" : sort === "price-high-low" ? "High to Low" : "";
+  if (selectedPriceLabels.length === 0) {
+    return sortSuffix ? `Price: ${sortSuffix}` : "Price";
+  }
+  const rangePart = selectedPriceLabels.length === 1 ? selectedPriceLabels[0] : `${selectedPriceLabels.length} selected`;
+  return sortSuffix ? `Price: ${rangePart} · ${sortSuffix}` : `Price: ${rangePart}`;
 }
 
 function findSelectedCategoryLabels(options: CategoryFilterDrawerOption[]): string[] {
@@ -603,7 +634,9 @@ function getBrandOptions(items: Product[]) {
     const label = product.brand.trim();
     if (label && label !== "CNFans UK") brands.set(label, label);
   });
-  return Array.from(brands, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  return Array.from(brands, ([value, label]) => ({ value, label })).sort((a, b) =>
+    a.label.localeCompare(b.label, "en", { numeric: true, sensitivity: "base" }),
+  );
 }
 
 function getBrandOptionsFromLabels(items: string[]) {
@@ -611,7 +644,7 @@ function getBrandOptionsFromLabels(items: string[]) {
     .map((item) => item.trim())
     .filter((item) => item && item !== "CNFans UK")
     .map((item) => ({ value: item, label: item }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true, sensitivity: "base" }));
 }
 
 function sortProducts(items: Product[], sort: string, preserveNewestOrder = false) {

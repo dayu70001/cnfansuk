@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
+import { ProductRecommendations } from "@/components/ProductRecommendations";
 import { JsonLd } from "@/components/JsonLd";
 import { BUSINESS_POLICY } from "@/lib/businessPolicy";
-import { fetchCatalogProductBySlug } from "@/lib/catalogApi";
+import { fetchCatalogPage, fetchCatalogProductBySlug } from "@/lib/catalogApi";
 import { getCategory } from "@/data/categories";
 import { catalogSeoSubcategoryPath, getCatalogSeoSubcategory } from "@/lib/catalogTaxonomy";
 import { getProductGuideLink } from "@/lib/categorySeoContent";
+import { selectRecommendedProducts, type RecommendedProductCardItem } from "@/lib/productRecommendations";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import type { Product } from "@/lib/types";
 
 // Product detail pages use 10-minute on-demand ISR backed by per-slug + catalog
 // cache tags with immediate on-demand invalidation on product edits, unpublish,
@@ -23,6 +26,38 @@ export async function generateStaticParams() {
 
 async function resolveProduct(slug: string) {
   return fetchCatalogProductBySlug(slug);
+}
+
+async function resolveRecommendations(product: Product): Promise<RecommendedProductCardItem[]> {
+  if (!product.category) return [];
+  try {
+    const candidates: Product[] = [];
+    if (product.style) {
+      const subPage = await fetchCatalogPage(
+        { category: product.category, subcategory: product.style, sort: "newest", page: 1, limit: 12 },
+        { revalidateSeconds: 600 },
+      );
+      if (subPage?.products?.length) {
+        candidates.push(...subPage.products);
+      }
+    }
+
+    const initialPick = selectRecommendedProducts(product, candidates, 4);
+    if (initialPick.length >= 4) {
+      return initialPick;
+    }
+
+    const catPage = await fetchCatalogPage(
+      { category: product.category, sort: "newest", page: 1, limit: 12 },
+      { revalidateSeconds: 600 },
+    );
+    if (catPage?.products?.length) {
+      candidates.push(...catPage.products);
+    }
+    return selectRecommendedProducts(product, candidates, 4);
+  } catch {
+    return [];
+  }
 }
 
 function buildProductSeoDescription(
@@ -109,6 +144,7 @@ export default async function ProductPage({ params }: Params) {
   const subcategory = product.style ? getCatalogSeoSubcategory(product.category, product.style) : undefined;
   const subcategoryHref = subcategory ? catalogSeoSubcategoryPath(subcategory.category, subcategory.value) : null;
   const guideLink = getProductGuideLink(product.category, product.style);
+  const recommendations = await resolveRecommendations(product);
 
   // Product schema: use the catalog brand when it is available; do not add
   // aggregateRating/review fields unless they come from real customer data.
@@ -207,6 +243,7 @@ export default async function ProductPage({ params }: Params) {
           </div>
         </aside>
       ) : null}
+      <ProductRecommendations items={recommendations} />
     </>
   );
 }

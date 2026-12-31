@@ -1,0 +1,142 @@
+.section {
+  width: min(1240px, calc(100% - 40px));
+  margin: 44px auto 48px;
+  padding: 28px 0 0;
+  border-top: 1px solid #e5e7eb;
+}
+
+.head {
+  margin-bottom: 18px;
+}
+
+.heading {
+  margin: 0;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: clamp(19px, 1.8vw, 23px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 20px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shot {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: #f3f4f6;
+}
+
+.img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.card:hover .img {
+  transform: scale(1.03);
+}
+
+.imgError {
+  opacity: 0;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: #f3f4f6;
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.name {
+  display: -webkit-box;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(1.35em * 2);
+  overflow: hidden;
+  color: #17191d;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.price {
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .section {
+    width: calc(100% - 32px);
+    margin: 32px auto 36px;
+    padding-top: 22px;
+  }
+
+  .head {
+    margin-bottom: 14px;
+  }
+
+  .heading {
+    font-size: 19px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+
+  .shot {
+    margin-bottom: 8px;
+  }
+
+  .meta {
+    gap: 4px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+
+  .price {
+    font-size: 15px;
+  }
+}

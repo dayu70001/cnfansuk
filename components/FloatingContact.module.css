@@ -1,0 +1,753 @@
+.floatingRoot {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  z-index: 240;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.mobileBackdrop {
+  display: none;
+}
+
+/* Trigger pill: #1B2027 charcoal, crisp light border for dark & light surfaces, 50px PC / 46px Mobile */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 20px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: #1b2027;
+  color: #ffffff;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(23, 25, 29, 0.24), 0 0 0 1px rgba(27, 32, 39, 0.08);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.trigger:hover {
+  border-color: rgba(255, 255, 255, 0.44);
+  background: #243447;
+  box-shadow: 0 10px 28px rgba(23, 25, 29, 0.3);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 3px;
+}
+
+/* Support Chat Window — PC 380px wide, 540–600px height clamped to viewport, 16px radius */
+.window {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  height: min(580px, calc(100vh - 44px));
+  max-height: min(600px, calc(100vh - 40px));
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #17191d;
+  box-shadow: 0 18px 46px rgba(23, 25, 29, 0.16), 0 2px 8px rgba(23, 25, 29, 0.06);
+}
+
+/* 1. Compact Fixed Header */
+.windowHead {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px 12px 16px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+.windowHeadCopy {
+  min-width: 0;
+}
+
+.windowTitle {
+  margin: 0;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.windowSubtitle {
+  margin: 2px 0 0;
+  color: #656b73;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.windowHeadActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.headIconBtn,
+.closeBtn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #555d66;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.closeBtn {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.headIconBtn:hover,
+.closeBtn:hover {
+  background: #f3f4f6;
+  color: #17191d;
+}
+
+.headIconBtn:focus-visible,
+.closeBtn:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 1px;
+}
+
+/* 2. Scrollable Body */
+.windowBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px 16px;
+  background: #ffffff;
+  overscroll-behavior: contain;
+}
+
+/* Initial Screen */
+.initialScreen {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.welcomeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.welcomeLead {
+  margin: 0;
+  color: #17191d;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.welcomeTitle {
+  margin: 0;
+  color: #17191d;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.welcomeSub {
+  margin: 3px 0 0;
+  color: #656b73;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.blockHeading {
+  margin: 0;
+  color: #656b73;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* 6 Quick Questions — 2 cols x 3 rows, equal row height */
+.quickGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quickBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f7f8fa;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.quickBtnTight {
+  min-height: 38px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.quickBtn:hover {
+  border-color: #c7cdd4;
+  background: #f1f3f5;
+}
+
+.quickBtn:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 1px;
+}
+
+.quickIcon {
+  flex: 0 0 auto;
+  color: #4b5563;
+}
+
+.quickBtnText {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Human Support — Equal-width crisp white bordered buttons with official SVG icons */
+.directGrid,
+.msgHumanGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.msgHumanGrid {
+  margin-top: 8px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.directBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #dde1e6;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.directBtnCompact {
+  height: 38px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.directBtnPriority {
+  border-color: #1b2027;
+  background: #f7f8fa;
+}
+
+.directBtn:hover {
+  border-color: #1b2027;
+  background: #f7f8fa;
+}
+
+.directBtn:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 2px;
+}
+
+/* Official Channels — secondary visual hierarchy */
+.channelsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0f3;
+}
+
+.channelsHeading {
+  margin: 0;
+  color: #707780;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.channelsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.channelsRowCompact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 6px;
+  border-top: 1px solid #edf0f3;
+}
+
+.channelLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 0;
+  color: #555d66;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.channelLink:hover {
+  color: #17191d;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.channelLink:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Conversation Thread */
+.chatThread {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.msgRowUser {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bubbleUser {
+  max-width: 85%;
+  padding: 9px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: #1b2027;
+  color: #ffffff;
+  font-size: 13.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msgRowBot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+.bubbleBot {
+  max-width: 88%;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px 14px 14px 4px;
+  background: #f7f8fa;
+  color: #17191d;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msgActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+  max-width: 92%;
+}
+
+.quickReplyRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  max-width: 92%;
+}
+
+.quickReplyChip {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid #1b2027;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.quickReplyChip:hover {
+  background: #1b2027;
+  color: #ffffff;
+}
+
+.quickReplyChip:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 2px;
+}
+
+.msgChannelsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  max-width: 94%;
+}
+
+.msgChannelBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #dde1e6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #292d32;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.msgChannelBtn:hover {
+  border-color: #1b2027;
+  background: #f7f8fa;
+}
+
+.msgLinkBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid #d5dae0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.msgLinkBtn:hover {
+  border-color: #1b2027;
+  background: #f3f4f6;
+}
+
+.msgLinkBtn:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 2px;
+}
+
+/* Conversation Utility Dock (Quick questions / Contact us / Clear chat) */
+.conversationDock {
+  flex: 0 0 auto;
+  border-top: 1px solid #edf0f3;
+  background: #ffffff;
+}
+
+.inlineTray {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #edf0f3;
+  background: #f7f8fa;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.inlineTrayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #555d66;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inlineTrayClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #555d66;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.inlineTrayClose:hover {
+  background: #e5e7eb;
+  color: #17191d;
+}
+
+.utilityBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: #ffffff;
+}
+
+.utilityPill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #dde1e6;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #292d32;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.utilityPill:hover {
+  border-color: #1b2027;
+  background: #f7f8fa;
+}
+
+.utilityPillActive {
+  border-color: #1b2027;
+  background: #1b2027;
+  color: #ffffff;
+}
+
+.utilityPillActive:hover {
+  background: #303b49;
+}
+
+.utilityClear {
+  margin-left: auto;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: #656b73;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.utilityClear:hover {
+  color: #17191d;
+  text-decoration: underline;
+}
+
+/* 4. Fixed Bottom Composer */
+.composer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #e5e7eb;
+  background: #f7f8fa;
+}
+
+.composerInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 104px;
+  padding: 9px 12px;
+  border: 1px solid #d5dae0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #17191d;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.4;
+  resize: none;
+  overflow-y: auto;
+}
+
+.composerInput::placeholder {
+  color: #707780;
+}
+
+.composerInput:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 1px;
+}
+
+.composerSend {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #1b2027;
+  border-radius: 10px;
+  background: #1b2027;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.composerSend:hover:not(:disabled) {
+  border-color: #303b49;
+  background: #303b49;
+}
+
+.composerSend:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.composerSend:focus-visible {
+  outline: 2px solid #243447;
+  outline-offset: 2px;
+}
+
+/* Mobile Sheet (<= 860px) */
+@media (max-width: 860px) {
+  .floatingRoot {
+    right: max(14px, env(safe-area-inset-right, 0px));
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .floatingRootOpen {
+    inset: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobileBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(23, 25, 29, 0.36);
+    z-index: 0;
+  }
+
+  .trigger {
+    height: 46px;
+    padding: 0 18px;
+    font-size: 13px;
+  }
+
+  .window {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    max-height: min(85dvh, calc(100dvh - 24px));
+    border-radius: 16px;
+  }
+
+  .windowHead {
+    padding: 12px 12px 11px 14px;
+  }
+
+  .windowBody {
+    padding: 12px 14px 14px;
+  }
+
+  .composer {
+    padding: 9px 10px max(9px, env(safe-area-inset-bottom, 0px));
+  }
+
+  /* 16px on mobile prevents iOS Safari auto-zoom on focus */
+  .composerInput {
+    font-size: 16px;
+    padding: 8px 11px;
+  }
+}
+
+/* Ultra-narrow screens (320px): keep zero clipping and zero horizontal overflow */
+@media (max-width: 350px) {
+  .floatingRootOpen {
+    padding: 8px 8px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .quickGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .utilityBar {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+}

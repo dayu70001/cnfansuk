@@ -21,5 +21,9 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <AdminV2Shell>{children}</AdminV2Shell>;
+  return (
+    <div className="admin-theme-scope" data-admin-root="true">
+      <AdminV2Shell>{children}</AdminV2Shell>
+    </div>
+  );
 }

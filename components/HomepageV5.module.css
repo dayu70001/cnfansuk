@@ -1,0 +1,963 @@
+.homeRoot {
+  --v5-bg: #ffffff;
+  --v5-bg-secondary: #f1f3f5;
+  --v5-bg-soft: #f7f8fa;
+  --v5-text: #17191d;
+  --v5-text-secondary: #555d66;
+  --v5-text-muted: #707780;
+  --v5-line: #e3e6ea;
+  --v5-btn: #1b2027;
+  --v5-btn-hover: #303b49;
+  --v5-accent: #243447;
+  background: var(--v5-bg);
+  color: var(--v5-text);
+}
+
+/* 03. Hero: Desktop left 58% image / right 42% light cool-gray copy panel */
+.heroSection {
+  padding: 0;
+  background: var(--v5-bg);
+}
+
+.heroInner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.heroSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  align-items: stretch;
+  border: 1px solid var(--v5-line);
+  border-top: 0;
+  background: var(--v5-bg-soft);
+}
+
+.heroMedia {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  min-height: 490px;
+  max-height: 580px;
+  overflow: hidden;
+  background: var(--v5-bg-secondary);
+}
+
+.heroMedia picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.heroImg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 62%;
+}
+
+.heroContent {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(36px, 4.2vw, 56px) clamp(28px, 3.8vw, 52px);
+  background: var(--v5-bg-soft);
+}
+
+.heroContent :global(.eyebrow) {
+  margin-bottom: 18px;
+  color: var(--v5-accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.heroContent h1 {
+  max-width: 18ch;
+  margin: 0 0 16px;
+  color: var(--v5-text);
+  font-family: var(--sans);
+  font-size: clamp(30px, 2.85vw, 42px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+}
+
+.heroContent :global(.hero-sub) {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--v5-text-secondary);
+  font-size: 15px;
+  line-height: 1.62;
+}
+
+.heroContent :global(.hero-meta) {
+  max-width: 420px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--v5-line);
+  color: var(--v5-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.55;
+  text-transform: uppercase;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 24px;
+  margin-top: 28px;
+}
+
+.btnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 26px;
+  border: 1px solid var(--v5-btn);
+  border-radius: 2px;
+  background: var(--v5-btn);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.btnPrimary:hover {
+  border-color: var(--v5-btn-hover);
+  background: var(--v5-btn-hover);
+  color: #ffffff;
+}
+
+.btnPrimary:focus-visible {
+  outline: 2px solid var(--v5-accent);
+  outline-offset: 2px;
+}
+
+.linkSecondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--v5-text);
+  color: var(--v5-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.linkSecondary:hover {
+  color: var(--v5-accent);
+  border-color: var(--v5-accent);
+}
+
+/* Shared Homepage Section Rhythm (V5.1: exact 40px PC / 28px Mobile, zero double-stacking) */
+.homeRoot .sectionBand,
+.homeRoot :global(#categories) {
+  padding: 40px 0 0;
+  background: var(--v5-bg);
+}
+
+.sectionWrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.sectionEyebrow {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--v5-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sectionHeading {
+  margin: 0;
+  color: var(--v5-text);
+  font-family: var(--sans);
+  font-size: clamp(22px, 1.9vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+
+.sectionAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--v5-text-secondary);
+  color: var(--v5-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.sectionAction:hover {
+  color: var(--v5-text);
+  border-color: var(--v5-text);
+}
+
+/* 04. Shop by Category (4 columns PC, 2x2 Mobile) */
+.homeRoot :global(.home-cat-grid),
+.categoryGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.categoryCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.categoryMedia {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--v5-line);
+  background: var(--v5-bg-secondary);
+  text-decoration: none;
+}
+
+.categoryFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--v5-bg-secondary);
+}
+
+.categoryFrameImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.categoryMedia:hover .categoryFrameImg {
+  transform: scale(1.03);
+}
+
+.categoryBody {
+  padding-top: 10px;
+}
+
+.categoryTitle {
+  margin: 0 0 5px;
+  color: var(--v5-text);
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.categoryTitle a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.categoryTitle a:hover {
+  color: var(--v5-accent);
+}
+
+.categorySubcats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.categorySubcats a {
+  display: inline-block;
+  padding: 2px 0;
+  color: var(--v5-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--v5-line);
+  transition: color 0.16s ease, text-decoration-color 0.16s ease;
+}
+
+.categorySubcats a:hover {
+  color: var(--v5-text);
+  text-decoration-color: var(--v5-text);
+}
+
+/* 05. New In (6 real products: 3x2 PC, 2x3 Mobile, no horizontal rail) */
+.homeRoot .newInSection,
+.homeRoot :global(#new) {
+  padding: 40px 0 0;
+  background: var(--v5-bg);
+}
+
+.newInGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 22px;
+}
+
+.newInGrid :global(.product) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  scroll-snap-align: none;
+}
+
+.newInGrid :global(.product .shot) {
+  margin-bottom: 10px;
+  border: 1px solid var(--v5-line);
+  background: var(--v5-bg-secondary);
+}
+
+.newInGrid :global(.product .shot::before) {
+  padding-bottom: 133.3333%;
+}
+
+.newInGrid :global(.product-preview) {
+  border: 0;
+  background: var(--v5-bg-secondary);
+  color: var(--v5-text-muted);
+}
+
+.newInGrid :global(.product .meta) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5px;
+  flex: 1 1 auto;
+}
+
+.newInGrid :global(.product .pname) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.7em;
+  color: var(--v5-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.newInGrid :global(.product .pname:hover) {
+  color: var(--v5-accent);
+}
+
+.newInGrid :global(.product .price) {
+  color: var(--v5-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* 06. The Edit (Opposite of Hero: PC left 45% text / right 55% image) */
+.editSection {
+  padding: 40px 0 0;
+  background: var(--v5-bg);
+}
+
+.editSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  align-items: stretch;
+  border: 1px solid var(--v5-line);
+  background: var(--v5-bg-soft);
+}
+
+.editContent {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(32px, 4vw, 54px) clamp(28px, 3.8vw, 52px);
+  background: var(--v5-bg-soft);
+}
+
+.editContent :global(.eyebrow) {
+  margin-bottom: 14px;
+  color: var(--v5-accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.editContent h3 {
+  margin: 0 0 14px;
+  color: var(--v5-text);
+  font-family: var(--sans);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.editContent p {
+  max-width: 44ch;
+  margin: 0 0 26px;
+  color: var(--v5-text-secondary);
+  font-size: 15px;
+  line-height: 1.62;
+}
+
+.editContent .btnPrimary {
+  align-self: flex-start;
+}
+
+.editMedia {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 69 / 49;
+  min-height: 410px;
+  max-height: 490px;
+  overflow: hidden;
+  background: var(--v5-bg-secondary);
+}
+
+.editImg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 60%;
+}
+
+/* 07. Style & Guides (V5.1: 4 columns PC, 2x2 Tablet/Mobile, 40px total top gap via 20+20) */
+.guidesSection {
+  margin-top: 20px;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--v5-line);
+  background: var(--v5-bg);
+}
+
+.guidesGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.guideCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.guideMedia {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--v5-line);
+  background: var(--v5-bg-secondary);
+}
+
+.guideFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--v5-bg-secondary);
+}
+
+.guideImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.guideMedia:hover .guideImg {
+  transform: scale(1.03);
+}
+
+.guideBody {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 10px;
+}
+
+.guideTopic {
+  color: var(--v5-accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.guideTitle {
+  margin: 0;
+  color: var(--v5-text);
+  font-family: var(--sans);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.6em;
+}
+
+.guideTitle a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.guideTitle a:hover {
+  color: var(--v5-accent);
+}
+
+.guideSummary {
+  margin: 0;
+  color: var(--v5-text-secondary);
+  font-size: 13.5px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 08. Customer Feedback (4 fixed PC, 2 fixed Mobile — internal layout untouched; outer top gap = 40px PC / 28px Mobile) */
+.feedbackSection {
+  margin-top: 20px;
+  padding: 20px 0 40px;
+  border-top: 1px solid var(--v5-line);
+  background: var(--v5-bg);
+}
+
+.feedbackHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.feedbackHeadCopy h2 {
+  margin: 0 0 6px;
+  color: var(--v5-text);
+  font-family: var(--sans);
+  font-size: clamp(22px, 1.9vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+
+.feedbackHeadCopy p {
+  margin: 0;
+  color: var(--v5-text-secondary);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.feedbackPrivacy {
+  margin-top: 4px !important;
+  color: var(--v5-text-muted) !important;
+  font-size: 13px !important;
+}
+
+.feedbackGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.feedbackCard {
+  min-width: 0;
+}
+
+.feedbackCardDesktopOnly {
+  display: block;
+}
+
+.feedbackCardLink {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--v5-line);
+  border-radius: 2px;
+  background: var(--v5-bg-soft);
+  transition: border-color 0.18s ease;
+}
+
+.feedbackCardLink:hover {
+  border-color: var(--v5-accent);
+}
+
+.feedbackMedia {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 19.5;
+  background: var(--v5-bg-soft);
+}
+
+.feedbackMedia img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.feedbackFooterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--v5-line);
+}
+
+.feedbackViewAll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 20px;
+  border: 1px solid var(--v5-btn);
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--v5-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.feedbackViewAll:hover {
+  border-color: var(--v5-btn);
+  background: var(--v5-btn);
+  color: #ffffff;
+}
+
+.feedbackTrustpilotWrap {
+  display: flex;
+  align-items: center;
+}
+
+.feedbackTrustpilotWrap :global(.feedback-trustpilot) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-top: 0;
+  text-align: left;
+}
+
+/* Tablet breakpoint (<= 1024px) */
+@media (max-width: 1024px) {
+  .heroSplit {
+    grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+  }
+
+  .heroMedia {
+    min-height: 420px;
+    max-height: 500px;
+  }
+
+  .editSplit {
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  }
+
+  .editMedia {
+    min-height: 360px;
+    max-height: 440px;
+  }
+
+  .guidesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+}
+
+/* Mobile breakpoint (<= 860px): exact 28px module spacing, 14px head-to-grid, 8px img-to-title */
+@media (max-width: 860px) {
+  .heroSection {
+    padding: 0;
+  }
+
+  .heroInner {
+    padding: 0;
+  }
+
+  .heroSplit {
+    grid-template-columns: minmax(0, 1fr);
+    border-right: 0;
+    border-left: 0;
+    border-top: 0;
+  }
+
+  .heroMedia {
+    width: 100%;
+    min-height: 0;
+    height: min(105vw, 440px);
+    max-height: 440px;
+    aspect-ratio: auto;
+  }
+
+  .heroImg {
+    object-position: center 58%;
+  }
+
+  .heroContent {
+    padding: 24px 20px 26px;
+  }
+
+  .heroContent :global(.eyebrow) {
+    margin-bottom: 12px;
+  }
+
+  .heroContent h1 {
+    max-width: none;
+    margin-bottom: 12px;
+    font-size: clamp(26px, 7.2vw, 32px);
+    line-height: 1.15;
+  }
+
+  .heroContent :global(.hero-sub) {
+    font-size: 14.5px;
+  }
+
+  .heroContent :global(.hero-meta) {
+    margin-top: 16px;
+    padding-top: 12px;
+    font-size: 10.5px;
+  }
+
+  .heroActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    margin-top: 20px;
+  }
+
+  .heroActions .btnPrimary {
+    width: 100%;
+  }
+
+  .heroActions .linkSecondary {
+    align-self: flex-start;
+  }
+
+  .homeRoot .sectionBand,
+  .homeRoot :global(#categories) {
+    padding: 28px 0 0;
+  }
+
+  .sectionWrap {
+    padding: 0 20px;
+  }
+
+  .sectionHead {
+    margin-bottom: 14px;
+  }
+
+  .sectionHeading {
+    font-size: 21px;
+  }
+
+  /* 04. Category 2x2 on Mobile */
+  .homeRoot :global(.home-cat-grid),
+  .categoryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .categoryBody {
+    padding-top: 8px;
+  }
+
+  .categoryTitle {
+    margin-bottom: 4px;
+    font-size: 15px;
+  }
+
+  .categorySubcats {
+    gap: 2px 10px;
+  }
+
+  .categorySubcats a {
+    font-size: 12.5px;
+  }
+
+  /* 05. New In 2x3 on Mobile */
+  .homeRoot .newInSection,
+  .homeRoot :global(#new) {
+    padding: 28px 0 0;
+  }
+
+  .newInGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 12px;
+  }
+
+  .newInGrid :global(.product .shot) {
+    margin-bottom: 8px;
+  }
+
+  .newInGrid :global(.product .pname) {
+    font-size: 13px;
+  }
+
+  .newInGrid :global(.product .price) {
+    font-size: 13.5px;
+  }
+
+  /* 06. The Edit Mobile: image top, copy bottom */
+  .editSection {
+    padding: 28px 0 0;
+  }
+
+  .editSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editMedia {
+    order: -1;
+    width: 100%;
+    min-height: 0;
+    height: min(100vw, 390px);
+    max-height: 390px;
+    aspect-ratio: auto;
+  }
+
+  .editContent {
+    padding: 22px 20px 24px;
+  }
+
+  .editContent h3 {
+    font-size: 21px;
+  }
+
+  .editContent p {
+    margin-bottom: 18px;
+    font-size: 14.5px;
+  }
+
+  .editContent .btnPrimary {
+    width: 100%;
+  }
+
+  /* 07. Style & Guides Mobile: uniform 2x2 grid (4 cards) */
+  .guidesSection {
+    margin-top: 14px;
+    padding: 14px 0 0;
+  }
+
+  .guidesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+
+  .guideBody {
+    padding-top: 8px;
+    gap: 4px;
+  }
+
+  .guideTitle {
+    font-size: 14px;
+    min-height: 2.6em;
+  }
+
+  .guideSummary {
+    font-size: 12.5px;
+    -webkit-line-clamp: 2;
+  }
+
+  /* 08. Customer Feedback Mobile: 2 fixed cards only, 28px outer gap */
+  .feedbackSection {
+    margin-top: 14px;
+    padding: 14px 0 28px;
+  }
+
+  .feedbackHead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .feedbackHeadCopy h2 {
+    font-size: 21px;
+  }
+
+  .feedbackHeadCopy p {
+    font-size: 14px;
+  }
+
+  .feedbackGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .feedbackCardDesktopOnly {
+    display: none;
+  }
+
+  .feedbackFooterBar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 18px;
+    padding-top: 16px;
+  }
+
+  .feedbackViewAll {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .sectionWrap {
+    padding: 0 16px;
+  }
+
+  .heroContent {
+    padding: 20px 16px 24px;
+  }
+
+  .editContent {
+    padding: 20px 16px 24px;
+  }
+}

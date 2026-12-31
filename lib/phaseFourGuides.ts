@@ -1387,6 +1387,75 @@ export const PHASE_FOUR_GUIDES: LongTailGuide[] = [
     browseHref: "/category/new-in",
     browseLabel: "Browse New In",
   },
+  {
+    path: "/how-to-measure-clothes",
+    title: "How to Measure Clothes for a Better Fit | Flat-Lay Measurement Guide | CNFans UK",
+    description:
+      "Learn how to measure clothes laid flat — pit-to-pit chest width, body length, sleeve length, waist width and trouser length — and compare them with your own wardrobe.",
+    h1: "How to Measure Clothes for a Better Fit",
+    intro:
+      "Measuring a piece of clothing you already wear is the quickest way to judge how a new garment will sit before you order. Laying an item flat takes less than two minutes and avoids the guesswork of inconsistent S, M, L and XL labels.",
+    quickTable: {
+      heading: "Flat-lay measurement reference at a glance",
+      caption: "Lay the garment naturally on a flat table without pulling the fabric taut",
+      headers: ["Measurement", "Where to measure laid flat", "Tip for accurate reading"],
+      rows: [
+        ["Pit-to-pit chest width", "Straight across the front from one armpit seam to the other.", "Double this figure only when comparing against a full chest circumference chart."],
+        ["Body length", "From the highest shoulder point beside the collar straight down to the hem.", "Keep hoodies and knitwear smoothed flat without pulling the ribbed hem down."],
+        ["Sleeve length", "From the top shoulder seam along the outer edge down to the end of the cuff.", "On drop-shoulder cuts, compare shoulder width and sleeve length together."],
+        ["Waist width", "Buttoned or zipped flat, straight across the top edge of the waistband.", "Align front and back waistbands cleanly so the dip at the front does not skew the width."],
+        ["Trouser length", "Outseam from top of waistband to hem; inside leg from crotch seam to hem.", "Check both rise and inside leg if you wear trainers or boots with a thicker sole."],
+      ],
+    },
+    catalogCategory: "tops",
+    productHeading: "Compare everyday silhouettes in the live catalogue",
+    sections: [
+      {
+        heading: "Prepare the garment properly before measuring",
+        paragraphs: [
+          "Choose a piece from your own wardrobe that already fits the way you want the new garment to fit — compare a hoodie with a hoodie, a structured jacket with a jacket and fixed-waist trousers with fixed-waist trousers. Fasten buttons or zips, lay the garment on a firm table or clean floor and smooth out heavy creases with your hands without stretching the fabric.",
+          "Use a soft cloth tape measure in centimetres so your numbers match the units normally shown on garment spec tables. Keep the tape flat against the surface rather than lifting it over seams or pockets.",
+        ],
+      },
+      {
+        heading: "Pit-to-pit chest width, body length and sleeve length",
+        paragraphs: [
+          "For tops, hoodies and jackets, start with pit-to-pit chest width: place the tape straight across the chest from the bottom of the left armhole seam to the bottom of the right armhole seam, roughly 2 cm below the armpit stitch. This single figure tells you far more about everyday room than a letter size.",
+          "Next, measure body length from the highest point of the shoulder right beside the collar or hood seam straight down to the bottom edge of the hem. Finish with sleeve length by measuring from the outer shoulder seam down the outside of the sleeve to the end of the cuff. If a garment has a dropped shoulder or raglan sleeve, pair the sleeve reading with shoulder width so the cuff does not end up short.",
+        ],
+      },
+      {
+        heading: "Waist width and trouser length",
+        paragraphs: [
+          "For jeans, trousers and joggers, fasten the button and zip, lay the trousers flat and align the front and back of the waistband smoothly. Measure straight across the top edge from one outer corner to the other to find the flat waist width. On elasticated waists, take the relaxed flat width rather than pulling the waistband to full stretch.",
+          "Trouser length is commonly listed in two ways: total outseam length (measured along the outside leg from the very top of the waistband down to the hem) and inside leg or inseam (measured from the central crotch seam straight down the inner leg seam to the hem). Checking both alongside front rise helps you see where the hem will rest over your usual footwear.",
+        ],
+      },
+      {
+        heading: "Flat width versus full circumference",
+        paragraphs: [
+          "One of the most frequent sizing mistakes is confusing a flat-lay half measurement with a full circumference. A chest width of 58 cm laid flat corresponds to roughly 116 cm all the way around the garment; a flat waist of 42 cm corresponds to roughly 84 cm (about 33 inches) around the waistband.",
+          "Before comparing your notes against a product chart, check whether the chart states flat width (half chest / half waist) or full circumference, and remember that garment measurements include ease on top of your bare body measurements. Keeping both numbers clearly labelled prevents ordering a size that is far too tight or unexpectedly oversized.",
+        ],
+      },
+      {
+        heading: "Build a short personal reference list",
+        paragraphs: [
+          "Jot down the flat measurements of three or four favourite items you wear every week — a T-shirt, a hoodie, a jacket and a go-to pair of trousers. Having those reference figures on your phone makes comparing future pieces quick and repeatable across seasons.",
+          "For category-specific fit notes see the <a href=\"/cnfans-size-guide\">CNFANS UK Size Guide</a>, for a quick printable checklist visit <a href=\"/size-guide\">Size Guide</a>, or use the <a href=\"/size-recommender\">Size Recommender</a> if you want an approximate starting point from height and weight.",
+        ],
+      },
+    ],
+    note: "Always compare flat-to-flat (or circumference-to-circumference) and allow extra room under outerwear if you plan to layer knitwear or heavyweight hoodies underneath.",
+    related: [
+      { href: "/size-guide", title: "Quick Size Guide", blurb: "Printable flat-lay checklist and key measurement reminders." },
+      { href: "/cnfans-size-guide", title: "CNFANS UK Size Guide", blurb: "Category fit guidance for hoodies, jackets, tops and bottoms." },
+      { href: "/size-recommender", title: "Size Recommender", blurb: "Approximate starting size from height, weight and fit preference." },
+      { href: "/cnfans-size-up-or-true-to-size", title: "Size Up or True to Size?", blurb: "Decide when garment measurements support going up a size." },
+    ],
+    browseHref: "/category/new-in",
+    browseLabel: "Browse New In",
+  },
 ];
 
 export function getPhaseFourGuide(path: string) {
