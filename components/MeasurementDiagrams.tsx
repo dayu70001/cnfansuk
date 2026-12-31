@@ -43,8 +43,8 @@ function HoodieFlatLayDiagram() {
           {/* Garment silhouette */}
           <path
             d="M160 66 C160 34 194 20 230 20 C266 20 300 34 300 66 L340 80 L410 212 L370 230 L322 144 L322 302 L138 302 L138 144 L90 230 L50 212 L120 80 Z"
-            fill="#faf9f6"
-            stroke="#1b1a16"
+            fill="#ffffff"
+            stroke="#17191d"
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
@@ -60,9 +60,9 @@ function HoodieFlatLayDiagram() {
           <CalloutBadge cx={372} cy={60} n="1" accent />
 
           {/* 2. Flat Chest Width (armpit to armpit) */}
-          <line x1="138" y1="150" x2="322" y2="150" stroke="#1b1a16" strokeWidth="2.2" />
-          <circle cx="138" cy="150" r="3.6" fill="#1b1a16" />
-          <circle cx="322" cy="150" r="3.6" fill="#1b1a16" />
+          <line x1="138" y1="150" x2="322" y2="150" stroke="#17191d" strokeWidth="2.2" />
+          <circle cx="138" cy="150" r="3.6" fill="#17191d" />
+          <circle cx="322" cy="150" r="3.6" fill="#17191d" />
           <CalloutBadge cx={230} cy={150} n="2" />
 
           {/* 3. Back Length (beside collar to bottom hem) */}
@@ -72,9 +72,9 @@ function HoodieFlatLayDiagram() {
           <CalloutBadge cx={268} cy={246} n="3" accent />
 
           {/* 4. Sleeve Length (shoulder seam to cuff) */}
-          <line x1="348" y1="84" x2="416" y2="208" stroke="#1b1a16" strokeWidth="2" />
-          <circle cx="348" cy="84" r="3.4" fill="#1b1a16" />
-          <circle cx="416" cy="208" r="3.4" fill="#1b1a16" />
+          <line x1="348" y1="84" x2="416" y2="208" stroke="#17191d" strokeWidth="2" />
+          <circle cx="348" cy="84" r="3.4" fill="#17191d" />
+          <circle cx="416" cy="208" r="3.4" fill="#17191d" />
           <CalloutBadge cx={418} cy={140} n="4" />
         </svg>
       </div>
@@ -112,13 +112,13 @@ function PufferFlatLayDiagram() {
           {/* Puffer silhouette */}
           <path
             d="M178 40 L282 40 L292 68 L342 82 L408 220 L366 236 L322 148 L322 300 L138 300 L138 148 L94 236 L52 220 L118 82 L168 68 Z"
-            fill="#faf9f6"
-            stroke="#1b1a16"
+            fill="#ffffff"
+            stroke="#17191d"
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
           {/* Centre zip & quilted baffles */}
-          <line x1="230" y1="40" x2="230" y2="300" stroke="#1b1a16" strokeWidth="1.5" />
+          <line x1="230" y1="40" x2="230" y2="300" stroke="#17191d" strokeWidth="1.5" />
           <line x1="138" y1="118" x2="322" y2="118" stroke="#d5cfc3" strokeWidth="1.2" />
           <line x1="138" y1="164" x2="322" y2="164" stroke="#d5cfc3" strokeWidth="1.2" />
           <line x1="138" y1="210" x2="322" y2="210" stroke="#d5cfc3" strokeWidth="1.2" />
@@ -129,10 +129,10 @@ function PufferFlatLayDiagram() {
           <CalloutBadge cx={374} cy={62} n="1" accent />
 
           {/* 2. Flat outer shell vs internal chest ease */}
-          <line x1="138" y1="146" x2="322" y2="146" stroke="#1b1a16" strokeWidth="2.2" />
+          <line x1="138" y1="146" x2="322" y2="146" stroke="#17191d" strokeWidth="2.2" />
           <line x1="154" y1="158" x2="306" y2="158" stroke="#8a7965" strokeWidth="1.8" strokeDasharray="5 4" />
-          <circle cx="138" cy="146" r="3.4" fill="#1b1a16" />
-          <circle cx="322" cy="146" r="3.4" fill="#1b1a16" />
+          <circle cx="138" cy="146" r="3.4" fill="#17191d" />
+          <circle cx="322" cy="146" r="3.4" fill="#17191d" />
           <CalloutBadge cx={230} cy={146} n="2" />
 
           {/* 3. Back length */}
@@ -140,7 +140,7 @@ function PufferFlatLayDiagram() {
           <CalloutBadge cx={274} cy={246} n="3" accent />
 
           {/* 4. Sleeve length */}
-          <line x1="350" y1="86" x2="414" y2="216" stroke="#1b1a16" strokeWidth="2" />
+          <line x1="350" y1="86" x2="414" y2="216" stroke="#17191d" strokeWidth="2" />
           <CalloutBadge cx={418} cy={146} n="4" />
         </svg>
       </div>
@@ -179,8 +179,8 @@ function JeansFlatLayDiagram() {
           {/* Jeans silhouette */}
           <path
             d="M146 38 L314 38 L326 140 L312 316 L244 316 L230 144 L216 316 L148 316 L134 140 Z"
-            fill="#faf9f6"
-            stroke="#1b1a16"
+            fill="#ffffff"
+            stroke="#17191d"
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
@@ -189,9 +189,9 @@ function JeansFlatLayDiagram() {
           <line x1="230" y1="58" x2="230" y2="124" stroke="#928e85" strokeWidth="1.3" />
 
           {/* 1. Flat Waist Width */}
-          <line x1="146" y1="24" x2="314" y2="24" stroke="#1b1a16" strokeWidth="2.2" />
-          <circle cx="146" cy="24" r="3.4" fill="#1b1a16" />
-          <circle cx="314" cy="24" r="3.4" fill="#1b1a16" />
+          <line x1="146" y1="24" x2="314" y2="24" stroke="#17191d" strokeWidth="2.2" />
+          <circle cx="146" cy="24" r="3.4" fill="#17191d" />
+          <circle cx="314" cy="24" r="3.4" fill="#17191d" />
           <CalloutBadge cx={346} cy={24} n="1" />
 
           {/* 2. Front Rise */}
@@ -199,7 +199,7 @@ function JeansFlatLayDiagram() {
           <CalloutBadge cx={274} cy={92} n="2" accent />
 
           {/* 3. Flat Thigh Width */}
-          <line x1="136" y1="162" x2="228" y2="162" stroke="#1b1a16" strokeWidth="2" />
+          <line x1="136" y1="162" x2="228" y2="162" stroke="#17191d" strokeWidth="2" />
           <CalloutBadge cx={104} cy={162} n="3" />
 
           {/* 4. Inside Leg (Inseam) */}
@@ -207,7 +207,7 @@ function JeansFlatLayDiagram() {
           <CalloutBadge cx={182} cy={238} n="4" accent />
 
           {/* 5. Hem Opening */}
-          <line x1="244" y1="328" x2="312" y2="328" stroke="#1b1a16" strokeWidth="2" />
+          <line x1="244" y1="328" x2="312" y2="328" stroke="#17191d" strokeWidth="2" />
           <CalloutBadge cx={346} cy={318} n="5" />
         </svg>
       </div>

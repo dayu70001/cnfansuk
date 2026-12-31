@@ -49,18 +49,23 @@ test("V1.8 Construction Details uses 2-column centered photo grid with videos be
   assert.match(css, /@media\s*\(max-width:\s*860px\)\s*\{[\s\S]*?\.pdp-v15-photo-grid\.is-two-col\s+\.pdp-v15-photo-tile\s*\{[\s\S]*?flex:\s*0\s+0\s+calc\(\(100%\s*-\s*6px\)\s*\/\s*2\);/);
 });
 
-test("V1.8 Standalone media lightbox uses semi-transparent rgba(0,0,0,0.45) overlay without modifying main PDP lightbox", () => {
+test("V1.8/V5.2 Main PDP and standalone media lightboxes use unified semi-transparent rgba(0,0,0,0.50) overlay without parent opacity dimming", () => {
   const css = read("app/globals.css");
   const mediaClient = read("components/ProductMediaPageClient.tsx");
   const detailClient = read("components/ProductDetailClient.tsx");
 
   assert.match(mediaClient, /className="pdp-lightbox pdp-media-lightbox"/);
-  assert.doesNotMatch(detailClient, /pdp-media-lightbox/, "Main PDP lightbox must NOT be modified");
+  assert.doesNotMatch(detailClient, /pdp-media-lightbox/, "Main PDP lightbox keeps its own class");
 
-  // Semi-transparent overlay without parent opacity dimming
+  // Main PDP lightbox and standalone media lightbox both use semi-transparent rgba(0,0,0,0.50) without parent opacity dimming
+  const mainLightboxRule = css.match(/\.pdp-lightbox\s*\{[^}]*\}/)?.[0] || "";
+  assert.match(mainLightboxRule, /background:\s*rgba\(0,\s*0,\s*0,\s*0\.50?\);/);
+  assert.doesNotMatch(mainLightboxRule, /\bopacity\s*:/, "Must not dim main PDP dialog via opacity");
+  assert.match(css, /\.pdp-lightbox::backdrop\s*\{[\s\S]*?background:\s*transparent;/);
+
   const mediaLightboxRule = css.match(/\.pdp-lightbox\.pdp-media-lightbox\s*\{[^}]*\}/)?.[0] || "";
-  assert.match(mediaLightboxRule, /background:\s*rgba\(0,\s*0,\s*0,\s*0\.45\);/);
-  assert.doesNotMatch(mediaLightboxRule, /\bopacity\s*:/, "Must not dim parent dialog via opacity");
+  assert.match(mediaLightboxRule, /background:\s*rgba\(0,\s*0,\s*0,\s*0\.50?\);/);
+  assert.doesNotMatch(mediaLightboxRule, /\bopacity\s*:/, "Must not dim media dialog via opacity");
   assert.match(css, /\.pdp-lightbox\.pdp-media-lightbox::backdrop\s*\{[\s\S]*?background:\s*transparent;/);
   assert.match(css, /\.pdp-lightbox\.pdp-media-lightbox\s+\.pdp-lightbox-topbar,\s*\.pdp-lightbox\.pdp-media-lightbox\s+\.pdp-lightbox-footer\s*\{[\s\S]*?background:\s*transparent;/);
   assert.match(css, /\.pdp-lightbox\.pdp-media-lightbox\s+\.pdp-lightbox-stage img\s*\{[\s\S]*?object-fit:\s*contain;/);

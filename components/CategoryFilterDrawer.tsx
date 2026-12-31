@@ -18,6 +18,12 @@ export type CategoryFilterDrawerOption = {
   children?: CategoryFilterDrawerOption[];
 };
 
+export type CategoryFilterDrawerSortOption = {
+  label: string;
+  value: string;
+  selected?: boolean;
+};
+
 export type CategoryFilterDrawerGroup = {
   id: CategoryFilterDrawerId;
   label: string;
@@ -25,6 +31,7 @@ export type CategoryFilterDrawerGroup = {
   options: CategoryFilterDrawerOption[];
   multiple?: boolean;
   clearHref?: string;
+  sortOptions?: CategoryFilterDrawerSortOption[];
 };
 
 function findSelectedOptions(options: CategoryFilterDrawerOption[]): CategoryFilterDrawerOption[] {
@@ -50,6 +57,31 @@ function getInitialSelections(groups: CategoryFilterDrawerGroup[]) {
   }, {} as Record<CategoryFilterDrawerId, CategoryFilterDrawerOption[]>);
 }
 
+function getInitialSortSelection(groups: CategoryFilterDrawerGroup[]): string {
+  const priceGroup = groups.find((group) => group.id === "price" && group.sortOptions?.length);
+  const selected = priceGroup?.sortOptions?.find((option) => option.selected);
+  return selected?.value || "newest";
+}
+
+function FilterChevronIcon() {
+  return (
+    <svg
+      className="category-filter-trigger-chevron"
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m4 6 4 4 4-4" />
+    </svg>
+  );
+}
+
 export function CategoryFilterDrawer({
   groups,
   clearAllHref,
@@ -65,6 +97,12 @@ export function CategoryFilterDrawer({
   const [categoryLevel, setCategoryLevel] = useState<string | null>(null);
   const [brandSearch, setBrandSearch] = useState("");
   const [draftSelections, setDraftSelections] = useState<Record<CategoryFilterDrawerId, CategoryFilterDrawerOption[]>>(() => getInitialSelections(groups));
+  const [draftSort, setDraftSortState] = useState<string>(() => getInitialSortSelection(groups));
+  const draftSortRef = useRef<string>(draftSort);
+  const setDraftSort = useCallback((value: string) => {
+    draftSortRef.current = value;
+    setDraftSortState(value);
+  }, []);
   const mounted = useClientMounted();
   const closeRef = useRef<HTMLButtonElement>(null);
   const desktopTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -84,7 +122,10 @@ export function CategoryFilterDrawer({
 
   const closeDrawer = useCallback((resetDraft = true) => {
     const previousId = activeId;
-    if (resetDraft) setDraftSelections(getInitialSelections(groups));
+    if (resetDraft) {
+      setDraftSelections(getInitialSelections(groups));
+      setDraftSort(getInitialSortSelection(groups));
+    }
     setActiveId(null);
     setCategoryLevel(null);
     setBrandSearch("");
@@ -93,14 +134,15 @@ export function CategoryFilterDrawer({
       const refs = window.innerWidth <= 860 ? mobileTriggerRefs.current : desktopTriggerRefs.current;
       refs[previousId]?.focus();
     });
-  }, [activeId, groups]);
+  }, [activeId, groups, setDraftSort]);
 
   const openDrawer = useCallback((id: CategoryFilterDrawerId) => {
     setDraftSelections(getInitialSelections(groups));
+    setDraftSort(getInitialSortSelection(groups));
     setCategoryLevel(null);
     setBrandSearch("");
     setActiveId(id);
-  }, [groups]);
+  }, [groups, setDraftSort]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("desktop-filter-drawer-open", Boolean(activeId));
@@ -209,6 +251,16 @@ export function CategoryFilterDrawer({
       }
     }
 
+    const priceGroup = groups.find((item) => item.id === "price" && item.sortOptions?.length);
+    if (priceGroup) {
+      const selectedSort = draftSortRef.current;
+      if (selectedSort && selectedSort !== "newest") {
+        params.set("sort", selectedSort);
+      } else {
+        params.delete("sort");
+      }
+    }
+
     params.delete("page");
     const query = params.toString();
     const nextHref = query ? `${pathname}?${query}` : pathname;
@@ -216,12 +268,25 @@ export function CategoryFilterDrawer({
     router.push(nextHref);
   }, [activeId, closeDrawer, draftSelections, groups, router]);
 
+  const clearActiveGroupDraft = useCallback(() => {
+    if (!activeGroup) return;
+    const clearOption = activeGroup.options.find((item) => item.value === "") || activeGroup.options[0];
+    if (clearOption) {
+      setDraftSelections((current) => ({ ...current, [activeGroup.id]: [clearOption] }));
+    }
+    if (activeGroup.id === "price" && activeGroup.sortOptions?.length) {
+      setDraftSort("newest");
+    }
+    setBrandSearch("");
+  }, [activeGroup, setDraftSort]);
+
   const categoryParent = activeId === "category" && categoryLevel
     ? activeGroup?.options.find((option) => option.label === categoryLevel && option.children?.length)
     : null;
   const visibleOptions = categoryParent?.children || activeGroup?.options || [];
+  const trimmedBrandSearch = brandSearch.trim().toLowerCase();
   const filteredOptions = activeId === "brand"
-    ? visibleOptions.filter((option, index) => index === 0 || option.label.toLowerCase().includes(brandSearch.trim().toLowerCase()))
+    ? visibleOptions.filter((option, index) => (index === 0 && !trimmedBrandSearch) || option.label.toLowerCase().includes(trimmedBrandSearch))
     : visibleOptions;
 
   const mobileControls = (
@@ -240,6 +305,7 @@ export function CategoryFilterDrawer({
             onClick={() => openDrawer(group.id)}
           >
             <span>{displayGroupLabel(group)}</span>
+            {!group.clearHref ? <FilterChevronIcon /> : null}
           </button>
           {group.clearHref ? (
             <button
@@ -300,7 +366,10 @@ export function CategoryFilterDrawer({
               aria-label="Search brands"
             />
           ) : null}
-          {filteredOptions.map((option, index) => {
+          {activeId === "price" && activeGroup?.sortOptions?.length ? (
+            <p className="desktop-filter-drawer-group-label desktop-filter-drawer-group-label-first">Price range</p>
+          ) : null}
+          {filteredOptions.length > 0 ? filteredOptions.map((option, index) => {
             const previous = filteredOptions[index - 1];
             const showGroup = option.group && option.group !== previous?.group;
             const isSelected = activeDraft.some((item) => item.href === option.href);
@@ -322,10 +391,33 @@ export function CategoryFilterDrawer({
                 </button>
               </div>
             );
-          })}
+          }) : (
+            <p className="desktop-filter-drawer-empty">No matching brands found.</p>
+          )}
+          {activeId === "price" && activeGroup?.sortOptions?.length ? (
+            <div className="desktop-filter-drawer-sort-section" role="radiogroup" aria-label="Sort by price">
+              <p className="desktop-filter-drawer-group-label">Sort by price</p>
+              {activeGroup.sortOptions.map((sortOption) => {
+                const isSelected = draftSort === sortOption.value;
+                return (
+                  <button
+                    key={sortOption.value}
+                    type="button"
+                    className={`desktop-filter-drawer-option${isSelected ? " selected" : ""}`}
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setDraftSort(sortOption.value)}
+                  >
+                    <span>{sortOption.label}</span>
+                    <span className="desktop-filter-drawer-indicator" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
         <div className="desktop-filter-drawer-actions">
-          <button type="button" className="desktop-filter-drawer-cancel" onClick={() => closeDrawer(true)}>CANCEL</button>
+          <button type="button" className="desktop-filter-drawer-cancel" onClick={clearActiveGroupDraft}>CLEAR</button>
           <button type="button" className="desktop-filter-drawer-apply" onClick={applyDraft}>APPLY</button>
         </div>
       </aside>
@@ -347,7 +439,8 @@ export function CategoryFilterDrawer({
               aria-expanded={activeId === group.id}
               onClick={() => openDrawer(group.id)}
             >
-              {displayGroupLabel(group)}
+              <span>{displayGroupLabel(group)}</span>
+              {!group.clearHref ? <FilterChevronIcon /> : null}
             </button>
             {group.clearHref ? (
               <button
@@ -375,6 +468,7 @@ export function CategoryFilterDrawer({
               currentUrl.searchParams.delete("subcategory");
               currentUrl.searchParams.delete("brand");
               currentUrl.searchParams.delete("price");
+              currentUrl.searchParams.delete("sort");
               currentUrl.searchParams.delete("page");
               router.push(`${currentUrl.pathname}${currentUrl.search ? `?${currentUrl.searchParams.toString()}` : ""}`);
             }}

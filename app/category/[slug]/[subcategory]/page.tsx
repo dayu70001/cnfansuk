@@ -37,6 +37,7 @@ type SubcategoryParams = {
 type SubcategorySearchParams = {
   q?: string;
   brand?: string | string[];
+  style?: string;
   price?: string | string[];
   sort?: string;
   page?: string;
@@ -69,6 +70,7 @@ export async function generateMetadata({ params, searchParams }: SubcategoryPara
   const hasNonPaginationParams = Boolean(
     cleanParam(query.q) ||
     cleanParam(query.brand) ||
+    cleanParam(query.style) ||
     cleanParam(query.price) ||
     (cleanParam(query.sort) && cleanParam(query.sort) !== "newest"),
   );
@@ -180,38 +182,40 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
     <>
       <JsonLd data={[collectionSchema, breadcrumbSchema]} />
       <section className="category-page">
-        <div className="category-hero">
-          <div>
-            <nav className="category-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/" prefetch={false}>Home</Link>
-              <span>/</span>
-              <Link href={"/category/" + slug} prefetch={false}>{parent.name}</Link>
-              <span>/</span>
-              <span>{config.label}</span>
-            </nav>
-            <h1>{config.h1}</h1>
-            <p>{config.description}</p>
+        <nav className="category-breadcrumb" aria-label="Breadcrumb">
+          <Link href="/" prefetch={false}>Home</Link>
+          <span>/</span>
+          <Link href={"/category/" + slug} prefetch={false}>{parent.name}</Link>
+          <span>/</span>
+          <span>{config.label}</span>
+        </nav>
+        <div className="category-header-row">
+          <div className="category-hero">
+            <div>
+              <h1>{config.h1}</h1>
+              <p>{config.description}</p>
+            </div>
           </div>
-        </div>
 
-        <div className="category-desktop-filter-toolbar">
-          <CatalogSearchForm
-            action={basePath}
-            hiddenFields={[
-              brand ? { name: "brand", value: brand } : null,
-              price ? { name: "price", value: price } : null,
-              sort && sort !== "newest" ? { name: "sort", value: sort } : null,
-            ].filter((field): field is { name: string; value: string } => Boolean(field))}
-            defaultQuery={q}
-            placeholder={"Search " + config.label.toLowerCase() + "..."}
-            clearHref={q ? buildHref(basePath, { q: "", brand, price, sort, page: "1" }) : undefined}
-            className="category-desktop-search"
-          />
+          <div className="category-desktop-filter-toolbar">
+            <CatalogSearchForm
+              action={basePath}
+              hiddenFields={[
+                brand ? { name: "brand", value: brand } : null,
+                price ? { name: "price", value: price } : null,
+                sort && sort !== "newest" ? { name: "sort", value: sort } : null,
+              ].filter((field): field is { name: string; value: string } => Boolean(field))}
+              defaultQuery={q}
+              placeholder={"Search " + config.label.toLowerCase() + "..."}
+              clearHref={q ? buildHref(basePath, { q: "", brand, price, sort, page: "1" }) : undefined}
+              className="category-desktop-search"
+            />
 
-          <CategoryFilterDrawer
-            groups={buildDesktopFilterGroups({ slug, subcategory, parentName: parent.name, configLabel: config.label, brand, brandOptions, price, sort, q, currentPage: String(page), basePath, filters, sweatshirtsCount })}
-            clearAllHref={buildHref(`/category/${slug}`, { q, brand: "", price: "", sort, page: "1" })}
-          />
+            <CategoryFilterDrawer
+              groups={buildDesktopFilterGroups({ slug, subcategory, parentName: parent.name, configLabel: config.label, brand, brandOptions, price, sort, q, currentPage: String(page), basePath, filters, sweatshirtsCount })}
+              clearAllHref={buildHref(`/category/${slug}`, { q, brand: "", price: "", sort: "newest", page: "1" })}
+            />
+          </div>
         </div>
 
         {pageProducts.length > 0 ? (
@@ -232,51 +236,68 @@ export default async function SubcategoryPage({ params, searchParams }: Subcateg
             {relatedSubcategoryLinks.length > 0 ? (
               <nav className="category-bottom-explore" aria-label={`Explore more ${parent.name.toLowerCase()}`}>
                 <span className="category-bottom-explore-label">
-                  Explore more {parent.name.toLowerCase()}
+                  Explore More {parent.name}
                 </span>
-                <div className="category-bottom-explore-links">
-                  {relatedSubcategoryLinks.map((item) => (
-                    <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
-                      {item.label}
-                    </Link>
-                  ))}
+                <div className="category-bottom-explore-scroll">
+                  <div className="category-bottom-explore-links">
+                    {relatedSubcategoryLinks.map((item) => (
+                      <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
+                        <span>{item.label}</span>
+                        <svg className="category-explore-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m6 4 4 4-4 4" />
+                        </svg>
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               </nav>
             ) : null}
-            <div className="category-guide-head">
-              <h2>{seoBlock.guideHeading}</h2>
-              <p>{seoBlock.guideSummary}</p>
-            </div>
-            <ul className="category-guide-points">
-              {seoBlock.tips.map((tip) => (
-                <li key={tip.title}>
-                  <strong>{tip.title}</strong>
-                  {tip.text}
-                </li>
-              ))}
-            </ul>
-            {dedupedGuideLinks.length > 0 ? (
-              <div className="category-guide-links">
-                <span className="category-guide-links-label">Related guides</span>
-                {dedupedGuideLinks.map((item) => (
-                  <Link className="category-guide-link" href={item.href} key={item.href} prefetch={false}>
-                    {item.label} →
-                  </Link>
-                ))}
+            <details className="category-guide-details">
+              <summary className="category-guide-summary">
+                <h2 className="category-guide-heading">{seoBlock.guideHeading}</h2>
+                <span className="category-guide-toggle" aria-hidden="true" />
+              </summary>
+              <div className="category-guide-panel">
+                <div className="category-guide-head">
+                  <p>{seoBlock.guideSummary}</p>
+                </div>
+                <ul className="category-guide-points">
+                  {seoBlock.tips.map((tip) => (
+                    <li key={tip.title}>
+                      <strong>{tip.title}</strong>
+                      {tip.text}
+                    </li>
+                  ))}
+                </ul>
+                {dedupedGuideLinks.length > 0 ? (
+                  <div className="category-guide-links">
+                    <span className="category-guide-links-label">Related guides</span>
+                    {dedupedGuideLinks.map((item) => (
+                      <Link className="category-guide-link" href={item.href} key={item.href} prefetch={false}>
+                        {item.label} →
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
+            </details>
           </aside>
         ) : relatedSubcategoryLinks.length > 0 ? (
           <nav className="category-bottom-explore category-bottom-explore-compact" aria-label={`Explore more ${parent.name.toLowerCase()}`}>
             <span className="category-bottom-explore-label">
-              Explore more {parent.name.toLowerCase()}
+              Explore More {parent.name}
             </span>
-            <div className="category-bottom-explore-links">
-              {relatedSubcategoryLinks.map((item) => (
-                <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
-                  {item.label}
-                </Link>
-              ))}
+            <div className="category-bottom-explore-scroll">
+              <div className="category-bottom-explore-links">
+                {relatedSubcategoryLinks.map((item) => (
+                  <Link className="category-explore-link" href={item.href} key={item.href} prefetch={false}>
+                    <span>{item.label}</span>
+                    <svg className="category-explore-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m6 4 4 4-4 4" />
+                    </svg>
+                  </Link>
+                ))}
+              </div>
             </div>
           </nav>
         ) : null}
@@ -384,24 +405,37 @@ function buildDesktopFilterGroups({
     },
     {
       id: "price",
-      label: selectedPriceLabels.length === 0
-        ? "Price"
-        : selectedPriceLabels.length === 1
-          ? `Price: ${selectedPriceLabels[0]}`
-          : `Price: ${selectedPriceLabels.length} selected`,
+      label: buildSubcategoryPriceTriggerLabel(selectedPriceLabels, sort),
       title: "Price",
       multiple: true,
-      clearHref: price ? buildHref(basePath, { ...current, price: "", page: "1" }) : undefined,
+      clearHref: price || (sort === "price-low-high" || sort === "price-high-low")
+        ? buildHref(basePath, { ...current, price: "", sort: "newest", page: "1" })
+        : undefined,
       options: [
-        { label: "All Prices", href: buildHref(basePath, { ...current, price: "", page: "1" }), selected: !price },
+        { label: "All Prices", href: buildHref(basePath, { ...current, price: "", page: "1" }), value: "", selected: !price },
         ...priceOptions.map((option) => ({
           label: option.label,
           href: buildHref(basePath, { ...current, price: option.value, page: "1" }),
+          value: option.value,
           selected: selectedPrices.includes(option.value),
         })),
       ],
+      sortOptions: [
+        { label: "Default (Newest)", value: "newest", selected: !sort || sort === "newest" },
+        { label: "Price: Low to High", value: "price-low-high", selected: sort === "price-low-high" },
+        { label: "Price: High to Low", value: "price-high-low", selected: sort === "price-high-low" },
+      ],
     },
   ];
+}
+
+function buildSubcategoryPriceTriggerLabel(selectedPriceLabels: string[], sort: string): string {
+  const sortSuffix = sort === "price-low-high" ? "Low to High" : sort === "price-high-low" ? "High to Low" : "";
+  if (selectedPriceLabels.length === 0) {
+    return sortSuffix ? `Price: ${sortSuffix}` : "Price";
+  }
+  const rangePart = selectedPriceLabels.length === 1 ? selectedPriceLabels[0] : `${selectedPriceLabels.length} selected`;
+  return sortSuffix ? `Price: ${rangePart} · ${sortSuffix}` : `Price: ${rangePart}`;
 }
 
 function buildHref(basePath: string, params: FilterState) {
@@ -458,7 +492,7 @@ function getBrandOptionsFromLabels(items: string[]) {
       .map((item) => item.trim())
       .filter((item) => item && item !== "CNFans UK")
       .map((item) => ({ value: item, label: item }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+      .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true, sensitivity: "base" })),
   ];
 }
 

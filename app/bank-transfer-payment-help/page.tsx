@@ -44,7 +44,8 @@ export default function BankTransferPaymentHelpPage() {
         </div>
         <p>
           Online payment through the website is temporarily unavailable. Placing an order records your request but does not
-          take payment. Contact us on WhatsApp from the Payment step to confirm your order and receive the next steps.
+          take payment. We currently accept PayPal and bank transfers — contact us on WhatsApp from the Payment step to
+          confirm your order and arrange payment with our team.
         </p>
       </section>
 
@@ -73,7 +74,7 @@ export default function BankTransferPaymentHelpPage() {
             <h2>After your order is created</h2>
             <p>
               Keep the order number shown in checkout, then use the WhatsApp button on the Payment step. We will confirm
-              your order details with you and provide the next steps.
+              your order details with you and arrange PayPal or bank transfer payment.
             </p>
           </div>
         </article>

@@ -82,6 +82,17 @@ export function TrustpilotReviewEntry({
         </div>
       ) : null}
 
+      {isFeedback ? (
+        <a
+          className="feedback-trustpilot-action"
+          href={TRUSTPILOT_REVIEW_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Review us on Trustpilot
+        </a>
+      ) : null}
+
       <a
         className={isFeedback ? "feedback-trustpilot-link" : "footer-trustpilot-link"}
         href={TRUSTPILOT_REVIEW_URL}

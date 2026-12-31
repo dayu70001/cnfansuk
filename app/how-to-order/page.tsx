@@ -118,8 +118,9 @@ export default function HowToOrderPage() {
         <h2>Confirming your order</h2>
         <p>
           Checkout displays your order total before submission. Online payment is temporarily unavailable, so no payment is
-          taken when the order is created. Keep your order number and use the WhatsApp button on the Payment step so we can
-          confirm your order details and guide the next steps. An order request is not a payment confirmation. Read our{" "}
+          taken when the order is created. We currently accept PayPal and bank transfers — keep your order number and use the
+          WhatsApp button on the Payment step so our team can confirm your order details and arrange payment. An order
+          request is not a payment confirmation. Read our{" "}
           <Link href="/bank-transfer-payment-help" prefetch={false}>order and payment help</Link> for full details.
         </p>
       </section>

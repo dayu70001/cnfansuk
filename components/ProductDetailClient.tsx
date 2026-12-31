@@ -777,6 +777,12 @@ export function ProductDetailClient({
             <div
               ref={lightboxStageRef}
               className={isLightboxZoomed ? "pdp-lightbox-stage is-zoomed" : "pdp-lightbox-stage"}
+              onClick={(event) => {
+                if (!isLightboxZoomed && event.target === event.currentTarget) {
+                  setLightboxZoomIndex(0);
+                  setIsImagePreviewOpen(false);
+                }
+              }}
               onTouchStart={handleLightboxTouchStart}
               onTouchEnd={handleLightboxTouchEnd}
             >

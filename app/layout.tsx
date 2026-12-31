@@ -4,10 +4,12 @@ import { Suspense } from "react";
 import { CartDrawer } from "@/components/CartDrawer";
 import { CartProvider } from "@/components/CartProvider";
 import { FacebookPixel } from "@/components/FacebookPixel";
+import { FloatingContact } from "@/components/FloatingContact";
 import { Footer } from "@/components/Footer";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import { Header } from "@/components/Header";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
+import { getDirectTelegramLinkFromSettings, getDirectWhatsappLinkFromSettings } from "@/lib/contactLinks";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { fetchSiteSettings } from "@/lib/siteSettings";
 import { WhatsAppChannelPopup } from "@/components/WhatsAppChannelPopup";
@@ -48,7 +50,10 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const { links } = await fetchSiteSettings();
+  const settings = await fetchSiteSettings();
+  const { links } = settings;
+  const personalWhatsappUrl = getDirectWhatsappLinkFromSettings(settings);
+  const personalTelegramUrl = getDirectTelegramLinkFromSettings(settings);
 
   return (
     <html lang="en-GB" className={inter.variable}>
@@ -62,6 +67,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <StorefrontChromeGate>
             <Footer />
             <CartDrawer />
+            <FloatingContact
+              personalWhatsappUrl={personalWhatsappUrl}
+              personalTelegramUrl={personalTelegramUrl}
+              whatsappChannelUrl={links.whatsappChannelUrl}
+              telegramChannelUrl={links.telegramChannelUrl}
+            />
             <WhatsAppChannelPopup channelUrl={links.whatsappChannelUrl} />
             <CountryCurrencyController />
           </StorefrontChromeGate>
