@@ -7672,10 +7672,6 @@ main:has(> .checkout-flow) {
     padding-right: 20px;
   }
 
-  .product .pname {
-    -webkit-line-clamp: 3;
-  }
-
   .proc-grid {
     grid-template-columns: 1fr;
   }
@@ -14353,8 +14349,17 @@ main:has(> .success-wrap) {
 }
 
 .product .pname {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   width: 100%;
+  min-width: 0;
   min-height: calc(1.35em * 2);
+  max-height: calc(1.35em * 2);
   color: #17191d;
   font-size: 15px;
   font-weight: 500;
