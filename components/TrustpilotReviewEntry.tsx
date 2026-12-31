@@ -93,15 +93,30 @@ export function TrustpilotReviewEntry({
         </a>
       ) : null}
 
-      <a
-        className={isFeedback ? "feedback-trustpilot-link" : "footer-trustpilot-link"}
-        href={TRUSTPILOT_REVIEW_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Read our reviews on Trustpilot
-        <span aria-hidden="true"> →</span>
-      </a>
+      {isFeedback ? (
+        <a
+          className="feedback-trustpilot-link"
+          href={TRUSTPILOT_REVIEW_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Read our reviews on Trustpilot"
+        >
+          <span className="feedback-trustpilot-link-desktop">Read our reviews on Trustpilot</span>
+          <span className="feedback-trustpilot-link-mobile" aria-hidden="true">Read our reviews</span>
+          <span className="feedback-trustpilot-link-compact" aria-hidden="true">Read reviews</span>
+          <span className="feedback-trustpilot-arrow" aria-hidden="true"> →</span>
+        </a>
+      ) : (
+        <a
+          className="footer-trustpilot-link"
+          href={TRUSTPILOT_REVIEW_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read our reviews on Trustpilot
+          <span aria-hidden="true"> →</span>
+        </a>
+      )}
     </div>
   );
 }
