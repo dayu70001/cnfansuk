@@ -1,7 +1,7 @@
 .section {
   width: min(1240px, calc(100% - 40px));
-  margin: 44px auto 48px;
-  padding: 28px 0 0;
+  margin: 0 auto 48px;
+  padding: 18px 0 0;
   border-top: 1px solid #e5e7eb;
 }
 
@@ -110,8 +110,8 @@
 @media (max-width: 860px) {
   .section {
     width: calc(100% - 32px);
-    margin: 32px auto 36px;
-    padding-top: 22px;
+    margin: 0 auto 36px;
+    padding-top: 12px;
   }
 
   .head {

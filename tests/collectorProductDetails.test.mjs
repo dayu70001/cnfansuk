@@ -32,6 +32,21 @@ function loadProductDetailClient() {
     "@/lib/googleAnalytics": { productToGoogleAnalyticsItem: () => ({}), trackGoogleAnalyticsEvent: () => {} },
     "@/lib/metaPixel": { trackAddToCart: () => {}, trackInitiateCheckout: () => {}, trackViewContent: () => {} },
     "@/lib/useCurrency": { useCurrency: () => ({ currency: "GBP" }) },
+    "@/lib/shoppingPreferences": {
+      useShoppingPreferences: () => ({
+        hydrated: true,
+        confirmed: true,
+        countryCode: "GB",
+        currency: "GBP",
+      }),
+      requestShoppingPreferencesModal: () => {},
+    },
+    "@/lib/pdpDelivery": {
+      buildPdpDeliveryView: () => ({
+        status: "unconfirmed",
+        preparationEstimate: "2–3 working days",
+      }),
+    },
     "@/lib/productSizes": { getCustomerPurchaseSizes: (_category, sizes) => sizes },
     "@/lib/productGallery": {
       clampGalleryIndex: (index) => index,

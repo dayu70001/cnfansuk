@@ -217,30 +217,40 @@ export default async function ProductPage({ params }: Params) {
         deliverySummary={BUSINESS_POLICY.productDeliverySummary}
       />
       {!product.isCollectorProduct ? (
-        <aside className="pdp-seo-help-bar" aria-label="Sizing and pre-dispatch guidance">
-          <p>
-            {BUSINESS_POLICY.pdpHelpSummary} Check category fit advice, flat measurement guides or delivery options before
-            checkout:
-          </p>
-          <div className="pdp-seo-help-links">
-            {subcategory && subcategoryHref ? (
-              <Link href={subcategoryHref} prefetch={false}>
-                More {subcategory.label}
-              </Link>
-            ) : null}
-            <Link href={guideLink.href} prefetch={false}>
-              {guideLink.label}
-            </Link>
-            <Link href="/size-recommender" prefetch={false}>
-              Size Recommender
-            </Link>
-            <Link href="/cnfans-qc-photos" prefetch={false}>
-              Pre-Dispatch Photos
-            </Link>
-            <Link href="/delivery" prefetch={false}>
-              Delivery Info
-            </Link>
-          </div>
+        <aside className="pdp-seo-help-bar" aria-label="Shopping guides">
+          <details className="pdp-guides-details">
+            <summary className="pdp-guides-summary">
+              <span className="pdp-guides-heading">Shopping guides</span>
+              <span className="pdp-guides-toggle" aria-hidden="true" />
+            </summary>
+            <div className="pdp-guides-panel">
+              <p className="pdp-guides-intro">
+                {BUSINESS_POLICY.pdpHelpSummary}
+              </p>
+              <div className="pdp-seo-help-links">
+                {subcategory && subcategoryHref ? (
+                  <Link href={subcategoryHref} prefetch={false}>
+                    More {subcategory.label}
+                  </Link>
+                ) : null}
+                <Link href={guideLink.href} prefetch={false}>
+                  {guideLink.label}
+                </Link>
+                <Link href="/size-recommender" prefetch={false}>
+                  Size Recommender
+                </Link>
+                <Link href="/cnfans-qc-photos" prefetch={false}>
+                  Pre-Dispatch Photos
+                </Link>
+                <Link href="/delivery" prefetch={false}>
+                  Delivery Info
+                </Link>
+                <Link href="/how-to-measure-clothes" prefetch={false}>
+                  How to Measure
+                </Link>
+              </div>
+            </div>
+          </details>
         </aside>
       ) : null}
       <ProductRecommendations items={recommendations} />
