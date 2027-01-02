@@ -8,6 +8,8 @@ import { getProductPrice } from "@/lib/productPrice";
 import { productToGoogleAnalyticsItem, trackGoogleAnalyticsEvent } from "@/lib/googleAnalytics";
 import { trackAddToCart, trackInitiateCheckout, trackViewContent } from "@/lib/metaPixel";
 import { useCurrency } from "@/lib/useCurrency";
+import { buildPdpDeliveryView } from "@/lib/pdpDelivery";
+import { requestShoppingPreferencesModal, useShoppingPreferences } from "@/lib/shoppingPreferences";
 import { getCustomerPurchaseSizes } from "@/lib/productSizes";
 import { clampGalleryIndex, getAdjacentGalleryIndex, getNearestGalleryIndex } from "@/lib/productGallery";
 import { getProductCategoryLabel } from "@/lib/productCategoryLabel";
@@ -121,6 +123,11 @@ export function ProductDetailClient({
   const router = useRouter();
   const { addItem } = useCart();
   const { currency } = useCurrency();
+  const shoppingPreferences = useShoppingPreferences();
+  const pdpDeliveryView = useMemo(
+    () => buildPdpDeliveryView(shoppingPreferences.confirmedCountry, shoppingPreferences.countryCode),
+    [shoppingPreferences.confirmedCountry, shoppingPreferences.countryCode],
+  );
   const [size, setSize] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [sizeError, setSizeError] = useState(false);
@@ -965,7 +972,81 @@ export function ProductDetailClient({
               open={openSection === "delivery"}
               onToggle={() => setOpenSection(openSection === "delivery" ? null : "delivery")}
             >
-              <p>{deliverySummary}</p>
+              <div className="pdp-delivery-panel" data-pdp-delivery-status={pdpDeliveryView.status}>
+                {pdpDeliveryView.status === "supported" ? (
+                  <>
+                    <div className="pdp-delivery-country-bar">
+                      <span className="pdp-delivery-country-label">
+                        {pdpDeliveryView.flag ? <span aria-hidden="true">{pdpDeliveryView.flag}</span> : null}
+                        <span>{pdpDeliveryView.countryName}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="pdp-delivery-change-btn"
+                        onClick={requestShoppingPreferencesModal}
+                      >
+                        Change
+                      </button>
+                    </div>
+                    <div className="pdp-delivery-prep-row">
+                      <span>Preparation</span>
+                      <span>{pdpDeliveryView.preparationEstimate}</span>
+                    </div>
+                    <div className="pdp-delivery-options">
+                      {pdpDeliveryView.rows.map((row) => (
+                        <div className="pdp-delivery-option" key={row.key}>
+                          <div className="pdp-delivery-option-head">
+                            <span className="pdp-delivery-option-title">{row.title}</span>
+                            <span className="pdp-delivery-option-price">{row.priceText}</span>
+                          </div>
+                          {row.subtitle ? <p className="pdp-delivery-option-meta">{row.subtitle}</p> : null}
+                          <p className="pdp-delivery-option-meta">{row.estimate}</p>
+                          {row.freeThresholdNote ? (
+                            <p className="pdp-delivery-option-meta">{row.freeThresholdNote}</p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="pdp-delivery-notes">
+                      <p>VAT &amp; customs duties included.</p>
+                      <p>Transit times are after dispatch.</p>
+                    </div>
+                  </>
+                ) : pdpDeliveryView.status === "unsupported" ? (
+                  <>
+                    <div className="pdp-delivery-country-bar">
+                      <span className="pdp-delivery-country-label">
+                        {pdpDeliveryView.flag ? <span aria-hidden="true">{pdpDeliveryView.flag}</span> : null}
+                        <span>{pdpDeliveryView.countryName}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="pdp-delivery-change-btn"
+                        onClick={requestShoppingPreferencesModal}
+                      >
+                        Change
+                      </button>
+                    </div>
+                    <p className="pdp-delivery-unconfirmed-copy">Please contact us to confirm delivery availability.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="pdp-delivery-unconfirmed-copy">
+                      Select your delivery country to view shipping options.
+                    </p>
+                    <button
+                      type="button"
+                      className="pdp-delivery-choose-btn"
+                      onClick={requestShoppingPreferencesModal}
+                    >
+                      Choose country
+                    </button>
+                    <p className="pdp-delivery-fallback-copy">
+                      {deliverySummary}
+                    </p>
+                  </>
+                )}
+              </div>
               <Link className="pdp-accordion-link" href="/delivery" prefetch={false}>
                 View delivery information →
               </Link>
@@ -975,7 +1056,21 @@ export function ProductDetailClient({
               open={openSection === "returns"}
               onToggle={() => setOpenSection(openSection === "returns" ? null : "returns")}
             >
-              <p>Un-dispatched orders can be cancelled on request. Change-of-mind returns and size exchanges apply within 14 days of delivery for unworn items in original condition — contact us before posting anything back.</p>
+              <div className="pdp-returns-list">
+                <div className="pdp-returns-group">
+                  <p className="pdp-returns-heading">14-day returns</p>
+                  <p className="pdp-returns-body">Unworn items in their original condition can be returned within 14 days of delivery.</p>
+                </div>
+                <div className="pdp-returns-group">
+                  <p className="pdp-returns-heading">Size exchanges</p>
+                  <p className="pdp-returns-body">Contact us within 14 days of delivery to arrange an exchange.</p>
+                </div>
+                <div className="pdp-returns-group">
+                  <p className="pdp-returns-heading">Order cancellation</p>
+                  <p className="pdp-returns-body">Contact us before dispatch to request cancellation.</p>
+                </div>
+                <p className="pdp-returns-note">Please contact us before returning any items.</p>
+              </div>
               <Link className="pdp-accordion-link" href="/returns" prefetch={false}>
                 View returns information →
               </Link>

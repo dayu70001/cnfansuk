@@ -42,6 +42,22 @@ function loadProductDetailClient() {
       trackViewContent() {},
     },
     "@/lib/useCurrency": { useCurrency: () => ({ currency: "GBP" }) },
+    "@/lib/pdpDelivery": {
+      buildPdpDeliveryView: () => ({ status: "unconfirmed", preparationEstimate: "2–3 working days" }),
+    },
+    "@/lib/shoppingPreferences": {
+      requestShoppingPreferencesModal() {},
+      useShoppingPreferences: () => ({
+        version: 1,
+        countryCode: null,
+        currency: "GBP",
+        confirmedCountry: false,
+        firstPromptHandled: false,
+        ready: false,
+        legacyCurrency: false,
+        suggestedCountryCode: null,
+      }),
+    },
     "@/lib/productSizes": { getCustomerPurchaseSizes: () => ["M", "L", "XL", "XXL"] },
     "@/lib/productCategoryLabel": { getProductCategoryLabel: (category, subcategory) => `${category.toUpperCase()} / ${subcategory.toUpperCase()}` },
     "@/lib/productGallery": {

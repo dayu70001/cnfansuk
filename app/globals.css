@@ -8428,7 +8428,7 @@ main:has(> .checkout-flow) {
   gap: 0 clamp(32px, 4vw, 56px);
   align-items: start;
   padding-top: 48px;
-  padding-bottom: 72px;
+  padding-bottom: 16px;
   color: var(--pdp-ink);
 }
 
@@ -9055,7 +9055,7 @@ a:focus-visible {
     max-width: 1240px;
     margin-inline: auto;
     padding-top: 20px;
-    padding-bottom: 72px;
+    padding-bottom: 16px;
     padding-inline: 0;
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -11968,43 +11968,285 @@ html.country-currency-modal-cooldown [data-page-type][data-visible="true"] {
 
 .pdp-seo-help-bar {
   width: min(1240px, calc(100% - 40px));
-  margin: 28px auto 44px;
-  padding: 18px 0 0;
+  margin: 0 auto;
+  padding: 0;
   border: none;
-  border-top: 1px solid var(--line);
-  background: transparent;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px 24px;
+  border-top: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e5e7eb;
+  background: #ffffff;
 }
 
-.pdp-seo-help-bar p {
+.pdp-seo-help-bar + [data-pdp-recommendations="true"] {
+  border-top: 0;
+  padding-top: 24px;
+}
+
+.pdp-guides-details {
+  width: 100%;
+}
+
+.pdp-guides-summary {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pdp-guides-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pdp-guides-summary::marker {
+  content: "";
+}
+
+.pdp-guides-summary:focus-visible {
+  outline: 2px solid #1b2027;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.pdp-guides-heading {
   margin: 0;
+  color: #17191d;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.pdp-guides-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: #555e67;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.pdp-guides-toggle::after {
+  content: "+";
+}
+
+.pdp-guides-details[open] .pdp-guides-toggle::after {
+  content: "−";
+}
+
+.pdp-guides-panel {
+  padding: 2px 0 18px;
+}
+
+.pdp-guides-intro {
+  margin: 0 0 14px;
   font-size: 13.5px;
-  color: var(--muted);
+  line-height: 1.55;
+  color: #555e67;
 }
 
 .pdp-seo-help-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 24px;
 }
 
 .pdp-seo-help-links a {
-  color: var(--ink);
+  color: #17191d;
   font-size: 13.5px;
   font-weight: 500;
+  line-height: 1.4;
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-thickness: 1px;
-  text-decoration-color: var(--clay);
+  text-decoration-color: #c7cdd4;
+  overflow-wrap: break-word;
 }
 
 .pdp-seo-help-links a:hover {
-  text-decoration-color: var(--ink);
+  text-decoration-color: #17191d;
+}
+
+/* V5.2.6 Historical PDP Delivery (country-aware) & Returns structured layout */
+.pdp-delivery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdp-delivery-country-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eceff3;
+}
+
+.pdp-delivery-country-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #17191d;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pdp-delivery-change-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  color: #17191d;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.pdp-delivery-change-btn:hover {
+  color: #243447;
+}
+
+.pdp-delivery-prep-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #555e67;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.pdp-delivery-prep-row span:first-child {
+  color: #17191d;
+  font-weight: 500;
+}
+
+.pdp-delivery-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdp-delivery-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pdp-delivery-option-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pdp-delivery-option-title {
+  color: #17191d;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pdp-delivery-option-price {
+  color: #17191d;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pdp-delivery-option-meta {
+  margin: 0;
+  color: #555e67;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pdp-delivery-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid #eceff3;
+}
+
+.pdp-delivery-notes p,
+.pdp-delivery-unconfirmed-copy,
+.pdp-delivery-fallback-copy {
+  margin: 0;
+  color: #555e67;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pdp-delivery-unconfirmed-copy {
+  color: #17191d;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.pdp-delivery-choose-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #1b2027;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #17191d;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pdp-delivery-choose-btn:hover {
+  background: #1b2027;
+  color: #ffffff;
+}
+
+.pdp-returns-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdp-returns-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pdp-returns-heading {
+  margin: 0;
+  color: #17191d;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pdp-returns-body,
+.pdp-returns-note {
+  margin: 0;
+  color: #555e67;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.pdp-returns-note {
+  padding-top: 4px;
+  color: #292d32;
+  font-size: 13px;
 }
 
 /* Guides & Finds inline catalogue link bar (no heavy pill boxes) */
@@ -12380,9 +12622,35 @@ html.country-currency-modal-cooldown [data-page-type][data-visible="true"] {
     gap: 6px 14px;
   }
 
-  .pdp-seo-breadcrumb,
-  .pdp-seo-help-bar {
+  .pdp-seo-breadcrumb {
     width: calc(100% - 28px);
+  }
+
+  .pdp.wrap {
+    padding-bottom: 12px;
+  }
+
+  .pdp-seo-help-bar {
+    width: calc(100% - 32px);
+  }
+
+  .pdp-seo-help-bar + [data-pdp-recommendations="true"] {
+    border-top: 0;
+    padding-top: 18px;
+  }
+
+  .pdp-guides-summary {
+    min-height: 46px;
+    padding: 10px 0;
+  }
+
+  .pdp-guides-heading {
+    font-size: 14.5px;
+  }
+
+  .pdp-seo-help-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
   }
 }
 
